@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+set -e
+
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TOOLS_DIR="$PROJECT_DIR/tools"
+BUILD_DIR="$PROJECT_DIR/build"
+OUTPUT_APK="$PROJECT_DIR/wifi7hotspot-oppo.apk"
+
+echo "=== Wi-Fi 7 Hotspot (OPPO/OnePlus) Build Pipeline ==="
+
+# Check Java
+JAVA_BIN="/opt/openjdk/jdk-17.0.2/bin/java"
+JAVAC_BIN="/opt/openjdk/jdk-17.0.2/bin/javac"
+if [ ! -f "$JAVAC_BIN" ]; then
+    JAVAC_BIN="$(which javac || true)"
+    JAVA_BIN="$(which java || true)"
+fi
+
+if [ -z "$JAVAC_BIN" ]; then
+    echo "Error: Java compiler (javac) not found."
+    exit 1
+fi
+
+rm -rf "$BUILD_DIR"
+mkdir -p "$BUILD_DIR/classes"
+
+echo "-> [1/6] Compiling resources with AAPT2..."
+"$TOOLS_DIR/aapt2" compile \
+  --dir "$PROJECT_DIR/app/src/main/res" \
+  -o "$BUILD_DIR/resources.zip"
+
+echo "-> [2/6] Linking APK with AAPT2..."
+"$TOOLS_DIR/aapt2" link \
+  -I "$TOOLS_DIR/android.jar" \
+  --manifest "$PROJECT_DIR/app/src/main/AndroidManifest.xml" \
+  --min-sdk-version 29 \
+  --target-sdk-version 34 \
+  --version-code 1 \
+  --version-name "1.0.0" \
+  -o "$BUILD_DIR/unaligned.apk" \
+  --java "$PROJECT_DIR/app/src/main/java" \
+  --auto-add-overlay \
+  "$BUILD_DIR/resources.zip"
+
+echo "-> [3/6] Compiling Java sources..."
+"$JAVAC_BIN" -source 1.8 -target 1.8 \
+  -cp "$TOOLS_DIR/android.jar:$TOOLS_DIR/shizuku-api/classes.jar:$TOOLS_DIR/shizuku-provider/classes.jar:$TOOLS_DIR/shizuku-aidl/classes.jar:$TOOLS_DIR/shizuku-shared/classes.jar" \
+  -d "$BUILD_DIR/classes" \
+  "$PROJECT_DIR/app/src/main/java/com/btmy/wifi7hotspot"/*.java
+
+echo "-> [4/6] Converting bytecode with D8..."
+find "$BUILD_DIR/classes" -name "*.class" > "$BUILD_DIR/classes.list"
+"$JAVA_BIN" -cp "$TOOLS_DIR/r8.jar" com.android.tools.r8.D8 \
+  --min-api 29 \
+  --lib "$TOOLS_DIR/android.jar" \
+  --output "$BUILD_DIR/" \
+  @"$BUILD_DIR/classes.list" \
+  "$TOOLS_DIR/shizuku-api/classes.jar" \
+  "$TOOLS_DIR/shizuku-provider/classes.jar" \
+  "$TOOLS_DIR/shizuku-aidl/classes.jar" \
+  "$TOOLS_DIR/shizuku-shared/classes.jar"
+
+echo "-> [5/6] Packaging dex and assets..."
+(
+  cd "$BUILD_DIR"
+  zip -q unaligned.apk classes.dex
+  cd "$PROJECT_DIR/app/src/main"
+  zip -r -q "$BUILD_DIR/unaligned.apk" assets/
+)
+
+echo "-> [6/6] Aligning & Signing APK with uber-apk-signer (v1/v2/v3)..."
+"$JAVA_BIN" -jar "$TOOLS_DIR/uber-apk-signer.jar" \
+  --apks "$BUILD_DIR/unaligned.apk" \
+  --out "$BUILD_DIR" \
+  --allowResign > /dev/null
+
+cp "$BUILD_DIR/unaligned-aligned-debugSigned.apk" "$OUTPUT_APK"
+cp "$OUTPUT_APK" /home/btmy520/wifi7hotspot-oppo.apk
+
+echo "SUCCESS: APK created at: $OUTPUT_APK"
+
+if [ "$1" == "--install" ] || [ "$1" == "-i" ]; then
+    echo "Installing to connected ADB device..."
+    adb install -r "$OUTPUT_APK"
+    echo "Installed successfully!"
+fi
