@@ -13,7 +13,7 @@
         android:paddingStart="16dp"
         android:paddingEnd="16dp"
         android:paddingTop="12dp"
-        android:paddingBottom="32dp">
+        android:paddingBottom="36dp">
 
         <!-- Top App Bar -->
         <RelativeLayout
@@ -65,7 +65,7 @@
                     android:gravity="center"
                     android:paddingStart="10dp"
                     android:paddingEnd="10dp"
-                    android:text="● ADB UID 2000"
+                    android:text="ADB UID 2000"
                     android:textColor="@color/md_theme_tertiary"
                     android:textSize="11sp"
                     android:textStyle="bold" />
@@ -85,7 +85,7 @@
             </LinearLayout>
         </RelativeLayout>
 
-        <!-- Hero Status Card (MD3 Elevated / Outlined) -->
+        <!-- Hero Status Card -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -107,23 +107,38 @@
                     android:gravity="center"
                     android:paddingStart="10dp"
                     android:paddingEnd="10dp"
-                    android:text="● 正在运行"
+                    android:text="正在运行"
                     android:textColor="@color/md_theme_tertiary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
-                <TextView
+                <LinearLayout
                     android:id="@+id/btn_refresh"
                     android:layout_width="wrap_content"
                     android:layout_height="26dp"
                     android:layout_alignParentEnd="true"
                     android:background="@drawable/md_badge_gray"
-                    android:gravity="center"
-                    android:paddingStart="12dp"
+                    android:gravity="center_vertical"
+                    android:paddingStart="10dp"
                     android:paddingEnd="12dp"
-                    android:text="🔄 刷新状态"
-                    android:textColor="@color/md_theme_primary"
-                    android:textSize="11sp" />
+                    android:orientation="horizontal"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <ImageView
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:src="@drawable/ic_refresh"
+                        android:tint="@color/md_theme_primary" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:text="刷新状态"
+                        android:textColor="@color/md_theme_primary"
+                        android:textSize="11sp" />
+                </LinearLayout>
             </RelativeLayout>
 
             <!-- SSID Row -->
@@ -320,297 +335,368 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Section: Mode Selection -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:layout_marginBottom="8dp"
-            android:text="频段与极速模式"
-            android:textColor="@color/md_theme_on_surface_variant"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-
-        <!-- Mode Card 1: 5G 160M -->
+        <!-- Section: Dynamic Radio Tuning Console -->
         <LinearLayout
-            android:id="@+id/btn_mode_160m"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
             android:background="@drawable/md_card_surface"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="14dp">
+            android:orientation="vertical"
+            android:padding="16dp">
 
-            <TextView
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="@drawable/md_icon_box_blue"
-                android:gravity="center"
-                android:text="🚀"
-                android:textSize="20sp" />
-
+            <!-- Section Title -->
             <LinearLayout
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="12dp"
-                android:layout_marginEnd="8dp"
-                android:orientation="vertical">
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:src="@drawable/ic_tune"
+                    android:tint="@color/md_theme_primary" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="5GHz 160MHz 极速 (推荐)"
+                    android:layout_marginStart="8dp"
+                    android:text="射频自主调谐控制台"
                     android:textColor="@color/md_theme_on_surface"
-                    android:textSize="15sp"
+                    android:textSize="16sp"
                     android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="物理握手 2882 Mbps · 信道 36 · 160MHz DFS"
-                    android:textColor="@color/md_theme_on_surface_variant"
-                    android:textSize="12sp" />
             </LinearLayout>
 
             <TextView
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:background="@drawable/md_btn_tonal"
-                android:gravity="center"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:text="切换"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="自主配置无线射频频段、频宽与工作信道"
+                android:textColor="@color/md_theme_on_surface_variant"
+                android:textSize="12sp" />
+
+            <!-- Subheader 1: Band Selection -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:layout_marginBottom="8dp"
+                android:text="工作频段 (Band)"
                 android:textColor="@color/md_theme_primary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- Mode Card 2: 6GHz -->
-        <LinearLayout
-            android:id="@+id/btn_mode_6g"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/md_card_surface"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="14dp">
-
-            <TextView
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="@drawable/md_icon_box_purple"
-                android:gravity="center"
-                android:text="⚡"
-                android:textSize="20sp" />
 
             <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="12dp"
-                android:layout_marginEnd="8dp"
-                android:orientation="vertical">
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:orientation="horizontal">
 
                 <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="6GHz 满血模式"
+                    android:id="@+id/chip_band_24g"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="4dp"
+                    android:background="@drawable/chip_state_normal"
+                    android:gravity="center"
+                    android:text="2.4 GHz"
                     android:textColor="@color/md_theme_on_surface"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
+                    android:textSize="13sp"
+                    android:clickable="true"
+                    android:focusable="true" />
 
                 <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="满血 320MHz · WPA3-SAE · 需境外环境"
-                    android:textColor="@color/md_theme_on_surface_variant"
-                    android:textSize="12sp" />
+                    android:id="@+id/chip_band_5g"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1.3"
+                    android:layout_marginStart="2dp"
+                    android:layout_marginEnd="2dp"
+                    android:background="@drawable/chip_state_active"
+                    android:gravity="center"
+                    android:text="5 GHz (推荐)"
+                    android:textColor="@color/md_theme_on_primary_container"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:clickable="true"
+                    android:focusable="true" />
+
+                <TextView
+                    android:id="@+id/chip_band_6g"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:layout_marginStart="4dp"
+                    android:background="@drawable/chip_state_normal"
+                    android:gravity="center"
+                    android:text="6 GHz"
+                    android:textColor="@color/md_theme_on_surface"
+                    android:textSize="13sp"
+                    android:clickable="true"
+                    android:focusable="true" />
             </LinearLayout>
 
+            <!-- Subheader 2: Bandwidth Selection -->
             <TextView
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:background="@drawable/md_btn_tonal"
-                android:gravity="center"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:text="切换"
-                android:textColor="@color/md_theme_secondary"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:layout_marginBottom="8dp"
+                android:text="信道频宽 (Channel Bandwidth)"
+                android:textColor="@color/md_theme_primary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- Mode Card 3: 5G 80M -->
-        <LinearLayout
-            android:id="@+id/btn_mode_5g"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/md_card_surface"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="14dp">
-
-            <TextView
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="@drawable/md_icon_box_teal"
-                android:gravity="center"
-                android:text="📶"
-                android:textSize="20sp" />
 
             <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="12dp"
-                android:layout_marginEnd="8dp"
-                android:orientation="vertical">
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:orientation="horizontal">
 
                 <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="5GHz 80MHz 高频"
+                    android:id="@+id/chip_bw_20m"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="3dp"
+                    android:background="@drawable/chip_state_normal"
+                    android:gravity="center"
+                    android:text="20M"
                     android:textColor="@color/md_theme_on_surface"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
+                    android:textSize="12sp"
+                    android:clickable="true"
+                    android:focusable="true" />
 
                 <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="物理握手 1441 Mbps · 信道 149-165 · 稳定穿墙"
-                    android:textColor="@color/md_theme_on_surface_variant"
-                    android:textSize="12sp" />
+                    android:id="@+id/chip_bw_40m"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:layout_marginStart="2dp"
+                    android:layout_marginEnd="2dp"
+                    android:background="@drawable/chip_state_normal"
+                    android:gravity="center"
+                    android:text="40M"
+                    android:textColor="@color/md_theme_on_surface"
+                    android:textSize="12sp"
+                    android:clickable="true"
+                    android:focusable="true" />
+
+                <TextView
+                    android:id="@+id/chip_bw_80m"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:layout_marginStart="2dp"
+                    android:layout_marginEnd="2dp"
+                    android:background="@drawable/chip_state_normal"
+                    android:gravity="center"
+                    android:text="80M"
+                    android:textColor="@color/md_theme_on_surface"
+                    android:textSize="12sp"
+                    android:clickable="true"
+                    android:focusable="true" />
+
+                <TextView
+                    android:id="@+id/chip_bw_160m"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1.6"
+                    android:layout_marginStart="2dp"
+                    android:layout_marginEnd="2dp"
+                    android:background="@drawable/chip_state_active"
+                    android:gravity="center"
+                    android:text="160M (DFS)"
+                    android:textColor="@color/md_theme_on_primary_container"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:clickable="true"
+                    android:focusable="true" />
+
+                <TextView
+                    android:id="@+id/chip_bw_320m"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:layout_marginStart="3dp"
+                    android:background="@drawable/chip_state_disabled"
+                    android:gravity="center"
+                    android:text="320M"
+                    android:textColor="@color/md_theme_outline"
+                    android:textSize="12sp"
+                    android:clickable="true"
+                    android:focusable="true" />
             </LinearLayout>
 
+            <!-- Subheader 3: RF Channel Selection -->
             <TextView
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:background="@drawable/md_btn_tonal"
-                android:gravity="center"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:text="切换"
-                android:textColor="@color/md_theme_on_surface"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <!-- Mode Card 4: 2.4G -->
-        <LinearLayout
-            android:id="@+id/btn_mode_24g"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/md_card_surface"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="14dp">
-
-            <TextView
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="@drawable/md_icon_box_orange"
-                android:gravity="center"
-                android:text="🌐"
-                android:textSize="20sp" />
-
-            <LinearLayout
-                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="12dp"
-                android:layout_marginEnd="8dp"
-                android:orientation="vertical">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="2.4GHz 远距离模式"
-                    android:textColor="@color/md_theme_on_surface"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="最强墙体穿透力 · 智能家居与全设备兼容"
-                    android:textColor="@color/md_theme_on_surface_variant"
-                    android:textSize="12sp" />
-            </LinearLayout>
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:background="@drawable/md_btn_tonal"
-                android:gravity="center"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:text="切换"
-                android:textColor="@color/md_theme_on_surface"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <!-- Section: Controls & Anti-sleep -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:layout_marginBottom="8dp"
-            android:text="快捷控制与保活"
-            android:textColor="@color/md_theme_on_surface_variant"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-
-        <!-- Power Buttons Row -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/btn_start"
-                android:layout_width="0dp"
-                android:layout_height="44dp"
-                android:layout_weight="1"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/md_btn_primary"
-                android:text="开启热点"
-                android:textColor="@color/md_theme_on_primary"
-                android:textSize="14sp"
+                android:layout_marginTop="16dp"
+                android:layout_marginBottom="8dp"
+                android:text="工作信道 (RF Channel)"
+                android:textColor="@color/md_theme_primary"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
-            <Button
-                android:id="@+id/btn_stop"
-                android:layout_width="0dp"
+            <Spinner
+                android:id="@+id/spinner_channel"
+                android:layout_width="match_parent"
                 android:layout_height="44dp"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/md_btn_tonal_red"
-                android:text="关闭热点"
-                android:textColor="@color/md_theme_error"
-                android:textSize="14sp" />
+                android:background="@drawable/md_spinner_bg"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:spinnerMode="dropdown" />
+
+            <TextView
+                android:id="@+id/tv_channel_hint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="信道 36 为 160MHz 连续信道起始锚点 (UNII-1 DFS)"
+                android:textColor="@color/md_theme_on_surface_variant"
+                android:textSize="11sp" />
+
+            <!-- Subheader 4: Security & Protocol -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:layout_marginBottom="8dp"
+                android:text="安全认证方式 (Security)"
+                android:textColor="@color/md_theme_primary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/chip_sec_wpa3"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="4dp"
+                    android:background="@drawable/chip_state_active"
+                    android:gravity="center"
+                    android:text="WPA3-SAE (强化推荐)"
+                    android:textColor="@color/md_theme_on_primary_container"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:clickable="true"
+                    android:focusable="true" />
+
+                <TextView
+                    android:id="@+id/chip_sec_wpa2"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:layout_marginStart="4dp"
+                    android:background="@drawable/chip_state_normal"
+                    android:gravity="center"
+                    android:text="WPA2-PSK (标准兼容)"
+                    android:textColor="@color/md_theme_on_surface"
+                    android:textSize="12sp"
+                    android:clickable="true"
+                    android:focusable="true" />
+            </LinearLayout>
+
+            <!-- Wi-Fi 7 Toggle Switch Button -->
+            <LinearLayout
+                android:id="@+id/layout_wifi7_toggle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/md_tile_bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="12dp">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:src="@drawable/ic_bolt"
+                    android:tint="@color/md_theme_tertiary" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="10dp"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Wi-Fi 7 协议 (802.11be)"
+                        android:textColor="@color/md_theme_on_surface"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="强制激活 4096-QAM 调制与 EHT 极速吞吐"
+                        android:textColor="@color/md_theme_on_surface_variant"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tv_wifi7_switch_status"
+                    android:layout_width="wrap_content"
+                    android:layout_height="24dp"
+                    android:background="@drawable/md_badge_green"
+                    android:gravity="center"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:text="已强开"
+                    android:textColor="@color/md_theme_tertiary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Action Buttons: Apply & Start / Stop -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btn_apply_start"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1.6"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/md_btn_primary"
+                    android:text="应用射频并启动热点"
+                    android:textColor="@color/md_theme_on_primary"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btn_stop"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/md_btn_tonal_red"
+                    android:text="停止热点"
+                    android:textColor="@color/md_theme_error"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
         </LinearLayout>
 
-        <!-- Anti-Sleep Card -->
+        <!-- Keepalive & Anti-sleep Card -->
         <LinearLayout
             android:id="@+id/card_anti_sleep"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="14dp"
             android:background="@drawable/md_card_surface"
             android:clickable="true"
             android:focusable="true"
@@ -618,13 +704,11 @@
             android:orientation="horizontal"
             android:padding="14dp">
 
-            <TextView
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="@drawable/md_icon_box_teal"
-                android:gravity="center"
-                android:text="🛡️"
-                android:textSize="20sp" />
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:src="@drawable/ic_shield"
+                android:tint="@color/md_theme_primary" />
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -637,48 +721,47 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="锁定热点防休眠"
+                    android:text="防休眠锁已就绪 (24.8 天常驻)"
                     android:textColor="@color/md_theme_on_surface"
-                    android:textSize="15sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="闲置超时锁死 24.8 天，ColorOS 永不自动关热点"
+                    android:text="锁死 SoftApTimeout，防止无设备连接时自动关闭"
                     android:textColor="@color/md_theme_on_surface_variant"
-                    android:textSize="12sp" />
+                    android:textSize="11sp" />
             </LinearLayout>
 
             <TextView
                 android:id="@+id/btn_anti_sleep"
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
+                android:layout_height="30dp"
                 android:background="@drawable/md_btn_tonal"
                 android:gravity="center"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:text="锁定"
-                android:textColor="@color/md_theme_tertiary"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="再次加固"
+                android:textColor="@color/md_theme_primary"
+                android:textSize="12sp" />
         </LinearLayout>
 
-        <!-- Section: Console Output -->
+        <!-- Real-time Console Log -->
         <RelativeLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:layout_marginBottom="8dp">
+            android:layout_marginTop="18dp"
+            android:layout_marginBottom="6dp">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_alignParentStart="true"
-                android:text="终端执行日志"
+                android:text="实时内核控制台"
                 android:textColor="@color/md_theme_on_surface_variant"
-                android:textSize="13sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -686,36 +769,29 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_alignParentEnd="true"
-                android:padding="2dp"
                 android:text="清空"
                 android:textColor="@color/md_theme_primary"
-                android:textSize="12sp" />
+                android:textSize="12sp"
+                android:clickable="true"
+                android:focusable="true" />
         </RelativeLayout>
 
-        <LinearLayout
+        <ScrollView
+            android:id="@+id/scroll_console"
             android:layout_width="match_parent"
-            android:layout_height="170dp"
+            android:layout_height="140dp"
             android:background="@drawable/md_console_bg"
-            android:orientation="vertical"
             android:padding="12dp">
 
-            <ScrollView
-                android:id="@+id/scroll_console"
+            <TextView
+                android:id="@+id/tv_console"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:fillViewport="true">
-
-                <TextView
-                    android:id="@+id/tv_console"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:lineSpacingExtra="3dp"
-                    android:text="[Ready] Material Design 3 就绪，等待操作...\n"
-                    android:textColor="@color/md_theme_on_tertiary_container"
-                    android:textSize="11sp"
-                    android:typeface="monospace" />
-            </ScrollView>
-        </LinearLayout>
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:text="[Ready] 射频调谐引擎已就绪...\n"
+                android:textColor="#C4EDD0"
+                android:textSize="11sp" />
+        </ScrollView>
 
     </LinearLayout>
 </ScrollView>

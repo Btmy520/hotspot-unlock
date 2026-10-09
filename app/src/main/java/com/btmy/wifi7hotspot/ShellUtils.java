@@ -65,7 +65,7 @@ public class ShellUtils {
             @Override
             public void run() {
                 try {
-                    String[] assets = new String[]{"wifi7ap.dex", "stoptether.dex", "startsimple.dex", "wifi7.sh"};
+                    String[] assets = new String[]{"hotspotengine.dex", "wifi7ap.dex", "stoptether.dex", "startsimple.dex", "wifi7.sh"};
                     for (String asset : assets) {
                         postLine(callback, "[+] 部署组件到设备: " + asset);
                         Process p = createProcess(new String[]{"sh", "-c", "cat > /data/local/tmp/" + asset + " && chmod 755 /data/local/tmp/" + asset});
