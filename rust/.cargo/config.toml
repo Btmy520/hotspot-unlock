@@ -1,0 +1,15 @@
+# =============================================================================
+# 交叉编译配置：Android ARM64 全静态二进制
+#
+# 设计决策（ADR-001）：
+# - 目标三元组选用 aarch64-unknown-linux-musl 而非 aarch64-linux-android，
+#   免去 ~1GB NDK 下载；musl 全静态链接零 bionic 依赖，通吃各 Android 版本。
+# - linker = rust-lld + link-self-contained：使用 Rust 工具链自带的 musl libc
+#   与 LLD 链接器，宿主机无需安装任何交叉编译工具链。
+# - 运行形态：exec shell / settings / dumpsys / app_process，全部为纯用户态
+#   系统调用，静态 musl 完全满足。
+# =============================================================================
+
+[target.aarch64-unknown-linux-musl]
+linker = "rust-lld"
+rustflags = ["-C", "link-self-contained=yes"]

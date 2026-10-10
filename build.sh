@@ -60,6 +60,28 @@ find "$BUILD_DIR/classes" -name "*.class" > "$BUILD_DIR/classes.list"
   "$TOOLS_DIR/shizuku-aidl/classes.jar" \
   "$TOOLS_DIR/shizuku-shared/classes.jar"
 
+echo "-> Compiling wifi7core native ELF (aarch64-unknown-linux-musl)..."
+CARGO_BIN="$HOME/.cargo/bin/cargo"
+if [ ! -f "$CARGO_BIN" ]; then
+    CARGO_BIN="$(which cargo || true)"
+fi
+(cd "$PROJECT_DIR/rust" && "$CARGO_BIN" build --target aarch64-unknown-linux-musl --release)
+cp -f "$PROJECT_DIR/rust/target/aarch64-unknown-linux-musl/release/wifi7core" "$PROJECT_DIR/app/src/main/assets/wifi7core"
+chmod 755 "$PROJECT_DIR/app/src/main/assets/wifi7core"
+
+echo "-> Compiling binderbridge.dex..."
+mkdir -p "$BUILD_DIR/binderbridge_classes" "$BUILD_DIR/binderbridge_out"
+"$JAVAC_BIN" -source 1.8 -target 1.8 \
+  -cp "$TOOLS_DIR/android.jar" \
+  -d "$BUILD_DIR/binderbridge_classes" \
+  "$PROJECT_DIR/binderbridge/src/com/btmy/wifi7hotspot/binderbridge/Main.java"
+"$JAVA_BIN" -cp "$TOOLS_DIR/r8.jar" com.android.tools.r8.D8 \
+  --min-api 29 \
+  --lib "$TOOLS_DIR/android.jar" \
+  --output "$BUILD_DIR/binderbridge_out" \
+  "$BUILD_DIR/binderbridge_classes/com/btmy/wifi7hotspot/binderbridge/Main.class"
+cp -f "$BUILD_DIR/binderbridge_out/classes.dex" "$PROJECT_DIR/app/src/main/assets/binderbridge.dex"
+
 echo "-> [5/6] Packaging dex and assets..."
 (
   cd "$BUILD_DIR"

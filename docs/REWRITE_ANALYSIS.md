@@ -1,139 +1,140 @@
-# Wi-Fi 7 极速热点重写可行性剖析与架构解耦计划
+# Wi-Fi 7 极速热点重写可行性剖析与架构解耦规划
 
-本规划针对当前 OPPO / OnePlus Wi-Fi 7 极速热点工具的长期架构演进，深入评估采用 **Kotlin** 或 **Go (Golang)** 进行重写的可行性、优劣势，并制定了一套**高内聚、低耦合、高度可读**的现代化分层重构方案。
-
----
-
-## 一、 当前工程架构现状与重构动因
-
-### 1. 现状痛点
-* **UI 与底层逻辑交织**：在当前原型阶段，[`MainActivity.java`](file:///home/btmy520/wifi7hotspot/app/src/main/java/com/btmy/wifi7hotspot/MainActivity.java) 同时承担了 Android 视图事件、Shizuku 跨进程调用、底层 Shell 指令拼接、`dumpsys` 文本正则解析等多种职责。
-* **语言与运行时扩展受限**：若未来希望将核心热点调优能力迁移到 PC 命令行工具、远程守护进程或模块化 SDK，紧耦合的 Java Activity 结构难以直接复用。
-
-### 2. 重构核心目标
-* **低耦合 (Low Coupling)**：界面渲染（UI）、权限调度（Bridge/Privilege）、射频核心策略（Core Engine）彻底隔离，接口面向抽象编程。
-* **高可读性 (High Readability)**：消除模板代码，引入强类型领域模型（Domain Models）与显式状态流。
-* **灵活可替换**：底层执行核心可在 Kotlin 内部实现与 Go 独立守护进程之间自由切换。
+本文档针对 OPPO / OnePlus Wi-Fi 7 极速热点工具的工程演进，全面总结当前阶段的技术突破与成果，深入评估采用 **Kotlin**、**Go (Golang)** 与 **Rust** 进行长期重写的可行性、优劣势，并制定标准化的分层重构路线。
 
 ---
 
-## 二、 Go 与 Kotlin 语言重写优势与可行性对比
+## 一、 当前工程阶段成果与架构现状
+
+### 1. 核心技术突破与阶段成果（已完成并在真机验证）
+- **160MHz 频宽回落 Bug 彻底解决**：
+  - 明确了 Android hostapd 在手动指定信道时因缺少二次中心频率参数（`vht_oper_centr_freq_seg0_idx`）导致禁用 ACS 后回退至 40MHz/20MHz 的机制。
+  - 通过注入 ColorOS 隐藏控制代码 `settings put secure wifi_cap_center_debug_routine 101` 激活 `OplusWIFICapCenterManager` 160M 射频能力。
+  - 使用 `setBand(BAND_5GHZ)` 配合 `setAllowedAcsChannels(BAND_5GHZ, [36, 40, 44, 48, 52, 56, 60, 64])` 精准锚定 160MHz 连续信道集，实测稳定握手 **2882 Mbps**。
+- **全栈零硬编码与国际化 (I18N)**：
+  - UI 布局与指标展示彻底解耦，由 `res/values/strings.xml` 与 `res/values-zh/strings.xml` 统一管理。
+  - 领域数据模型 [`RadioConfig.java`](file:///home/btmy520/wifi7hotspot/app/src/main/java/com/btmy/wifi7hotspot/RadioConfig.java) 通过 `Context` 动态检索文案，废除内联三元表达式。
+  - 核心引擎 [`HotspotEngine.java`](file:///home/btmy520/wifi7hotspot/app/src/main/java/com/btmy/wifi7hotspot/HotspotEngine.java) 实现多语言感知与 `--lang` 覆盖，控制台输出中英动态适配。
+- **双运行时分离架构**：
+  - 实现了应用内界面操作（Shizuku 模式）与独立命令行（`hotspotengine.dex` 由 `app_process` 独立运行）双通道，核心逻辑已初步具备独立性。
+
+### 2. 后续长期演进痛点
+- **Java 8 语言表达力受限**：当前构建工具链基于 Java 8 / 17 编译 Stubs，缺少现代语言的高级特性（如 Kotlin 密封类模式匹配、协程异步流式处理、Go 纯静态交叉编译、Rust 零运行时与系统级内存安全）。
+- **进程生命周期与异步回调**：当前界面采用经典 `Handler` 轮询与文本流正则解析，后续重写可演进为统一的响应式状态机（MVI / StateFlow）。
+
+---
+
+## 二、 全栈 Kotlin vs Go+Kotlin vs Rust 三大方案深度对比
 
 ```mermaid
 graph TD
-    subgraph KotlinPath["方案 A: 全栈 Kotlin (推荐)"]
-        K_UI["Jetpack Compose MD3 界面"] -->|StateFlow| K_VM["MVI / MVVM 状态中心"]
+    subgraph PathA["方案 A: 全栈 Kotlin (Android 原生体验首选)"]
+        K_UI["Jetpack Compose MD3 界面"] -->|StateFlow| K_VM["MVI 状态中心"]
         K_VM -->|Coroutines| K_ENG["Kotlin 射频编排引擎"]
         K_ENG -->|AIDL Binder| K_SHZ["Shizuku 原生进程桥"]
     end
 
-    subgraph GoPath["方案 B: Go + Kotlin 混合架构 (极客/跨端)"]
-        G_UI["Kotlin / Compose MD3 视图壳"] -->|Unix Domain Socket / RPC| G_CORE["Go wifi7-core (arm64 独立静态二进制)"]
+    subgraph PathB["方案 B: Go + Kotlin 混合架构 (极客/跨端开发首选)"]
+        G_UI["Kotlin / Compose MD3 前端"] -->|Unix Domain Socket| G_CORE["Go wifi7-core (ARM64 静态 ELF)"]
         G_CORE -->|Netlink / Shell / /sys| G_SYS["Linux 内核射频控制"]
-        G_CORE -.->|也可作为| G_CLI["PC 端 ADB 命令行调试工具"]
+        G_CORE -.->|复用核心代码| G_CLI["PC 桌面端跨平台调试工具"]
+    end
+
+    subgraph PathC["方案 C: Rust 核心方案 (极致性能/系统级首选)"]
+        R_UI["Kotlin / Compose MD3 前端"] -->|JNI 或 Socket| R_CORE["Rust wifi7-rs (lib.so 或 ELF)"]
+        R_CORE -->|nl80211 / Netlink C-ABI| R_NL["Linux nl80211 无线子系统"]
+        R_CORE -->|IPC / Binder| R_SYS["Android 系统底层服务"]
     end
 ```
 
-### 1. 核心维度全方位对比
+### 核心维度综合对比矩阵
 
-| 评估维度 | **Kotlin 重写** | **Go (Golang) 重写** |
-| :--- | :--- | :--- |
-| **Android 平台契合度** | **100% 原生顶级公民**。完全融入 Android ART 运行时，无任何兼容性层开销。 | **混合架构 (Hybrid)**。Go 无法原生绘制 Android 原生 MD3 控件，需保留轻量前端或采用 RPC 桥接。 |
-| **Shizuku / Binder 访问** | **零成本直接调用**。Shizuku 官方 SDK 原生采用 Java/Kotlin 编写，直接进行 AIDL Binder IPC 通信。 | **需经过桥接**。Go 原生无法直接调用 Android Binder 接口，必须通过外部管道调用封装脚本或 Shell。 |
-| **并发与异步处理** | **Coroutines (协程) + Flow**：响应式状态流（StateFlow）天然契合 Android 界面异步刷新，可读性极佳。 | **Goroutine + Channel**：极低内存开销的高并发模型，擅长长连接监听、网络套接字与流式日志转发。 |
-| **代码可读性与现代化** | 空安全、数据类（`data class`）、密封接口（`sealed interface` 模式匹配）、高阶函数，语义清晰。 | 少即是多（Simplicity）、显式错误处理（`if err != nil`）、正交组合，结构极其规整，无隐藏行为。 |
-| **编译产物与跨端部署** | 编译为标准 Android APK (`.dex`)，需安装在 Android 系统内运行。 | **单个静态 ARM64 ELF 二进制**（无外部依赖）。可直接丢到 `/data/local/tmp` 独立运行，也可直接作为 PC 端 CLI。 |
-
----
-
-## 三、 技术选型建议
-
-### 建议 1：若追求最佳的「Android 手机端用户体验与开发效率」
-> **首选：全栈 Kotlin (Kotlin 2.x + Coroutines + 状态机架构)**
-
-* **为什么最好**：
-  1. Shizuku 和 Android 隐藏系统服务（`TetheringManager`、`SoftApConfiguration`）是 Java/Kotlin 的天下。全栈 Kotlin 能在不脱离类型安全的前提下，直接与系统底层 Binder 通信。
-  2. 使用 Kotlin 密封类（`sealed class`）建模射频状态与热点配置，状态转移一目了然，Bug 率极低。
-  3. 构建链最平滑，可无缝对接 Google 最新工具链。
-
-### 建议 2：若追求「跨端 CLI、极客工具链、脱离 Android 框架的独立核心」
-> **首选：Go (核心引擎/CLI) + Kotlin (MD3 UI 交互前端)**
-
-* **为什么有独特优势**：
-  1. 使用 Go 编写 `wifi7-core`，打包成仅几 MB 的纯静态 `arm64` Linux 原生可执行文件。
-  2. 该二进制无需 Android 系统签名，只要拥有 ADB Shell (UID 2000) 即可独立在后台常驻运行，并通过 Unix Domain Socket 向外提供状态查询与模式切换接口。
-  3. **额外收益**：同一个 Go 核心代码，直接 `go build` 即可在你的 Linux 笔记本或 Windows 电脑上编译出控制手机热点的桌面端 CLI 工具！
+| 评估维度 | **方案 A：全栈 Kotlin (Kotlin 2.x)** | **方案 B：Go + Kotlin 混合架构** | **方案 C：Rust 核心方案 (Rust 2024)** |
+| :--- | :--- | :--- | :--- |
+| **Android 平台契合度** | **100% 原生顶级公民**。直接运行于 ART 运行时，无任何调用胶水开销。 | **混合架构**。需依赖 RPC / Socket / 管道桥接，无法原生绘制 UI。 | **双模支持**。可编译为 JNI 动态库内嵌，或编译为独立静态守护进程。 |
+| **Android Binder / 隐藏 API** | **零成本直接访问**。原生支持 AIDL Binder 与系统隐藏服务反射。 | **无法直接调用**。Go 缺乏成熟 Android Binder 支持，需通过 Shell 间接封装。 | **支持但略繁琐**。可借助 AOSP `binder_ndk` 或 JNI 回调 Java 框架。 |
+| **Linux 内核与射频交互 (nl80211)** | 较弱。必须依赖 Android Framework 或外部 Shell 命令。 | 良好。标准库与第三方库支持 Netlink，网络编程简便。 | **极致统治力**。对 C-ABI 零开销互操作，直接操作 `nl80211` / `ioctl`。 |
+| **运行时开销与垃圾回收 (GC)** | 依赖 ART GC，受 Android 进程生命周期管控。 | 带有 Go Runtime 与并发 GC（内存占用约 15MB~30MB）。 | **零运行时 (Zero-Runtime)**。无 GC，内存开销极小（约 1MB~3MB）。 |
+| **编译产物体积** | 打包在 APK DEX 中，体积微乎其微。 | 单个静态 ELF 约 5MB ~ 12MB。 | 单个静态 ELF 经过 Strip/LTO 后仅 **500KB ~ 2MB**。 |
+| **开发效率与心智负担** | **最高**。生态完善，语法现代，IDE 支持极佳。 | **适中**。语法极简，并发直观，学习曲线平缓。 | **最低/最高门槛**。所有权、借用检查器与 NDK 交叉编译门槛高。 |
+| **跨端 / PC 命令行复用** | 需借助 Kotlin Multiplatform (KMP)。 | **极佳**。同一套逻辑可轻松交叉编译为 Windows / Linux PC CLI。 | **极佳**。无外部依赖，可无缝编译为 PC 跨平台调试命令行。 |
 
 ---
 
-## 四、 极低耦合的分层架构设计蓝图 (Clean Architecture)
+## 三、 Rust 方案的独特优势与局限性剖析
 
-为了保证不论未来选择 Kotlin 还是 Go 都能无缝替换，系统被清晰拆分为 **4 个解耦层**：
+### 1. 相比 全栈 Kotlin 的优势
+- **脱离 Android Framework 限制**：
+  Kotlin 强依赖 Android Framework 的 Java 抽象层，一旦厂商闭源系统服务做混淆或权限收紧，Java 反射容易失效；而 Rust 能够直接绕过 Framework，下沉至 Linux 内核无线子系统（`cfg80211` / `nl80211`），直接监控射频事件、信道拥塞度与物理层速率。
+- **极致的启动速度与低资源开销**：
+  无需拉起 JVM/ART 运行时，Rust 守护进程常驻后台仅占用 1MB 左右常驻内存，零 GC 停顿，适合作为设备长效常驻的网络管理守护进程。
+- **AOSP 官方底层未来标准**：
+  从 Android 13 开始，Google 已将 Rust 确立为 Android 底层开发的一等公民（蓝牙堆栈 Fluoride/Gabeldorsche、Keystore2、DNS 解析器等均采用 Rust 重写），长线技术方向与 Android 演进一致。
+
+### 2. 相比 Go + Kotlin 的优势
+- **无垃圾回收与确定性延迟**：
+  Go 的三色标记清除 GC 在高吞吐或低内存环境下可能引起微秒至毫秒级抖动，而 Rust 拥有确定性的析构（RAII），对无线数据帧调度零延迟。
+- **灵活的部署形态 (JNI 与 ELF 双模)**：
+  Go 编译为 Android `.so` 动态库非常笨重（带有整套 Go 运行时调度器，JNI 交互极为别扭）；而 Rust 编写 JNI C-ABI 导出（`extern "C"`）原生自然，既可打包为 `libwifi7_core.so` 随 App 启动，也可编译为单文件静态 ELF 随 Shell 独立运行。
+- **极小二进制体积**：
+  Go 编译出来的可执行文件包含完整运行时（通常 8MB+），而 Rust 经过 `opt-level = "z"`、LTO 与 `strip` 优化后，二进制体积仅需几百 KB，便于快速部署至 `/data/local/tmp`。
+
+### 3. Rust 方案的劣势与代价
+- **开发门槛与心智负担极高**：
+  Rust 的严格所有权系统、借用检查机制、生命周期标注以及 `unsafe` 边界处理，使得原型迭代与日常维护成本显著高于 Kotlin 和 Go。
+- **Java Framework 隐藏接口交互成本**：
+  诸如 `TetheringManager.startTethering`、ColorOS `wifi_cap_center_debug_routine` 等机制本质上是 Android Java 层独有的系统服务，Rust 若要操纵它们，仍必须借助 JNI 反射调用 Java 或执行 Shell 字符串，无法完全脱离 Java 胶水代码。
+
+---
+
+## 四、 最终技术选型决策树
+
+```text
+你追求什么？
+├── 追求「纯 Android 客户端极佳体验 + 最快开发效率 + 零维护包袱」
+│   └── 结论：【全栈 Kotlin 2.x】 (首选推荐)
+│       - 理由：Shizuku 原生契合，Compose MD3 原生流畅，直接操作系统 Binder，无胶水层。
+│
+├── 追求「极客工具链 + 快速跨平台桌面 CLI + 简单易读的代码」
+│   └── 结论：【Go 守护进程 + Kotlin UI】
+│       - 理由：Go 学习成本最低，高并发极快，`GOOS=windows/linux` 一秒编译 PC 调试端。
+│
+└── 追求「系统底层硬核控制 + 零运行时开销 + 长期技术护城河」
+    └── 结论：【Rust 核心 + Kotlin UI】
+        - 理由：直通 Linux nl80211 无线内核，二进制仅几百 KB，零 GC 损耗，双模 JNI/ELF 自由切换。
+```
+
+---
+
+## 五、 低耦合分层架构设计蓝图 (Clean Architecture)
+
+为了保证后续无论选择 Kotlin、Go 还是 Rust 都能即插即用替换底层，系统维持严格的 **4 个解耦层级**：
 
 ```text
 ┌────────────────────────────────────────────────────────┐
 │  1. 表现层 (Presentation Layer)                        │
-│     - Activity / Compose 视图组件                      │
-│     - 仅负责 MD3 UI 渲染与捕获用户点击                 │
+│     - Activity / Compose MD3 视图组件                  │
+│     - 仅负责 UI 状态渲染与用户交互触发                 │
 └───────────────────────────▲────────────────────────────┘
-                            │ (观察 StateFlow / Event)
+                            │ (观察 StateFlow / 响应式事件)
 ┌───────────────────────────▼────────────────────────────┐
 │  2. 领域模型层 (Domain Layer)                          │
 │     - 纯业务数据实体 (HotspotState, RadioBand, Channel) │
-│     - 状态机与用例 (SwitchTo160MhzUseCase)             │
-│     - 零 Android SDK 依赖，纯逻辑抽象                  │
+│     - 状态机与用例 (ApplyRfProfileUseCase)             │
+│     - 零平台依赖，纯逻辑抽象                          │
 └───────────────────────────▲────────────────────────────┘
                             │ (调用抽象接口)
 ┌───────────────────────────▼────────────────────────────┐
-│  3. 调度与策略引擎 (Engine / Orchestrator)              │
-│     - Wifi7Orchestrator: 组装热点关闭、配置下发、重启   │
-│     - RadioConfigValidator: 校验 OPPO/一加 机型射频合规 │
+│  3. 调度与编排引擎 (Orchestration Engine)              │
+│     - Wifi7Orchestrator: 组装热点关闭、参数配置、重启   │
+│     - RadioConfigValidator: 校验高通平台射频频段合规性 │
 └───────────────────────────▲────────────────────────────┘
                             │ (通过抽象执行器调用)
 ┌───────────────────────────▼────────────────────────────┐
 │  4. 权限与底层执行适配器 (Privilege Infrastructure)    │
-│     - IPrivilegeExecutor 接口                           │
-│       ├── ShizukuExecutor (Kotlin 原生 Binder)         │
-│       ├── AdbProcessExecutor (进程管道执行)            │
-│       └── GoDaemonExecutor (通过 Unix Socket 调 Go)    │
+│     - IPrivilegeExecutor 抽象接口                       │
+│       ├── KotlinShizukuExecutor (Kotlin 原生 Binder)   │
+│       ├── GoDaemonExecutor (通过 Unix Socket 调 Go)    │
+│       └── RustNativeExecutor (通过 JNI / nl80211 调 Rust)│
 └────────────────────────────────────────────────────────┘
 ```
-
----
-
-## 五、 三阶段重构实施路线图 (Action Plan)
-
-### 阶段一：当前 Java 代码的接口解耦与分层重构（已就绪）
-* **目标**：在不改变现有运行机制的前提下，将 `MainActivity.java` 拆解为单一职责模块。
-* **行动清单**：
-  1. 建立 `model/` 包：定义 `HotspotConfig`、`HotspotMetrics` 实体。
-  2. 建立 `engine/` 包：将 `wifi7.sh`、`wifi7ap.dex` 的参数编排封装为 `Wifi7Controller`。
-  3. 建立 `executor/` 包：抽象 `CommandExecutor` 接口，解耦 Shizuku 与底层命令。
-
-### 阶段二：语言迁移落地（二选一路径）
-
-#### 路径 A：迁移为 Kotlin 现代化架构
-1. **引入 Kotlin 编译器支持**：在构建脚本中接入 `kotlinc`。
-2. **重写 Domain & Engine**：
-   - 使用 Kotlin Coroutines `suspend fun` 替代阻塞式执行。
-   - 使用 `Flow<String>` 实现控制台日志的实时背压发射。
-   - 使用 `sealed interface HotspotAction` 统一所有操作意图。
-3. **重写 UI 交互层**：保持极度精简的 UI 控制器，彻底与底层 Shell 字符串解耦。
-
-#### 路径 B：迁移为 Go 引擎 + 混合架构
-1. **编写 Go 核心引擎 (`wifi7-core`)**：
-   - 使用 Go 编写 `cmd/wifi7d/main.go`。
-   - 实现高通骁龙 8 Gen 3 射频接口检测、国家码强制写入、DFS 信道监控。
-   - 暴露简易 Unix Domain Socket `/dev/socket/wifi7.sock` 或标准输入输出协议。
-2. **交叉编译**：
-   ```bash
-   CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -ldflags="-s -w" -o wifi7-core
-   ```
-3. **轻量前端对接**：
-   - Android App 仅负责启动/守护 `wifi7-core`，通过 Socket 发送 JSON 指令：`{"action": "switch_5g_160m"}`。
-
-### 阶段三：自动化构建与工程化沉淀
-* 编写双模编译支持脚本，一键生成：
-  - Android 最终签名安装包 (`wifi7hotspot-oppo.apk`)。
-  - PC 端直接调试手机热点的独立可执行文件（若采用 Go 路径）。
-* 完善单测覆盖，确立 OPPO Find X7 Ultra 与一加 12 的硬件参数回归用例。

@@ -31,7 +31,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Wi-Fi 7 极速热点"
+                    android:text="@string/app_name"
                     android:textColor="@color/md_theme_on_surface"
                     android:textSize="21sp"
                     android:textStyle="bold" />
@@ -41,7 +41,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="OPPO Find X7 Ultra · 定制版"
+                    android:text="@string/app_subtitle"
                     android:textColor="@color/md_theme_on_surface_variant"
                     android:textSize="12sp"
                     android:singleLine="true"
@@ -65,7 +65,7 @@
                     android:gravity="center"
                     android:paddingStart="10dp"
                     android:paddingEnd="10dp"
-                    android:text="ADB UID 2000"
+                    android:text="@string/shizuku_uid_2000"
                     android:textColor="@color/md_theme_tertiary"
                     android:textSize="11sp"
                     android:textStyle="bold" />
@@ -78,7 +78,7 @@
                     android:background="@drawable/md_btn_primary"
                     android:paddingStart="12dp"
                     android:paddingEnd="12dp"
-                    android:text="申请授权"
+                    android:text="@string/btn_shizuku_request"
                     android:textColor="@color/md_theme_on_primary"
                     android:textSize="12sp"
                     android:visibility="gone" />
@@ -107,7 +107,7 @@
                     android:gravity="center"
                     android:paddingStart="10dp"
                     android:paddingEnd="10dp"
-                    android:text="正在运行"
+                    android:text="@string/state_running"
                     android:textColor="@color/md_theme_tertiary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
@@ -135,7 +135,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
-                        android:text="刷新状态"
+                        android:text="@string/btn_refresh"
                         android:textColor="@color/md_theme_primary"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -151,7 +151,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="SSID: "
+                    android:text="@string/label_ssid"
                     android:textColor="@color/md_theme_on_surface_variant"
                     android:textSize="13sp" />
 
@@ -159,7 +159,7 @@
                     android:id="@+id/tv_hotspot_ssid"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="--"
+                    android:text="@string/placeholder_dash"
                     android:textColor="@color/md_theme_on_surface"
                     android:textSize="14sp"
                     android:textStyle="bold"
@@ -194,7 +194,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="协商上限 / 频宽"
+                        android:text="@string/metric_rate_label"
                         android:textColor="@color/md_theme_on_surface_variant"
                         android:textSize="11sp" />
 
@@ -203,7 +203,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="2882 Mbps"
+                        android:text="@string/placeholder_rate"
                         android:textColor="@color/md_theme_primary"
                         android:textSize="16sp"
                         android:textStyle="bold" />
@@ -212,7 +212,7 @@
                         android:id="@+id/tv_metric_width"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="160 MHz DFS"
+                        android:text="@string/placeholder_rate_sub"
                         android:textColor="@color/md_theme_on_surface"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -230,7 +230,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="射频信道 / 频段"
+                        android:text="@string/metric_channel_label"
                         android:textColor="@color/md_theme_on_surface_variant"
                         android:textSize="11sp" />
 
@@ -239,7 +239,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="信道 36"
+                        android:text="@string/placeholder_channel"
                         android:textColor="@color/md_theme_on_surface"
                         android:textSize="16sp"
                         android:textStyle="bold" />
@@ -248,7 +248,7 @@
                         android:id="@+id/tv_metric_band"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="5 GHz (5180MHz)"
+                        android:text="@string/placeholder_channel_sub"
                         android:textColor="@color/md_theme_on_surface"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -274,7 +274,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="无线协议"
+                        android:text="@string/metric_proto_label"
                         android:textColor="@color/md_theme_on_surface_variant"
                         android:textSize="11sp" />
 
@@ -283,7 +283,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Wi-Fi 7"
+                        android:text="@string/placeholder_proto"
                         android:textColor="@color/md_theme_tertiary"
                         android:textSize="16sp"
                         android:textStyle="bold" />
@@ -292,7 +292,7 @@
                         android:id="@+id/tv_metric_qam"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="802.11be · 4096QAM"
+                        android:text="@string/placeholder_proto_sub"
                         android:textColor="@color/md_theme_on_surface"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -310,7 +310,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="安全加密"
+                        android:text="@string/metric_sec_label"
                         android:textColor="@color/md_theme_on_surface_variant"
                         android:textSize="11sp" />
 
@@ -319,7 +319,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="WPA3-SAE"
+                        android:text="@string/placeholder_sec"
                         android:textColor="@color/md_theme_on_surface"
                         android:textSize="16sp"
                         android:textStyle="bold" />
@@ -328,7 +328,7 @@
                         android:id="@+id/tv_metric_sec_desc"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="高强度认证加密"
+                        android:text="@string/metric_sec_desc_wpa3"
                         android:textColor="@color/md_theme_on_surface"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -361,7 +361,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
-                    android:text="射频自主调谐控制台"
+                    android:text="@string/console_section_title"
                     android:textColor="@color/md_theme_on_surface"
                     android:textSize="16sp"
                     android:textStyle="bold" />
@@ -371,7 +371,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="自主配置无线射频频段、频宽与工作信道"
+                android:text="@string/console_section_desc"
                 android:textColor="@color/md_theme_on_surface_variant"
                 android:textSize="12sp" />
 
@@ -381,7 +381,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:layout_marginBottom="8dp"
-                android:text="工作频段 (Band)"
+                android:text="@string/subheader_band"
                 android:textColor="@color/md_theme_primary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -399,7 +399,7 @@
                     android:layout_marginEnd="4dp"
                     android:background="@drawable/chip_state_normal"
                     android:gravity="center"
-                    android:text="2.4 GHz"
+                    android:text="@string/chip_band_24g"
                     android:textColor="@color/md_theme_on_surface"
                     android:textSize="13sp"
                     android:clickable="true"
@@ -414,24 +414,25 @@
                     android:layout_marginEnd="2dp"
                     android:background="@drawable/chip_state_active"
                     android:gravity="center"
-                    android:text="5 GHz (推荐)"
+                    android:text="@string/chip_band_5g"
                     android:textColor="@color/md_theme_on_primary_container"
                     android:textSize="13sp"
                     android:textStyle="bold"
                     android:clickable="true"
                     android:focusable="true" />
 
+                <!-- 6G chip: Disabled style by default per user request -->
                 <TextView
                     android:id="@+id/chip_band_6g"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:layout_weight="1"
+                    android:layout_weight="1.1"
                     android:layout_marginStart="4dp"
-                    android:background="@drawable/chip_state_normal"
+                    android:background="@drawable/chip_state_disabled"
                     android:gravity="center"
-                    android:text="6 GHz"
-                    android:textColor="@color/md_theme_on_surface"
-                    android:textSize="13sp"
+                    android:text="@string/chip_band_6g_disabled"
+                    android:textColor="@color/md_theme_outline"
+                    android:textSize="12sp"
                     android:clickable="true"
                     android:focusable="true" />
             </LinearLayout>
@@ -442,7 +443,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:layout_marginBottom="8dp"
-                android:text="信道频宽 (Channel Bandwidth)"
+                android:text="@string/subheader_bandwidth"
                 android:textColor="@color/md_theme_primary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -460,7 +461,7 @@
                     android:layout_marginEnd="3dp"
                     android:background="@drawable/chip_state_normal"
                     android:gravity="center"
-                    android:text="20M"
+                    android:text="@string/chip_bw_20m"
                     android:textColor="@color/md_theme_on_surface"
                     android:textSize="12sp"
                     android:clickable="true"
@@ -475,7 +476,7 @@
                     android:layout_marginEnd="2dp"
                     android:background="@drawable/chip_state_normal"
                     android:gravity="center"
-                    android:text="40M"
+                    android:text="@string/chip_bw_40m"
                     android:textColor="@color/md_theme_on_surface"
                     android:textSize="12sp"
                     android:clickable="true"
@@ -490,7 +491,7 @@
                     android:layout_marginEnd="2dp"
                     android:background="@drawable/chip_state_normal"
                     android:gravity="center"
-                    android:text="80M"
+                    android:text="@string/chip_bw_80m"
                     android:textColor="@color/md_theme_on_surface"
                     android:textSize="12sp"
                     android:clickable="true"
@@ -505,7 +506,7 @@
                     android:layout_marginEnd="2dp"
                     android:background="@drawable/chip_state_active"
                     android:gravity="center"
-                    android:text="160M (DFS)"
+                    android:text="@string/chip_bw_160m"
                     android:textColor="@color/md_theme_on_primary_container"
                     android:textSize="12sp"
                     android:textStyle="bold"
@@ -516,13 +517,13 @@
                     android:id="@+id/chip_bw_320m"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:layout_weight="1"
+                    android:layout_weight="1.2"
                     android:layout_marginStart="3dp"
                     android:background="@drawable/chip_state_disabled"
                     android:gravity="center"
-                    android:text="320M"
+                    android:text="@string/chip_bw_320m_disabled"
                     android:textColor="@color/md_theme_outline"
-                    android:textSize="12sp"
+                    android:textSize="11sp"
                     android:clickable="true"
                     android:focusable="true" />
             </LinearLayout>
@@ -533,7 +534,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:layout_marginBottom="8dp"
-                android:text="工作信道 (RF Channel)"
+                android:text="@string/subheader_channel"
                 android:textColor="@color/md_theme_primary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -552,7 +553,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="信道 36 为 160MHz 连续信道起始锚点 (UNII-1 DFS)"
+                android:text="@string/hint_channel_5g_160"
                 android:textColor="@color/md_theme_on_surface_variant"
                 android:textSize="11sp" />
 
@@ -562,7 +563,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:layout_marginBottom="8dp"
-                android:text="安全认证方式 (Security)"
+                android:text="@string/subheader_security"
                 android:textColor="@color/md_theme_primary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -580,7 +581,7 @@
                     android:layout_marginEnd="4dp"
                     android:background="@drawable/chip_state_active"
                     android:gravity="center"
-                    android:text="WPA3-SAE (强化推荐)"
+                    android:text="@string/chip_sec_wpa3"
                     android:textColor="@color/md_theme_on_primary_container"
                     android:textSize="12sp"
                     android:textStyle="bold"
@@ -595,7 +596,7 @@
                     android:layout_marginStart="4dp"
                     android:background="@drawable/chip_state_normal"
                     android:gravity="center"
-                    android:text="WPA2-PSK (标准兼容)"
+                    android:text="@string/chip_sec_wpa2"
                     android:textColor="@color/md_theme_on_surface"
                     android:textSize="12sp"
                     android:clickable="true"
@@ -631,7 +632,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Wi-Fi 7 协议 (802.11be)"
+                        android:text="@string/wifi7_toggle_title"
                         android:textColor="@color/md_theme_on_surface"
                         android:textSize="13sp"
                         android:textStyle="bold" />
@@ -640,7 +641,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="强制激活 4096-QAM 调制与 EHT 极速吞吐"
+                        android:text="@string/wifi7_toggle_desc"
                         android:textColor="@color/md_theme_on_surface_variant"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -653,7 +654,7 @@
                     android:gravity="center"
                     android:paddingStart="8dp"
                     android:paddingEnd="8dp"
-                    android:text="已强开"
+                    android:text="@string/wifi7_status_enabled"
                     android:textColor="@color/md_theme_tertiary"
                     android:textSize="11sp"
                     android:textStyle="bold" />
@@ -673,7 +674,7 @@
                     android:layout_weight="1.6"
                     android:layout_marginEnd="8dp"
                     android:background="@drawable/md_btn_primary"
-                    android:text="应用射频并启动热点"
+                    android:text="@string/btn_apply_start"
                     android:textColor="@color/md_theme_on_primary"
                     android:textSize="14sp"
                     android:textStyle="bold" />
@@ -684,7 +685,7 @@
                     android:layout_height="48dp"
                     android:layout_weight="1"
                     android:background="@drawable/md_btn_tonal_red"
-                    android:text="停止热点"
+                    android:text="@string/btn_stop"
                     android:textColor="@color/md_theme_error"
                     android:textSize="14sp"
                     android:textStyle="bold" />
@@ -721,7 +722,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="防休眠锁已就绪 (24.8 天常驻)"
+                    android:text="@string/card_anti_sleep_title"
                     android:textColor="@color/md_theme_on_surface"
                     android:textSize="14sp"
                     android:textStyle="bold" />
@@ -730,7 +731,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="锁死 SoftApTimeout，防止无设备连接时自动关闭"
+                    android:text="@string/card_anti_sleep_desc"
                     android:textColor="@color/md_theme_on_surface_variant"
                     android:textSize="11sp" />
             </LinearLayout>
@@ -743,7 +744,7 @@
                 android:gravity="center"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
-                android:text="再次加固"
+                android:text="@string/btn_anti_sleep"
                 android:textColor="@color/md_theme_primary"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -759,7 +760,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_alignParentStart="true"
-                android:text="实时内核控制台"
+                android:text="@string/console_title"
                 android:textColor="@color/md_theme_on_surface_variant"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -769,7 +770,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_alignParentEnd="true"
-                android:text="清空"
+                android:text="@string/btn_clear_log"
                 android:textColor="@color/md_theme_primary"
                 android:textSize="12sp"
                 android:clickable="true"
@@ -788,7 +789,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:fontFamily="monospace"
-                android:text="[Ready] 射频调谐引擎已就绪...\n"
+                android:text="@string/console_ready"
                 android:textColor="#C4EDD0"
                 android:textSize="11sp" />
         </ScrollView>

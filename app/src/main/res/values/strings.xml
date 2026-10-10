@@ -1,5 +1,137 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Wi-Fi 7 极速热点</string>
-    <string name="app_subtitle">OPPO / OnePlus 旗舰定制版</string>
+    <!-- App & Header -->
+    <string name="app_name">Wi-Fi 7 Turbo Hotspot</string>
+    <string name="app_subtitle">Flagship Customized Edition</string>
+    <string name="device_info_pattern">%1$s · Customized Engine</string>
+    <string name="shizuku_uid_2000">ADB UID 2000</string>
+    <string name="shizuku_disconnected">Disconnected</string>
+    <string name="shizuku_unauthorized">Unauthorized</string>
+    <string name="btn_shizuku_open">Open Shizuku</string>
+    <string name="btn_shizuku_request">Authorize</string>
+
+    <!-- Hero Card -->
+    <string name="state_running">RUNNING</string>
+    <string name="state_stopped">STOPPED</string>
+    <string name="state_query_failed">QUERY FAILED</string>
+    <string name="btn_refresh">Refresh</string>
+    <string name="label_ssid">SSID: </string>
+    <string name="metric_rate_label">Max Rate / Bandwidth</string>
+    <string name="metric_channel_label">RF Channel / Band</string>
+    <string name="metric_proto_label">Wireless Protocol</string>
+    <string name="metric_sec_label">Security Encryption</string>
+    <string name="metric_sec_desc_wpa3">High-strength encryption</string>
+    <string name="metric_sec_desc_wpa2">Standard compatibility</string>
+    <string name="metric_sec_desc_open">Open network</string>
+    <string name="metric_sec_desc_mixed">Adaptive mixed</string>
+
+    <!-- RF Tuning Console -->
+    <string name="console_section_title">RF Tuning Console</string>
+    <string name="console_section_desc">Configure RF band, bandwidth and operating channel</string>
+    <string name="subheader_band">Operating Band</string>
+    <string name="chip_band_24g">2.4 GHz</string>
+    <string name="chip_band_5g">5 GHz (Recommended)</string>
+    <string name="chip_band_6g_disabled">6 GHz (Disabled)</string>
+    <string name="subheader_bandwidth">Channel Bandwidth</string>
+    <string name="chip_bw_20m">20M</string>
+    <string name="chip_bw_40m">40M</string>
+    <string name="chip_bw_80m">80M</string>
+    <string name="chip_bw_160m">160M (DFS)</string>
+    <string name="chip_bw_320m_disabled">320M (Disabled)</string>
+    <string name="subheader_channel">Operating Channel</string>
+    <string name="hint_channel_5g_160">Channel 36 is UNII-1 DFS start anchor (Max 2882 Mbps)</string>
+    <string name="hint_channel_5g_80">5GHz high channels 149~165 provide excellent stability</string>
+    <string name="hint_channel_24g">2.4GHz channels 1, 6, 11 are non-overlapping with best penetration</string>
+    <string name="hint_channel_6g">6GHz is locked by regional Qualcomm firmware on this device</string>
+    <string name="subheader_security">Security Mode</string>
+    <string name="chip_sec_wpa3">WPA3-SAE (Recommended)</string>
+    <string name="chip_sec_wpa2">WPA2-PSK (Compatible)</string>
+    <string name="wifi7_toggle_title">Wi-Fi 7 Protocol (802.11be)</string>
+    <string name="wifi7_toggle_desc">Force 4096-QAM modulation and EHT throughput</string>
+    <string name="wifi7_status_enabled">Forced</string>
+    <string name="wifi7_status_disabled">Standard</string>
+    <string name="btn_apply_start">Apply RF &amp; Start Hotspot</string>
+    <string name="btn_stop">Stop Hotspot</string>
+
+    <!-- Anti-sleep Card -->
+    <string name="card_anti_sleep_title">Anti-sleep lock active (24.8 days)</string>
+    <string name="card_anti_sleep_desc">Locks SoftApTimeout to prevent idle auto-shutdown</string>
+    <string name="btn_anti_sleep">Re-lock</string>
+
+    <!-- Console Log -->
+    <string name="console_title">Real-time Kernel Console</string>
+    <string name="btn_clear_log">Clear</string>
+    <string name="console_ready">[Ready] RF tuning engine ready...\n</string>
+    <string name="console_cleared">[Ready] Logs cleared, system ready...\n</string>
+
+    <!-- Toast & Warnings -->
+    <string name="warn_6g_locked">6 GHz is locked by Qualcomm firmware regulations on this device.</string>
+    <string name="warn_320m_locked">320 MHz requires 6 GHz band, which is currently unavailable.</string>
+    <string name="warn_bw_unsupported">Current band does not support %1$d MHz bandwidth.</string>
+    <string name="warn_6g_requires_wpa3">6 GHz band strictly requires WPA3-SAE security.</string>
+    <string name="warn_shizuku_not_found">Shizuku not found. Please install Shizuku first.</string>
+    <string name="warn_shizuku_permission">Shizuku permission not granted. Unable to execute privileged commands.</string>
+
+    <!-- Log formats -->
+    <string name="log_apply_rf">[*] Applying RF configuration: %1$s</string>
+    <string name="log_deploying">[*] Initializing: Syncing Wi-Fi 7 kernel engine to device...</string>
+    <string name="log_deploy_error">[!] Deployment failed: %1$s</string>
+    <string name="log_cmd_finished">[OK] Command executed successfully (code: %1$d)</string>
+    <string name="log_cmd_failed">[!] Command execution failed: %1$s</string>
+    <string name="log_anti_sleep_locked">[OK] SoftAP timeout locked to 24.8 days, hotspot will never auto-shutdown.</string>
+    <string name="log_watchdog_active">[OK] Shizuku wireless watchdog active (TCP port 5555 keep-alive)</string>
+
+    <!-- Placeholders & Metric details -->
+    <string name="placeholder_dash">--</string>
+    <string name="placeholder_rate">2882 Mbps</string>
+    <string name="placeholder_rate_sub">160 MHz DFS</string>
+    <string name="placeholder_channel">36</string>
+    <string name="placeholder_channel_sub">5 GHz (5180MHz)</string>
+    <string name="placeholder_proto">Wi-Fi 7</string>
+    <string name="placeholder_proto_sub">802.11be · 4096QAM</string>
+    <string name="placeholder_sec">WPA3-SAE</string>
+
+    <string name="bw_desc_320m">320 MHz Bandwidth</string>
+    <string name="bw_desc_160m">160 MHz DFS Bandwidth</string>
+    <string name="bw_desc_80m">80 MHz Bandwidth</string>
+    <string name="bw_desc_40m">40 MHz Bandwidth</string>
+    <string name="bw_desc_20m">20 MHz Bandwidth</string>
+    <string name="bw_desc_adaptive">Adaptive Bandwidth</string>
+
+    <string name="band_desc_6g_pattern">%1$d MHz High Band</string>
+    <string name="channel_prefix_pattern">Channel %1$d</string>
+    <string name="proto_desc_wifi5">802.11ac Standard</string>
+
+    <!-- Rate & Metric display -->
+    <string name="rate_mbps_pattern">%1$d Mbps</string>
+    <string name="freq_mhz_pattern">%1$d MHz</string>
+    <string name="band_24g_channel_pattern">2.4 GHz (%1$d)</string>
+    <string name="band_5g_channel_pattern">5 GHz (%1$d)</string>
+    <string name="band_6g_channel_pattern">6 GHz (%1$d)</string>
+
+    <string name="proto_wifi_7">Wi-Fi 7</string>
+    <string name="proto_wifi_6">Wi-Fi 6</string>
+    <string name="proto_wifi_5">Wi-Fi 5</string>
+    <string name="proto_desc_wifi7">802.11be · 4096QAM</string>
+    <string name="proto_desc_wifi6">802.11ax · 1024QAM</string>
+
+    <string name="sec_wpa3_sae">WPA3-SAE</string>
+    <string name="sec_wpa2_psk">WPA2-PSK</string>
+    <string name="sec_open">Open</string>
+    <string name="sec_mixed">WPA2/WPA3</string>
+
+    <!-- Shell deploy logs -->
+    <string name="log_deploy_asset">[+] Deploying component: %1$s</string>
+    <string name="log_deploy_asset_warn">[!] Warning deploying %1$s, exit code: %2$d</string>
+    <string name="log_deploy_success">[OK] All core components deployed successfully.</string>
+
+    <!-- Radio Channel Options -->
+    <string name="channel_opt_auto_acs">Auto ACS Frequency Selection</string>
+    <string name="channel_opt_clean_pattern">Channel %1$d (%2$d MHz · Clean)</string>
+    <string name="channel_opt_pattern">Channel %1$d (%2$d MHz)</string>
+    <string name="channel_opt_160m_anchor_pattern">Channel %1$d (%2$d MHz · 160M Rec. Anchor)</string>
+    <string name="channel_opt_dfs_pattern">Channel %1$d (%2$d MHz · UNII-1 DFS)</string>
+    <string name="channel_opt_low_clean_pattern">Channel %1$d (%2$d MHz · Low Band Clean)</string>
+    <string name="channel_opt_high_penetration_pattern">Channel %1$d (%2$d MHz · High Band Penetration)</string>
+    <string name="channel_opt_psc_pattern">Channel %1$d (PSC Scan %2$d MHz)</string>
 </resources>

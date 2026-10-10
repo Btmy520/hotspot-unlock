@@ -1,0 +1,5 @@
+# rustfmt 统一风格 —— PR 提交前必须执行 `cargo fmt --all`。
+# 仅使用稳定版选项，避免依赖 nightly rustfmt。
+max_width = 110
+hard_tabs = false
+newline_style = "Unix"

@@ -1,0 +1,35 @@
+# =============================================================================
+# Wi-Fi 7 Turbo Hotspot — Rust 核心引擎 Workspace
+#
+# 对应 docs/REWRITE_ANALYSIS.md 第五节 Clean Architecture 蓝图：
+# 本 workspace 覆盖第 2~4 层（领域层 / 编排层 / 特权执行层），
+# 第 1 层（Android UI）经 `status --json` 强类型输出与本引擎通信。
+# =============================================================================
+
+[workspace]
+resolver = "2"
+members = ["wifi7core"]
+
+# -----------------------------------------------------------------------------
+# 全局 Lint 门禁：PR 合并前必须通过 `cargo clippy --all-targets` 零告警。
+# - missing_docs : 任何 pub API 缺少文档注释即告警（"无文档不合并"的编译级落地）
+# - unwrap_used  : 生产路径禁止裸 unwrap，错误必须经 thiserror 类型化上抛
+# - pedantic     : 严格风格（warn 级，允许在局部以 #[allow] 显式豁免并注明理由）
+# -----------------------------------------------------------------------------
+[workspace.lints.rust]
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+pedantic = { level = "warn", priority = -1 }
+
+# -----------------------------------------------------------------------------
+# Release 优化：追求极小二进制体积与零运行时开销（文档方案 C 核心卖点）。
+# 预期产物：aarch64 静态 ELF ≤ 800KB，冷启动 < 5ms。
+# -----------------------------------------------------------------------------
+[profile.release]
+opt-level = "z"      # 体积优先优化
+lto = "fat"          # 全程序链接时优化
+codegen-units = 1    # 单编译单元，最大化 LTO 收益
+strip = true         # 剥离符号表
+panic = "abort"      # 移除栈展开运行时（零开销关键）

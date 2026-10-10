@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App & Header -->
+    <string name="app_name">Wi-Fi 7 极速热点</string>
+    <string name="app_subtitle">旗舰定制版</string>
+    <string name="device_info_pattern">%1$s · 定制引擎</string>
+    <string name="shizuku_uid_2000">ADB UID 2000</string>
+    <string name="shizuku_disconnected">未连接</string>
+    <string name="shizuku_unauthorized">待授权</string>
+    <string name="btn_shizuku_open">打开 Shizuku</string>
+    <string name="btn_shizuku_request">申请授权</string>
+
+    <!-- Hero Card -->
+    <string name="state_running">正在运行</string>
+    <string name="state_stopped">已停止</string>
+    <string name="state_query_failed">查询失败</string>
+    <string name="btn_refresh">刷新状态</string>
+    <string name="label_ssid">SSID: </string>
+    <string name="metric_rate_label">协商上限 / 频宽</string>
+    <string name="metric_channel_label">射频信道 / 频段</string>
+    <string name="metric_proto_label">无线协议</string>
+    <string name="metric_sec_label">安全加密</string>
+    <string name="metric_sec_desc_wpa3">高强度认证加密</string>
+    <string name="metric_sec_desc_wpa2">标准兼容加密</string>
+    <string name="metric_sec_desc_open">无密码开放网络</string>
+    <string name="metric_sec_desc_mixed">自适应混合加密</string>
+
+    <!-- RF Tuning Console -->
+    <string name="console_section_title">射频自主调谐控制台</string>
+    <string name="console_section_desc">自主配置无线射频频段、频宽与工作信道</string>
+    <string name="subheader_band">工作频段 (Band)</string>
+    <string name="chip_band_24g">2.4 GHz</string>
+    <string name="chip_band_5g">5 GHz (推荐)</string>
+    <string name="chip_band_6g_disabled">6 GHz (暂不可用)</string>
+    <string name="subheader_bandwidth">信道频宽 (Channel Bandwidth)</string>
+    <string name="chip_bw_20m">20M</string>
+    <string name="chip_bw_40m">40M</string>
+    <string name="chip_bw_80m">80M</string>
+    <string name="chip_bw_160m">160M (DFS)</string>
+    <string name="chip_bw_320m_disabled">320M (暂不可用)</string>
+    <string name="subheader_channel">工作信道 (RF Channel)</string>
+    <string name="hint_channel_5g_160">信道 36 为 160MHz 连续信道起始锚点 (UNII-1 DFS，协商 2882 Mbps)</string>
+    <string name="hint_channel_5g_80">5GHz 80MHz 高频信道 149~165 稳定性极佳</string>
+    <string name="hint_channel_24g">2.4GHz 推荐信道 1、6、11，互不干扰穿透力最强</string>
+    <string name="hint_channel_6g">6GHz PSC 信道因国行高通驱动固件监管锁定，暂不可用</string>
+    <string name="subheader_security">安全认证方式 (Security)</string>
+    <string name="chip_sec_wpa3">WPA3-SAE (强化推荐)</string>
+    <string name="chip_sec_wpa2">WPA2-PSK (标准兼容)</string>
+    <string name="wifi7_toggle_title">Wi-Fi 7 协议 (802.11be)</string>
+    <string name="wifi7_toggle_desc">强制激活 4096-QAM 调制与 EHT 极速吞吐</string>
+    <string name="wifi7_status_enabled">已强开</string>
+    <string name="wifi7_status_disabled">标准</string>
+    <string name="btn_apply_start">应用射频并启动热点</string>
+    <string name="btn_stop">停止热点</string>
+
+    <!-- Anti-sleep Card -->
+    <string name="card_anti_sleep_title">防休眠锁已就绪 (24.8 天常驻)</string>
+    <string name="card_anti_sleep_desc">锁死 SoftApTimeout，防止无设备连接时自动关闭</string>
+    <string name="btn_anti_sleep">再次加固</string>
+
+    <!-- Console Log -->
+    <string name="console_title">实时内核控制台</string>
+    <string name="btn_clear_log">清空</string>
+    <string name="console_ready">[Ready] 射频调谐引擎已就绪...\n</string>
+    <string name="console_cleared">[Ready] 日志已清空，系统就绪...\n</string>
+
+    <!-- Toast & Warnings -->
+    <string name="warn_6g_locked">当前机型固件受高通底层监管锁定，6 GHz 频段暂不可用</string>
+    <string name="warn_320m_locked">320 MHz 仅支持 6 GHz 频段，当前不可用</string>
+    <string name="warn_bw_unsupported">当前频段不支持 %1$d MHz 频宽</string>
+    <string name="warn_6g_requires_wpa3">6 GHz 频段强制要求 WPA3-SAE 安全认证</string>
+    <string name="warn_shizuku_not_found">未找到 Shizuku，请先安装 Shizuku</string>
+    <string name="warn_shizuku_permission">未获得 Shizuku 授权，无法执行高权限指令</string>
+
+    <!-- Log formats -->
+    <string name="log_apply_rf">[*] 发起射频应用请求: %1$s</string>
+    <string name="log_deploying">[*] 初始化：正在同步 Wi-Fi 7 内核引擎到设备...</string>
+    <string name="log_deploy_error">[!] 部署异常: %1$s</string>
+    <string name="log_cmd_finished">[OK] 指令执行完成 (代码: %1$d)</string>
+    <string name="log_cmd_failed">[!] 执行失败: %1$s</string>
+    <string name="log_anti_sleep_locked">[OK] 热点休眠超时已锁死至 24.8 天，ColorOS 将永不因闲置关闭热点！</string>
+    <string name="log_watchdog_active">[OK] Shizuku 无线守护进程已激活 (TCP 5555 端口自动保活)</string>
+
+    <!-- Placeholders & Metric details -->
+    <string name="placeholder_dash">--</string>
+    <string name="placeholder_rate">2882 Mbps</string>
+    <string name="placeholder_rate_sub">160 MHz DFS</string>
+    <string name="placeholder_channel">36</string>
+    <string name="placeholder_channel_sub">5 GHz (5180MHz)</string>
+    <string name="placeholder_proto">Wi-Fi 7</string>
+    <string name="placeholder_proto_sub">802.11be · 4096QAM</string>
+    <string name="placeholder_sec">WPA3-SAE</string>
+
+    <string name="bw_desc_320m">320 MHz 满血频宽</string>
+    <string name="bw_desc_160m">160 MHz DFS 频宽</string>
+    <string name="bw_desc_80m">80 MHz 频宽</string>
+    <string name="bw_desc_40m">40 MHz 频宽</string>
+    <string name="bw_desc_20m">20 MHz 标准频宽</string>
+    <string name="bw_desc_adaptive">自适应频宽</string>
+
+    <string name="band_desc_6g_pattern">%1$d MHz 超高频</string>
+    <string name="channel_prefix_pattern">信道 %1$d</string>
+    <string name="proto_desc_wifi5">802.11ac 标准</string>
+
+    <!-- Rate & Metric display -->
+    <string name="rate_mbps_pattern">%1$d Mbps</string>
+    <string name="freq_mhz_pattern">%1$d MHz</string>
+    <string name="band_24g_channel_pattern">2.4 GHz (%1$d)</string>
+    <string name="band_5g_channel_pattern">5 GHz (%1$d)</string>
+    <string name="band_6g_channel_pattern">6 GHz (%1$d)</string>
+
+    <string name="proto_wifi_7">Wi-Fi 7</string>
+    <string name="proto_wifi_6">Wi-Fi 6</string>
+    <string name="proto_wifi_5">Wi-Fi 5</string>
+    <string name="proto_desc_wifi7">802.11be · 4096QAM</string>
+    <string name="proto_desc_wifi6">802.11ax · 1024QAM</string>
+
+    <string name="sec_wpa3_sae">WPA3-SAE</string>
+    <string name="sec_wpa2_psk">WPA2-PSK</string>
+    <string name="sec_open">开放免密</string>
+    <string name="sec_mixed">WPA2/WPA3 混合</string>
+
+    <!-- Shell deploy logs -->
+    <string name="log_deploy_asset">[+] 部署组件到设备: %1$s</string>
+    <string name="log_deploy_asset_warn">[!] 部署 %1$s 警告，退出码: %2$d</string>
+    <string name="log_deploy_success">[OK] 所有核心组件部署完成！</string>
+
+    <!-- Radio Channel Options -->
+    <string name="channel_opt_auto_acs">自动 ACS 智能选频</string>
+    <string name="channel_opt_clean_pattern">信道 %1$d (%2$d MHz · 推荐无干扰)</string>
+    <string name="channel_opt_pattern">信道 %1$d (%2$d MHz)</string>
+    <string name="channel_opt_160m_anchor_pattern">信道 %1$d (%2$d MHz · 160M 推荐起始)</string>
+    <string name="channel_opt_dfs_pattern">信道 %1$d (%2$d MHz · UNII-1 DFS)</string>
+    <string name="channel_opt_low_clean_pattern">信道 %1$d (%2$d MHz · 低频纯净)</string>
+    <string name="channel_opt_high_penetration_pattern">信道 %1$d (%2$d MHz · 高频穿透)</string>
+    <string name="channel_opt_psc_pattern">信道 %1$d (PSC 首选扫描 %2$d MHz)</string>
+</resources>

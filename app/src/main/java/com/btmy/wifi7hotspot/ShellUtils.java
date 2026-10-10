@@ -65,9 +65,9 @@ public class ShellUtils {
             @Override
             public void run() {
                 try {
-                    String[] assets = new String[]{"hotspotengine.dex", "wifi7ap.dex", "stoptether.dex", "startsimple.dex", "wifi7.sh"};
+                    String[] assets = new String[]{"wifi7core", "binderbridge.dex", "wifi7.sh", "shizuku_watchdog.sh"};
                     for (String asset : assets) {
-                        postLine(callback, "[+] 部署组件到设备: " + asset);
+                        postLine(callback, context.getString(R.string.log_deploy_asset, asset));
                         Process p = createProcess(new String[]{"sh", "-c", "cat > /data/local/tmp/" + asset + " && chmod 755 /data/local/tmp/" + asset});
                         InputStream in = context.getAssets().open(asset);
                         OutputStream out = p.getOutputStream();
@@ -81,10 +81,10 @@ public class ShellUtils {
                         in.close();
                         int code = p.waitFor();
                         if (code != 0) {
-                            postLine(callback, "[!] 部署 " + asset + " 警告，退出码: " + code);
+                            postLine(callback, context.getString(R.string.log_deploy_asset_warn, asset, code));
                         }
                     }
-                    postLine(callback, "[✓] 所有核心组件部署完成！");
+                    postLine(callback, context.getString(R.string.log_deploy_success));
                     postFinished(callback, 0);
                 } catch (final Throwable t) {
                     postError(callback, t);
@@ -98,7 +98,6 @@ public class ShellUtils {
             @Override
             public void run() {
                 try {
-                    postLine(callback, "$ " + cmd);
                     Process process = createProcess(new String[]{"sh", "-c", cmd});
                     BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
                     BufferedReader errorReader = new BufferedReader(new InputStreamReader(process.getErrorStream()));

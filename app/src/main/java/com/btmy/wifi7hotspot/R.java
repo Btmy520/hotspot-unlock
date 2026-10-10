@@ -129,8 +129,159 @@ public final class R {
     public static final int ic_launcher_round=0x7f050002;
   }
   public static final class string {
+    /**
+     * App & Header
+     * App & Header
+     */
     public static final int app_name=0x7f060000;
     public static final int app_subtitle=0x7f060001;
+    public static final int band_24g_channel_pattern=0x7f060002;
+    public static final int band_5g_channel_pattern=0x7f060003;
+    public static final int band_6g_channel_pattern=0x7f060004;
+    public static final int band_desc_6g_pattern=0x7f060005;
+    public static final int btn_anti_sleep=0x7f060006;
+    public static final int btn_apply_start=0x7f060007;
+    public static final int btn_clear_log=0x7f060008;
+    public static final int btn_refresh=0x7f060009;
+    public static final int btn_shizuku_open=0x7f06000a;
+    public static final int btn_shizuku_request=0x7f06000b;
+    public static final int btn_stop=0x7f06000c;
+    public static final int bw_desc_160m=0x7f06000d;
+    public static final int bw_desc_20m=0x7f06000e;
+    public static final int bw_desc_320m=0x7f06000f;
+    public static final int bw_desc_40m=0x7f060010;
+    public static final int bw_desc_80m=0x7f060011;
+    public static final int bw_desc_adaptive=0x7f060012;
+    public static final int card_anti_sleep_desc=0x7f060013;
+    /**
+     * Anti-sleep Card
+     * Anti-sleep Card
+     */
+    public static final int card_anti_sleep_title=0x7f060014;
+    public static final int channel_opt_160m_anchor_pattern=0x7f060015;
+    /**
+     * Radio Channel Options
+     * Radio Channel Options
+     */
+    public static final int channel_opt_auto_acs=0x7f060016;
+    public static final int channel_opt_clean_pattern=0x7f060017;
+    public static final int channel_opt_dfs_pattern=0x7f060018;
+    public static final int channel_opt_high_penetration_pattern=0x7f060019;
+    public static final int channel_opt_low_clean_pattern=0x7f06001a;
+    public static final int channel_opt_pattern=0x7f06001b;
+    public static final int channel_opt_psc_pattern=0x7f06001c;
+    public static final int channel_prefix_pattern=0x7f06001d;
+    public static final int chip_band_24g=0x7f06001e;
+    public static final int chip_band_5g=0x7f06001f;
+    public static final int chip_band_6g_disabled=0x7f060020;
+    public static final int chip_bw_160m=0x7f060021;
+    public static final int chip_bw_20m=0x7f060022;
+    public static final int chip_bw_320m_disabled=0x7f060023;
+    public static final int chip_bw_40m=0x7f060024;
+    public static final int chip_bw_80m=0x7f060025;
+    public static final int chip_sec_wpa2=0x7f060026;
+    public static final int chip_sec_wpa3=0x7f060027;
+    public static final int console_cleared=0x7f060028;
+    public static final int console_ready=0x7f060029;
+    public static final int console_section_desc=0x7f06002a;
+    /**
+     * RF Tuning Console
+     * RF Tuning Console
+     */
+    public static final int console_section_title=0x7f06002b;
+    /**
+     * Console Log
+     * Console Log
+     */
+    public static final int console_title=0x7f06002c;
+    public static final int device_info_pattern=0x7f06002d;
+    public static final int freq_mhz_pattern=0x7f06002e;
+    public static final int hint_channel_24g=0x7f06002f;
+    public static final int hint_channel_5g_160=0x7f060030;
+    public static final int hint_channel_5g_80=0x7f060031;
+    public static final int hint_channel_6g=0x7f060032;
+    public static final int label_ssid=0x7f060033;
+    public static final int log_anti_sleep_locked=0x7f060034;
+    /**
+     * Log formats
+     * Log formats
+     */
+    public static final int log_apply_rf=0x7f060035;
+    public static final int log_cmd_failed=0x7f060036;
+    public static final int log_cmd_finished=0x7f060037;
+    /**
+     * Shell deploy logs
+     * Shell deploy logs
+     */
+    public static final int log_deploy_asset=0x7f060038;
+    public static final int log_deploy_asset_warn=0x7f060039;
+    public static final int log_deploy_error=0x7f06003a;
+    public static final int log_deploy_success=0x7f06003b;
+    public static final int log_deploying=0x7f06003c;
+    public static final int log_watchdog_active=0x7f06003d;
+    public static final int metric_channel_label=0x7f06003e;
+    public static final int metric_proto_label=0x7f06003f;
+    public static final int metric_rate_label=0x7f060040;
+    public static final int metric_sec_desc_mixed=0x7f060041;
+    public static final int metric_sec_desc_open=0x7f060042;
+    public static final int metric_sec_desc_wpa2=0x7f060043;
+    public static final int metric_sec_desc_wpa3=0x7f060044;
+    public static final int metric_sec_label=0x7f060045;
+    public static final int placeholder_channel=0x7f060046;
+    public static final int placeholder_channel_sub=0x7f060047;
+    /**
+     * Placeholders & Metric details
+     * Placeholders & Metric details
+     */
+    public static final int placeholder_dash=0x7f060048;
+    public static final int placeholder_proto=0x7f060049;
+    public static final int placeholder_proto_sub=0x7f06004a;
+    public static final int placeholder_rate=0x7f06004b;
+    public static final int placeholder_rate_sub=0x7f06004c;
+    public static final int placeholder_sec=0x7f06004d;
+    public static final int proto_desc_wifi5=0x7f06004e;
+    public static final int proto_desc_wifi6=0x7f06004f;
+    public static final int proto_desc_wifi7=0x7f060050;
+    public static final int proto_wifi_5=0x7f060051;
+    public static final int proto_wifi_6=0x7f060052;
+    public static final int proto_wifi_7=0x7f060053;
+    /**
+     * Rate & Metric display
+     * Rate & Metric display
+     */
+    public static final int rate_mbps_pattern=0x7f060054;
+    public static final int sec_mixed=0x7f060055;
+    public static final int sec_open=0x7f060056;
+    public static final int sec_wpa2_psk=0x7f060057;
+    public static final int sec_wpa3_sae=0x7f060058;
+    public static final int shizuku_disconnected=0x7f060059;
+    public static final int shizuku_uid_2000=0x7f06005a;
+    public static final int shizuku_unauthorized=0x7f06005b;
+    public static final int state_query_failed=0x7f06005c;
+    /**
+     * Hero Card
+     * Hero Card
+     */
+    public static final int state_running=0x7f06005d;
+    public static final int state_stopped=0x7f06005e;
+    public static final int subheader_band=0x7f06005f;
+    public static final int subheader_bandwidth=0x7f060060;
+    public static final int subheader_channel=0x7f060061;
+    public static final int subheader_security=0x7f060062;
+    public static final int warn_320m_locked=0x7f060063;
+    /**
+     * Toast & Warnings
+     * Toast & Warnings
+     */
+    public static final int warn_6g_locked=0x7f060064;
+    public static final int warn_6g_requires_wpa3=0x7f060065;
+    public static final int warn_bw_unsupported=0x7f060066;
+    public static final int warn_shizuku_not_found=0x7f060067;
+    public static final int warn_shizuku_permission=0x7f060068;
+    public static final int wifi7_status_disabled=0x7f060069;
+    public static final int wifi7_status_enabled=0x7f06006a;
+    public static final int wifi7_toggle_desc=0x7f06006b;
+    public static final int wifi7_toggle_title=0x7f06006c;
   }
   public static final class style {
     public static final int Theme_Wifi7Hotspot=0x7f070000;

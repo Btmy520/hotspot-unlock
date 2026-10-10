@@ -1,11 +1,13 @@
 package com.btmy.wifi7hotspot;
 
+import android.content.Context;
+
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Clean data model representing selected RF radio profile.
- * Highly decoupled from Android UI logic.
+ * All user-facing strings are resolved via Android Context resources.
  */
 public class RadioConfig {
 
@@ -24,15 +26,24 @@ public class RadioConfig {
     }
 
     public enum Security {
-        WPA3_SAE("wpa3", "WPA3-SAE (强化)"),
-        WPA2_PSK("wpa2", "WPA2-PSK (兼容)");
+        WPA3_SAE("wpa3"),
+        WPA2_PSK("wpa2");
 
         public final String key;
-        public final String displayName;
 
-        Security(String key, String displayName) {
+        Security(String key) {
             this.key = key;
-            this.displayName = displayName;
+        }
+
+        public String getDisplayName(Context context) {
+            if (context == null) {
+                return key.toUpperCase();
+            }
+            if (this == WPA3_SAE) {
+                return context.getString(R.string.chip_sec_wpa3);
+            } else {
+                return context.getString(R.string.chip_sec_wpa2);
+            }
         }
     }
 
@@ -72,61 +83,72 @@ public class RadioConfig {
         return list;
     }
 
-    public static List<ChannelOption> getChannelOptions(Band band, int bandwidth) {
+    public static List<ChannelOption> getChannelOptions(Context context, Band band, int bandwidth) {
         List<ChannelOption> list = new ArrayList<>();
-        list.add(new ChannelOption(0, "自动 ACS 智能选频"));
+        if (context == null) {
+            list.add(new ChannelOption(0, "Auto ACS"));
+            return list;
+        }
+
+        list.add(new ChannelOption(0, context.getString(R.string.channel_opt_auto_acs)));
 
         if (band == Band.BAND_24G) {
-            list.add(new ChannelOption(1, "信道 1 (2412 MHz · 推荐无干扰)"));
-            list.add(new ChannelOption(6, "信道 6 (2437 MHz · 推荐无干扰)"));
-            list.add(new ChannelOption(11, "信道 11 (2462 MHz · 推荐无干扰)"));
+            list.add(new ChannelOption(1, context.getString(R.string.channel_opt_clean_pattern, 1, 2412)));
+            list.add(new ChannelOption(6, context.getString(R.string.channel_opt_clean_pattern, 6, 2437)));
+            list.add(new ChannelOption(11, context.getString(R.string.channel_opt_clean_pattern, 11, 2462)));
             for (int i = 2; i <= 5; i++) {
-                list.add(new ChannelOption(i, "信道 " + i + " (" + (2407 + i * 5) + " MHz)"));
+                list.add(new ChannelOption(i, context.getString(R.string.channel_opt_pattern, i, 2407 + i * 5)));
             }
             for (int i = 7; i <= 10; i++) {
-                list.add(new ChannelOption(i, "信道 " + i + " (" + (2407 + i * 5) + " MHz)"));
+                list.add(new ChannelOption(i, context.getString(R.string.channel_opt_pattern, i, 2407 + i * 5)));
             }
-            list.add(new ChannelOption(12, "信道 12 (2467 MHz)"));
-            list.add(new ChannelOption(13, "信道 13 (2472 MHz)"));
+            list.add(new ChannelOption(12, context.getString(R.string.channel_opt_pattern, 12, 2467)));
+            list.add(new ChannelOption(13, context.getString(R.string.channel_opt_pattern, 13, 2472)));
         } else if (band == Band.BAND_5G) {
             if (bandwidth >= 160) {
-                list.add(new ChannelOption(36, "信道 36 (5180 MHz · 160M 推荐起始)"));
-                list.add(new ChannelOption(40, "信道 40 (5200 MHz · UNII-1 DFS)"));
-                list.add(new ChannelOption(44, "信道 44 (5220 MHz · UNII-1 DFS)"));
-                list.add(new ChannelOption(48, "信道 48 (5240 MHz · UNII-1 DFS)"));
+                list.add(new ChannelOption(36, context.getString(R.string.channel_opt_160m_anchor_pattern, 36, 5180)));
+                list.add(new ChannelOption(40, context.getString(R.string.channel_opt_dfs_pattern, 40, 5200)));
+                list.add(new ChannelOption(44, context.getString(R.string.channel_opt_dfs_pattern, 44, 5220)));
+                list.add(new ChannelOption(48, context.getString(R.string.channel_opt_dfs_pattern, 48, 5240)));
             } else if (bandwidth >= 80) {
-                list.add(new ChannelOption(36, "信道 36 (5180 MHz · 低频纯净)"));
-                list.add(new ChannelOption(40, "信道 40 (5200 MHz)"));
-                list.add(new ChannelOption(44, "信道 44 (5220 MHz)"));
-                list.add(new ChannelOption(48, "信道 48 (5240 MHz)"));
-                list.add(new ChannelOption(149, "信道 149 (5745 MHz · 高频穿透)"));
-                list.add(new ChannelOption(153, "信道 153 (5765 MHz)"));
-                list.add(new ChannelOption(157, "信道 157 (5785 MHz)"));
-                list.add(new ChannelOption(161, "信道 161 (5805 MHz)"));
-                list.add(new ChannelOption(165, "信道 165 (5825 MHz)"));
+                list.add(new ChannelOption(36, context.getString(R.string.channel_opt_low_clean_pattern, 36, 5180)));
+                list.add(new ChannelOption(40, context.getString(R.string.channel_opt_pattern, 40, 5200)));
+                list.add(new ChannelOption(44, context.getString(R.string.channel_opt_pattern, 44, 5220)));
+                list.add(new ChannelOption(48, context.getString(R.string.channel_opt_pattern, 48, 5240)));
+                list.add(new ChannelOption(149, context.getString(R.string.channel_opt_high_penetration_pattern, 149, 5745)));
+                list.add(new ChannelOption(153, context.getString(R.string.channel_opt_pattern, 153, 5765)));
+                list.add(new ChannelOption(157, context.getString(R.string.channel_opt_pattern, 157, 5785)));
+                list.add(new ChannelOption(161, context.getString(R.string.channel_opt_pattern, 161, 5805)));
+                list.add(new ChannelOption(165, context.getString(R.string.channel_opt_pattern, 165, 5825)));
             } else {
                 int[] channels = new int[]{36, 40, 44, 48, 52, 56, 60, 64, 149, 153, 157, 161, 165};
                 for (int c : channels) {
-                    list.add(new ChannelOption(c, "信道 " + c + " (" + (5000 + c * 5) + " MHz)"));
+                    list.add(new ChannelOption(c, context.getString(R.string.channel_opt_pattern, c, 5000 + c * 5)));
                 }
             }
         } else if (band == Band.BAND_6G) {
             int[] pscChannels = new int[]{5, 21, 37, 53, 69, 85, 101, 117, 133, 149, 165, 181, 197, 213, 229};
             for (int c : pscChannels) {
-                list.add(new ChannelOption(c, "信道 " + c + " (PSC 首选扫描 " + (5950 + c * 5) + " MHz)"));
+                list.add(new ChannelOption(c, context.getString(R.string.channel_opt_psc_pattern, c, 5950 + c * 5)));
             }
         }
         return list;
     }
 
-    public String buildShellCommand() {
+    public String buildShellCommand(Context context) {
+        String lang = (context != null && context.getResources().getConfiguration().locale.getLanguage().toLowerCase().startsWith("zh")) ? "zh" : "en";
         return String.format(
-                "sh /data/local/tmp/wifi7.sh apply --band %s --width %d --channel %d --sec %s --be %s",
+                "/data/local/tmp/wifi7core apply --band %s --width %d --channel %d --sec %s --be %s --lang %s",
                 selectedBand.key,
                 selectedBandwidth,
                 selectedChannel,
                 selectedSecurity.key,
-                String.valueOf(wifi7Enabled)
+                String.valueOf(wifi7Enabled),
+                lang
         );
+    }
+
+    public String buildShellCommand() {
+        return buildShellCommand(null);
     }
 }

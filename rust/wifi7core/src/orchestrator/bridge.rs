@@ -1,0 +1,99 @@
+//! 【第 3 层 · 编排层】Binder 桥接命令构造与响应校验。
+//!
+//! `apply` / `stop` 等所有经 `binderbridge.dex` 的操作共用本模块，
+//! 避免桥接命令模板与输出校验逻辑散落重复。
+
+use crate::exec::{shell_quote, Output};
+use crate::orchestrator::error::OrchestratorError;
+use crate::orchestrator::payload::BridgeRequest;
+
+/// 桥接进程入口类（`binderbridge.dex` 内）。
+const BRIDGE_MAIN_CLASS: &str = "com.btmy.wifi7hotspot.binderbridge.Main";
+
+/// `app_process` 工作目录（即 dex 部署目录）。
+const BRIDGE_WORK_DIR: &str = "/data/local/tmp";
+
+/// 构造经 `app_process` 调用 `binderbridge.dex` 的完整 shell 命令。
+///
+/// JSON 载荷经 [`shell_quote`] 转义，可安全承载任意特殊字符（含密码）。
+///
+/// # Errors
+/// JSON 序列化失败时返回 [`OrchestratorError::Serialization`]。
+pub fn bridge_command(bridge_path: &str, req: &BridgeRequest) -> Result<String, OrchestratorError> {
+    let json = serde_json::to_string(req)?;
+    Ok(format!(
+        "app_process -Djava.class.path={bridge_path} {BRIDGE_WORK_DIR} {BRIDGE_MAIN_CLASS} {}",
+        shell_quote(&json)
+    ))
+}
+
+/// 校验桥接进程输出。
+///
+/// `app_process` 退出码为 0 不代表业务成功——Java 层反射异常可能仅打印到
+/// stdout/stderr，故做内容级二次校验。
+///
+/// # Errors
+/// 输出中包含 `[ERROR]` 或 `Exception` 时返回 [`OrchestratorError::Bridge`]。
+pub fn check_bridge_output(out: &Output) -> Result<(), OrchestratorError> {
+    if out.stdout.contains("[ERROR]") || out.stderr.contains("Exception") {
+        return Err(OrchestratorError::Bridge(format!(
+            "{}{}",
+            out.stdout.trim(),
+            out.stderr.trim()
+        )));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::orchestrator::payload::{ApplyPayload, BridgeRequest};
+
+    #[test]
+    fn command_embeds_shell_quoted_json() {
+        let cmd =
+            bridge_command("/data/local/tmp/binderbridge.dex", &BridgeRequest::Stop).expect("build command");
+        assert_eq!(
+            cmd,
+            r#"app_process -Djava.class.path=/data/local/tmp/binderbridge.dex /data/local/tmp com.btmy.wifi7hotspot.binderbridge.Main '{"op":"stop"}'"#
+        );
+    }
+
+    #[test]
+    fn command_safely_quotes_special_chars_in_passphrase() {
+        let payload = ApplyPayload {
+            band: 2,
+            bandwidth: 6,
+            allowed_acs_channels: vec![36],
+            channel: 0,
+            security: 3,
+            wifi7: true,
+            passphrase: Some("it's-a-Test".to_string()),
+        };
+        let cmd = bridge_command("/data/local/tmp/binderbridge.dex", &BridgeRequest::Apply(payload))
+            .expect("build command");
+        // 单引号被转义为 '\'' 序列，shell 不会提前截断 JSON
+        assert!(cmd.contains(r"it'\''s-a-Test"));
+    }
+
+    #[test]
+    fn output_check_flags_embedded_java_exception() {
+        let bad = Output {
+            status: 0,
+            stdout: String::new(),
+            stderr: "java.lang.SecurityException".to_string(),
+        };
+        assert!(matches!(
+            check_bridge_output(&bad),
+            Err(OrchestratorError::Bridge(_))
+        ));
+
+        let good = Output {
+            status: 0,
+            stdout: "[OK] Hotspot started".to_string(),
+            stderr: String::new(),
+        };
+        assert!(check_bridge_output(&good).is_ok());
+    }
+}

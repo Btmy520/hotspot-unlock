@@ -1,0 +1,20 @@
+[package]
+name = "wifi7core"
+version = "2.0.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Wi-Fi 7 Turbo Hotspot core engine — zero-runtime Rust rewrite (OPPO/OnePlus Qualcomm flagships)"
+license = "MIT"
+
+[lints]
+workspace = true
+
+# -----------------------------------------------------------------------------
+# 依赖约束：仅允许纯 Rust crate（无 C 依赖），保证 musl 静态链接可行。
+# 新增依赖的 PR 必须说明该 crate 的 C 依赖情况与体积影响。
+# -----------------------------------------------------------------------------
+[dependencies]
+clap = { version = "4", features = ["derive"] }   # 声明式 CLI（替代手工 getArg 循环）
+serde = { version = "1", features = ["derive"] }  # status --json 强类型序列化
+serde_json = "1"                                  # 与 UI / binderbridge 的 JSON 协议
+thiserror = "2"                                   # 类型化错误域（替代裸 Exception）

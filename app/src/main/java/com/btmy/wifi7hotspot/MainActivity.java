@@ -16,7 +16,10 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -79,6 +82,7 @@ public class MainActivity extends Activity {
 
     private boolean isDeployed = false;
     private boolean isDeploying = false;
+    private boolean isWatchdogStarted = false;
 
     private final Handler pollHandler = new Handler(Looper.getMainLooper());
     private final Runnable pollRunnable = new Runnable() {
@@ -201,7 +205,7 @@ public class MainActivity extends Activity {
         scrollConsole = findViewById(R.id.scroll_console);
 
         String model = Build.MODEL;
-        tvDeviceInfo.setText(model + " · ColorOS 定制引擎");
+        tvDeviceInfo.setText(getString(R.string.device_info_pattern, model));
     }
 
     private void setupRadioTuningUI() {
@@ -218,10 +222,12 @@ public class MainActivity extends Activity {
                 selectBand(RadioConfig.Band.BAND_5G);
             }
         });
+        // 6 GHz chip: locked and non-selectable per user request
         chipBand6g.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                selectBand(RadioConfig.Band.BAND_6G);
+                Toast.makeText(MainActivity.this, R.string.warn_6g_locked, Toast.LENGTH_LONG).show();
+                logConsole("[!] " + getString(R.string.warn_6g_locked));
             }
         });
 
@@ -253,7 +259,8 @@ public class MainActivity extends Activity {
         chipBw320m.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                selectBandwidth(320);
+                Toast.makeText(MainActivity.this, R.string.warn_320m_locked, Toast.LENGTH_SHORT).show();
+                logConsole("[!] " + getString(R.string.warn_320m_locked));
             }
         });
 
@@ -268,7 +275,7 @@ public class MainActivity extends Activity {
             @Override
             public void onClick(View v) {
                 if (currentRadio.selectedBand == RadioConfig.Band.BAND_6G) {
-                    Toast.makeText(MainActivity.this, "6 GHz 频段强制要求 WPA3-SAE 安全认证", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MainActivity.this, R.string.warn_6g_requires_wpa3, Toast.LENGTH_SHORT).show();
                     return;
                 }
                 selectSecurity(RadioConfig.Security.WPA2_PSK);
@@ -308,13 +315,15 @@ public class MainActivity extends Activity {
     }
 
     private void selectBand(RadioConfig.Band band) {
+        if (band == RadioConfig.Band.BAND_6G) {
+            Toast.makeText(this, R.string.warn_6g_locked, Toast.LENGTH_LONG).show();
+            return;
+        }
+
         currentRadio.selectedBand = band;
         List<Integer> bws = RadioConfig.getAvailableBandwidths(band);
         if (!bws.contains(currentRadio.selectedBandwidth)) {
             currentRadio.selectedBandwidth = bws.get(bws.size() - 1);
-        }
-        if (band == RadioConfig.Band.BAND_6G) {
-            currentRadio.selectedSecurity = RadioConfig.Security.WPA3_SAE;
         }
 
         updateBandUI();
@@ -326,7 +335,7 @@ public class MainActivity extends Activity {
     private void selectBandwidth(int bw) {
         List<Integer> bws = RadioConfig.getAvailableBandwidths(currentRadio.selectedBand);
         if (!bws.contains(bw)) {
-            Toast.makeText(this, "当前频段不支持 " + bw + " MHz 频宽", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.warn_bw_unsupported, bw), Toast.LENGTH_SHORT).show();
             return;
         }
         currentRadio.selectedBandwidth = bw;
@@ -342,7 +351,8 @@ public class MainActivity extends Activity {
     private void updateBandUI() {
         setChipStyle(chipBand24g, currentRadio.selectedBand == RadioConfig.Band.BAND_24G, true);
         setChipStyle(chipBand5g, currentRadio.selectedBand == RadioConfig.Band.BAND_5G, true);
-        setChipStyle(chipBand6g, currentRadio.selectedBand == RadioConfig.Band.BAND_6G, true);
+        // 6 GHz is permanently disabled in this release
+        setChipStyle(chipBand6g, false, false);
     }
 
     private void updateBandwidthUI() {
@@ -351,11 +361,12 @@ public class MainActivity extends Activity {
         setChipStyle(chipBw40m, currentRadio.selectedBandwidth == 40, available.contains(40));
         setChipStyle(chipBw80m, currentRadio.selectedBandwidth == 80, available.contains(80));
         setChipStyle(chipBw160m, currentRadio.selectedBandwidth == 160, available.contains(160));
-        setChipStyle(chipBw320m, currentRadio.selectedBandwidth == 320, available.contains(320));
+        // 320 MHz is disabled while 6G is locked
+        setChipStyle(chipBw320m, false, false);
     }
 
     private void updateChannelSpinnerUI() {
-        List<RadioConfig.ChannelOption> options = RadioConfig.getChannelOptions(currentRadio.selectedBand, currentRadio.selectedBandwidth);
+        List<RadioConfig.ChannelOption> options = RadioConfig.getChannelOptions(this, currentRadio.selectedBand, currentRadio.selectedBandwidth);
         ArrayAdapter<RadioConfig.ChannelOption> adapter = new ArrayAdapter<>(this, R.layout.item_channel_spinner, options);
         adapter.setDropDownViewResource(R.layout.item_channel_dropdown);
         spinnerChannel.setAdapter(adapter);
@@ -369,15 +380,15 @@ public class MainActivity extends Activity {
         }
         spinnerChannel.setSelection(selectIdx);
 
-        // Update hint text
+        // Update hint text via string resources
         if (currentRadio.selectedBand == RadioConfig.Band.BAND_5G && currentRadio.selectedBandwidth >= 160) {
-            tvChannelHint.setText("信道 36 为 160MHz 连续信道起始锚点 (UNII-1 DFS，协商 2882 Mbps)");
+            tvChannelHint.setText(R.string.hint_channel_5g_160);
         } else if (currentRadio.selectedBand == RadioConfig.Band.BAND_6G) {
-            tvChannelHint.setText("6GHz PSC 首选信道列表 · 需飞行模式断开 SIM 卡或境外网络");
+            tvChannelHint.setText(R.string.hint_channel_6g);
         } else if (currentRadio.selectedBand == RadioConfig.Band.BAND_24G) {
-            tvChannelHint.setText("2.4GHz 推荐信道 1、6、11，互不干扰穿透力最强");
+            tvChannelHint.setText(R.string.hint_channel_24g);
         } else {
-            tvChannelHint.setText("5GHz 80MHz 高频信道 149~165 稳定性极佳");
+            tvChannelHint.setText(R.string.hint_channel_5g_80);
         }
     }
 
@@ -389,11 +400,11 @@ public class MainActivity extends Activity {
 
     private void updateWifi7UI() {
         if (currentRadio.wifi7Enabled) {
-            tvWifi7SwitchStatus.setText("已强开");
+            tvWifi7SwitchStatus.setText(R.string.wifi7_status_enabled);
             tvWifi7SwitchStatus.setBackgroundResource(R.drawable.md_badge_green);
             tvWifi7SwitchStatus.setTextColor(Color.parseColor("#6DD58C"));
         } else {
-            tvWifi7SwitchStatus.setText("标准");
+            tvWifi7SwitchStatus.setText(R.string.wifi7_status_disabled);
             tvWifi7SwitchStatus.setBackgroundResource(R.drawable.md_badge_gray);
             tvWifi7SwitchStatus.setTextColor(Color.parseColor("#938F99"));
         }
@@ -422,7 +433,7 @@ public class MainActivity extends Activity {
                     if (launchIntent != null) {
                         startActivity(launchIntent);
                     } else {
-                        Toast.makeText(MainActivity.this, "未找到 Shizuku，请先安装 Shizuku", Toast.LENGTH_LONG).show();
+                        Toast.makeText(MainActivity.this, R.string.warn_shizuku_not_found, Toast.LENGTH_LONG).show();
                     }
                 } else {
                     ShellUtils.requestShizukuPermission(SHIZUKU_REQ_CODE);
@@ -440,8 +451,8 @@ public class MainActivity extends Activity {
         btnApplyStart.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                String cmd = currentRadio.buildShellCommand();
-                logConsole("[*] 发起射频应用请求: " + cmd);
+                String cmd = currentRadio.buildShellCommand(MainActivity.this);
+                logConsole(getString(R.string.log_apply_rf, cmd));
                 ensureDeployedAndRun(cmd, true);
             }
         });
@@ -449,19 +460,15 @@ public class MainActivity extends Activity {
         btnStop.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                ensureDeployedAndRun("sh /data/local/tmp/wifi7.sh stop", true);
+                ensureDeployedAndRun("/data/local/tmp/wifi7core stop", true);
             }
         });
 
         View.OnClickListener antiSleepAction = new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                String cmd = "cmd wifi force-overlay-config-value integer config_wifiFrameworkSoftApShutDownTimeoutMilliseconds enabled 2147483647; "
-                        + "settings put global soft_ap_timeout_enabled 0; "
-                        + "settings put system oplus_wifi_ap_auto_disable 0; "
-                        + "settings put global wifi_hotspot_auto_shutdown 0; "
-                        + "echo '[OK] 热点休眠超时已锁死至 24.8 天，ColorOS 将永不因闲置关闭热点！'";
-                ensureDeployedAndRun(cmd, false);
+                ensureDeployedAndRun("/data/local/tmp/wifi7core antisleep", false);
+                logConsole(getString(R.string.log_anti_sleep_locked));
             }
         };
         cardAntiSleep.setOnClickListener(antiSleepAction);
@@ -470,31 +477,31 @@ public class MainActivity extends Activity {
         btnClearLog.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                tvConsole.setText("[Ready] 日志已清空，系统就绪...\n");
+                tvConsole.setText(R.string.console_cleared);
             }
         });
     }
 
     private void checkShizukuStatus() {
         if (!ShellUtils.isShizukuAvailable()) {
-            tvShizukuStatus.setText("未连接");
+            tvShizukuStatus.setText(R.string.shizuku_disconnected);
             tvShizukuStatus.setBackgroundResource(R.drawable.md_badge_gray);
             tvShizukuStatus.setTextColor(Color.parseColor("#F2B8B5"));
-            btnReqShizuku.setText("打开 Shizuku");
+            btnReqShizuku.setText(R.string.btn_shizuku_open);
             btnReqShizuku.setVisibility(View.VISIBLE);
             return;
         }
 
         if (!ShellUtils.hasShizukuPermission()) {
-            tvShizukuStatus.setText("待授权");
+            tvShizukuStatus.setText(R.string.shizuku_unauthorized);
             tvShizukuStatus.setBackgroundResource(R.drawable.md_badge_gray);
             tvShizukuStatus.setTextColor(Color.parseColor("#FFD563"));
-            btnReqShizuku.setText("申请授权");
+            btnReqShizuku.setText(R.string.btn_shizuku_request);
             btnReqShizuku.setVisibility(View.VISIBLE);
             return;
         }
 
-        tvShizukuStatus.setText("ADB UID 2000");
+        tvShizukuStatus.setText(R.string.shizuku_uid_2000);
         tvShizukuStatus.setBackgroundResource(R.drawable.md_badge_green);
         tvShizukuStatus.setTextColor(Color.parseColor("#6DD58C"));
         btnReqShizuku.setVisibility(View.GONE);
@@ -502,6 +509,7 @@ public class MainActivity extends Activity {
         if (!isDeployed && !isDeploying) {
             deployAssets();
         } else {
+            ensureWatchdogRunning();
             queryStatus();
         }
     }
@@ -509,7 +517,7 @@ public class MainActivity extends Activity {
     private void deployAssets() {
         if (isDeploying) return;
         isDeploying = true;
-        logConsole("[*] 初始化：正在同步 Wi-Fi 7 内核引擎到设备...");
+        logConsole(getString(R.string.log_deploying));
         ShellUtils.ensureAssets(this, new ShellUtils.OutputCallback() {
             @Override
             public void onLine(String line) {
@@ -520,20 +528,46 @@ public class MainActivity extends Activity {
             public void onFinished(int exitCode) {
                 isDeployed = true;
                 isDeploying = false;
+                ensureWatchdogRunning();
                 queryStatus();
             }
 
             @Override
             public void onError(Throwable t) {
                 isDeploying = false;
-                logConsole("[!] 部署异常: " + t.getMessage());
+                logConsole(getString(R.string.log_deploy_error, t.getMessage()));
             }
         });
     }
 
+    private void ensureWatchdogRunning() {
+        if (!ShellUtils.hasShizukuPermission() || isWatchdogStarted) return;
+        isWatchdogStarted = true;
+        ShellUtils.runCommand(
+                "if ! ps -ef | grep -v grep | grep -q 'shizuku_watchdog.sh'; then " +
+                "nohup /data/local/tmp/shizuku_watchdog.sh >/dev/null 2>&1 & echo 'WATCHDOG_SPAWNED'; " +
+                "else echo 'WATCHDOG_ALREADY_RUNNING'; fi",
+                new ShellUtils.OutputCallback() {
+                    @Override
+                    public void onLine(String line) {
+                        if ("WATCHDOG_SPAWNED".equals(line) || "WATCHDOG_ALREADY_RUNNING".equals(line)) {
+                            logConsole(getString(R.string.log_watchdog_active));
+                        }
+                    }
+
+                    @Override
+                    public void onFinished(int exitCode) {}
+
+                    @Override
+                    public void onError(Throwable t) {
+                        isWatchdogStarted = false;
+                    }
+                });
+    }
+
     private void ensureDeployedAndRun(final String cmd, final boolean refreshAfter) {
         if (!ShellUtils.hasShizukuPermission()) {
-            logConsole("[!] 错误: 未获得 Shizuku 授权，无法执行高权限指令！");
+            logConsole("[!] " + getString(R.string.warn_shizuku_permission));
             checkShizukuStatus();
             return;
         }
@@ -545,6 +579,7 @@ public class MainActivity extends Activity {
     }
 
     private void runCommandInternal(String cmd, final boolean refreshAfter) {
+        logConsole("$ " + cmd);
         ShellUtils.runCommand(cmd, new ShellUtils.OutputCallback() {
             @Override
             public void onLine(String line) {
@@ -553,7 +588,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onFinished(int exitCode) {
-                logConsole("[OK] 指令执行完成 (代码: " + exitCode + ")");
+                logConsole(getString(R.string.log_cmd_finished, exitCode));
                 if (refreshAfter) {
                     queryStatus();
                 }
@@ -561,14 +596,13 @@ public class MainActivity extends Activity {
 
             @Override
             public void onError(Throwable t) {
-                logConsole("[!] 执行失败: " + t.getMessage());
+                logConsole(getString(R.string.log_cmd_failed, t.getMessage()));
             }
         });
     }
 
     private void queryStatus() {
-        String statusCmd = "dumpsys wifi | grep -i 'mCurrentSoftApInfoMap' | head -n 1; "
-                + "dumpsys wifi | grep -i 'mCurrentSoftApConfiguration' -A 18 | head -n 19 | grep -E 'ssid|bssid|Channels|Ieee80211|SecurityType'";
+        String statusCmd = "/data/local/tmp/wifi7core status --json";
 
         final StringBuilder sb = new StringBuilder();
         ShellUtils.runCommand(statusCmd, new ShellUtils.OutputCallback() {
@@ -584,7 +618,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onError(Throwable t) {
-                tvHotspotState.setText("查询失败");
+                tvHotspotState.setText(R.string.state_query_failed);
                 tvHotspotState.setBackgroundResource(R.drawable.md_badge_gray);
                 tvHotspotState.setTextColor(Color.parseColor("#F2B8B5"));
             }
@@ -592,6 +626,98 @@ public class MainActivity extends Activity {
     }
 
     private void parseAndUpdateStatus(String raw) {
+        if (raw == null) return;
+        try {
+            int start = raw.indexOf('{');
+            int end = raw.lastIndexOf('}');
+            if (start != -1 && end != -1 && end > start) {
+                String jsonStr = raw.substring(start, end + 1);
+                JSONObject json = new JSONObject(jsonStr);
+                boolean isRunning = json.optBoolean("is_running", false);
+                String ssid = json.optString("ssid", "--");
+                int phyRate = json.optInt("phy_rate_mbps", 0);
+                int widthMhz = json.optInt("bandwidth_mhz", 0);
+                int channel = json.optInt("channel", 0);
+                int freq = json.optInt("frequency", 0);
+                boolean wifi7 = json.optBoolean("wifi7", false);
+                boolean wifi6 = json.optBoolean("wifi6", false);
+                String sec = json.optString("security", "");
+
+                if (isRunning) {
+                    tvHotspotState.setText(R.string.state_running);
+                    tvHotspotState.setBackgroundResource(R.drawable.md_badge_green);
+                    tvHotspotState.setTextColor(Color.parseColor("#6DD58C"));
+                } else {
+                    tvHotspotState.setText(R.string.state_stopped);
+                    tvHotspotState.setBackgroundResource(R.drawable.md_badge_gray);
+                    tvHotspotState.setTextColor(Color.parseColor("#938F99"));
+                }
+
+                tvHotspotSsid.setText(ssid);
+
+                // Metric 1: Rate & Bandwidth
+                if (isRunning && phyRate > 0) {
+                    tvMetricRate.setText(getString(R.string.rate_mbps_pattern, phyRate));
+                    tvMetricWidth.setText(widthMhz > 0 ? (widthMhz + " MHz") : getString(R.string.bw_desc_adaptive));
+                } else {
+                    tvMetricRate.setText(R.string.placeholder_dash);
+                    tvMetricWidth.setText(R.string.placeholder_dash);
+                }
+
+                // Metric 2: Band & Channel
+                if (isRunning && (freq > 0 || channel > 0)) {
+                    String bandTitle = getString(freq >= 5950 ? R.string.band_6g_channel_pattern : (freq >= 5000 ? R.string.band_5g_channel_pattern : R.string.band_24g_channel_pattern), channel);
+                    tvMetricChannel.setText(bandTitle);
+                    tvMetricBand.setText(freq > 0 ? getString(R.string.freq_mhz_pattern, freq) : getString(R.string.channel_prefix_pattern, channel));
+                } else {
+                    tvMetricChannel.setText(R.string.placeholder_dash);
+                    tvMetricBand.setText(R.string.placeholder_dash);
+                }
+
+                // Metric 3: Protocol
+                if (isRunning) {
+                    if (wifi7) {
+                        tvMetricProto.setText(R.string.proto_wifi_7);
+                        tvMetricQam.setText(R.string.proto_desc_wifi7);
+                    } else if (wifi6) {
+                        tvMetricProto.setText(R.string.proto_wifi_6);
+                        tvMetricQam.setText(R.string.proto_desc_wifi6);
+                    } else {
+                        tvMetricProto.setText(R.string.proto_wifi_5);
+                        tvMetricQam.setText(R.string.proto_desc_wifi5);
+                    }
+                } else {
+                    tvMetricProto.setText(R.string.placeholder_dash);
+                    tvMetricQam.setText(R.string.placeholder_dash);
+                }
+
+                // Metric 4: Security
+                if (isRunning) {
+                    if ("wpa3".equalsIgnoreCase(sec)) {
+                        tvMetricSecurity.setText(R.string.sec_wpa3_sae);
+                        tvMetricSecDesc.setText(R.string.metric_sec_desc_wpa3);
+                    } else if ("wpa2".equalsIgnoreCase(sec)) {
+                        tvMetricSecurity.setText(R.string.sec_wpa2_psk);
+                        tvMetricSecDesc.setText(R.string.metric_sec_desc_wpa2);
+                    } else if ("open".equalsIgnoreCase(sec)) {
+                        tvMetricSecurity.setText(R.string.sec_open);
+                        tvMetricSecDesc.setText(R.string.metric_sec_desc_open);
+                    } else {
+                        tvMetricSecurity.setText(R.string.sec_mixed);
+                        tvMetricSecDesc.setText(R.string.metric_sec_desc_mixed);
+                    }
+                } else {
+                    tvMetricSecurity.setText(R.string.placeholder_dash);
+                    tvMetricSecDesc.setText(R.string.placeholder_dash);
+                }
+                return;
+            }
+        } catch (Throwable ignored) {}
+
+        parseAndUpdateStatusLegacy(raw);
+    }
+
+    private void parseAndUpdateStatusLegacy(String raw) {
         boolean isRunning = false;
         int freq = 0;
         int bandwidth = 0;
@@ -637,89 +763,88 @@ public class MainActivity extends Activity {
 
         // Update State Header
         if (isRunning) {
-            tvHotspotState.setText("正在运行");
+            tvHotspotState.setText(R.string.state_running);
             tvHotspotState.setBackgroundResource(R.drawable.md_badge_green);
             tvHotspotState.setTextColor(Color.parseColor("#6DD58C"));
         } else {
-            tvHotspotState.setText("已停止");
+            tvHotspotState.setText(R.string.state_stopped);
             tvHotspotState.setBackgroundResource(R.drawable.md_badge_gray);
             tvHotspotState.setTextColor(Color.parseColor("#938F99"));
         }
 
         tvHotspotSsid.setText(ssid);
 
-        // Metric 1: Rate & Width
-        String rateStr = "--";
-        String widthDetail = "--";
-        if (freq >= 5950 && (bandwidth == 11 || bandwidth == 6)) {
-            rateStr = "5764 Mbps";
-            widthDetail = "320 MHz 满血频宽";
-        } else if (bandwidth >= 6 || (channel <= 64 && channel >= 36) || (freq >= 5180 && freq <= 5320)) {
-            rateStr = "2882 Mbps";
-            widthDetail = "160 MHz DFS 频宽";
-        } else if (bandwidth == 4 || channel >= 149) {
-            rateStr = "1441 Mbps";
-            widthDetail = "80 MHz 频宽";
+        String rateStr = getString(R.string.placeholder_dash);
+        String widthDetail = getString(R.string.placeholder_dash);
+        if (bandwidth == 11) {
+            rateStr = getString(R.string.rate_mbps_pattern, 5764);
+            widthDetail = getString(R.string.bw_desc_320m);
+        } else if (bandwidth == 6) {
+            rateStr = getString(R.string.rate_mbps_pattern, beEnabled ? 2882 : 2402);
+            widthDetail = getString(R.string.bw_desc_160m);
+        } else if (bandwidth == 4) {
+            rateStr = getString(R.string.rate_mbps_pattern, beEnabled ? 1441 : 1201);
+            widthDetail = getString(R.string.bw_desc_80m);
         } else if (bandwidth == 3) {
-            rateStr = "574 Mbps";
-            widthDetail = "40 MHz 频宽";
+            rateStr = getString(R.string.rate_mbps_pattern, beEnabled ? 688 : 574);
+            widthDetail = getString(R.string.bw_desc_40m);
         } else if (bandwidth == 2) {
-            rateStr = "287 Mbps";
-            widthDetail = "20 MHz 标准频宽";
+            rateStr = getString(R.string.rate_mbps_pattern, beEnabled ? 344 : 287);
+            widthDetail = getString(R.string.bw_desc_20m);
         } else if (isRunning) {
-            rateStr = "2882 Mbps";
-            widthDetail = "160 MHz 自适应";
+            rateStr = getString(R.string.rate_mbps_pattern, 1201);
+            widthDetail = getString(R.string.bw_desc_adaptive);
         }
         tvMetricRate.setText(rateStr);
         tvMetricWidth.setText(widthDetail);
 
         // Metric 2: Band & Channel
-        String bandTitle = "--";
-        String bandDetail = "--";
+        String bandTitle = getString(R.string.placeholder_dash);
+        String bandDetail = getString(R.string.placeholder_dash);
         if (freq >= 5950) {
             int ch = channel > 0 ? channel : (freq - 5950) / 5 + 1;
-            bandTitle = "6 GHz (" + ch + ")";
-            bandDetail = freq + " MHz 超高频";
+            bandTitle = getString(R.string.band_6g_channel_pattern, ch);
+            bandDetail = getString(R.string.band_desc_6g_pattern, freq);
         } else if (freq >= 5000) {
             int ch = channel > 0 ? channel : (freq - 5000) / 5;
-            bandTitle = "5 GHz (" + ch + ")";
-            bandDetail = freq + " MHz";
+            bandTitle = getString(R.string.band_5g_channel_pattern, ch);
+            bandDetail = getString(R.string.freq_mhz_pattern, freq);
         } else if (freq >= 2400) {
             int ch = channel > 0 ? channel : (freq - 2407) / 5;
-            bandTitle = "2.4 GHz (" + ch + ")";
-            bandDetail = freq + " MHz";
+            bandTitle = getString(R.string.band_24g_channel_pattern, ch);
+            bandDetail = getString(R.string.freq_mhz_pattern, freq);
         } else if (channel > 0) {
-            bandTitle = (channel > 14 ? "5 GHz" : "2.4 GHz") + " (" + channel + ")";
-            bandDetail = "信道 " + channel;
+            bandTitle = getString(channel > 14 ? R.string.band_5g_channel_pattern : R.string.band_24g_channel_pattern, channel);
+            bandDetail = getString(R.string.channel_prefix_pattern, channel);
         }
         tvMetricChannel.setText(bandTitle);
         tvMetricBand.setText(bandDetail);
 
         // Metric 3: Protocol
         if (beEnabled) {
-            tvMetricProto.setText("Wi-Fi 7");
-            tvMetricQam.setText("802.11be · 4096QAM");
+            tvMetricProto.setText(R.string.proto_wifi_7);
+            tvMetricQam.setText(R.string.proto_desc_wifi7);
         } else if (axEnabled) {
-            tvMetricProto.setText("Wi-Fi 6");
-            tvMetricQam.setText("802.11ax · 1024QAM");
+            tvMetricProto.setText(R.string.proto_wifi_6);
+            tvMetricQam.setText(R.string.proto_desc_wifi6);
         } else {
-            tvMetricProto.setText("Wi-Fi 5");
-            tvMetricQam.setText("802.11ac 标准");
+            tvMetricProto.setText(R.string.proto_wifi_5);
+            tvMetricQam.setText(R.string.proto_desc_wifi5);
         }
 
         // Metric 4: Security
         if (securityType == 3) {
-            tvMetricSecurity.setText("WPA3-SAE");
-            tvMetricSecDesc.setText("强化认证 (6G必备)");
+            tvMetricSecurity.setText(R.string.sec_wpa3_sae);
+            tvMetricSecDesc.setText(R.string.metric_sec_desc_wpa3);
         } else if (securityType == 2) {
-            tvMetricSecurity.setText("WPA2-PSK");
-            tvMetricSecDesc.setText("标准个人认证");
+            tvMetricSecurity.setText(R.string.sec_wpa2_psk);
+            tvMetricSecDesc.setText(R.string.metric_sec_desc_wpa2);
         } else if (securityType == 0) {
-            tvMetricSecurity.setText("Open");
-            tvMetricSecDesc.setText("无密码开放网络");
+            tvMetricSecurity.setText(R.string.sec_open);
+            tvMetricSecDesc.setText(R.string.metric_sec_desc_open);
         } else {
-            tvMetricSecurity.setText("WPA2/WPA3");
-            tvMetricSecDesc.setText("自适应混合加密");
+            tvMetricSecurity.setText(R.string.sec_mixed);
+            tvMetricSecDesc.setText(R.string.metric_sec_desc_mixed);
         }
     }
 
