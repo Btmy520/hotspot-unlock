@@ -19,10 +19,13 @@ pub enum BridgeRequest {
     Stop,
     /// Read the saved auto-shutdown flag without changing configuration.
     IdleTimeoutStatus,
-    /// Change only the saved auto-shutdown flag, then independently read it back.
+    /// Change the saved flag and optional duration, then independently read both back.
     IdleTimeoutSet {
         /// Whether a hotspot with no clients may shut down automatically.
         enabled: bool,
+        /// Optional validated duration; omission preserves the stored value.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        timeout_ms: Option<i64>,
     },
     /// Query usable SAP frequencies with the caller identity. The bridge returns
     /// a frequency array, or `{"unsupported":true}` only for an unavailable API.

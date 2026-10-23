@@ -284,7 +284,7 @@
     <string name="idle_draft_label">Draft: enable idle shutdown</string>
     <string name="idle_choose_title">Choose an idle shutdown draft</string>
     <string name="idle_save">Save draft</string>
-    <string name="idle_limits">Preserves the configured timeout, other hotspot settings, and existing firmware or legacy timeout settings. Enabling does not restore a 10-minute timeout. Saved readback and active policy are separate; actual idle shutdown behavior is not verified.</string>
+    <string name="idle_limits">Saves the shutdown flag and any explicitly chosen timeout while preserving other hotspot settings. Saved readback and active policy are separate; actual idle shutdown behavior is not verified.</string>
     <string name="idle_permission_required">Verify Root or Shizuku access before reading or saving.</string>
     <string name="idle_unknown">Unknown</string>
     <string name="idle_enabled">Enabled</string>
@@ -327,4 +327,16 @@
     <string name="local_error_channel">The privileged connection is unavailable or was interrupted.</string>
     <string name="local_error_operation">The operation could not be completed.</string>
 
+    <!-- Explicit duration intent; null preserves, -1 asks system default. -->
+    <string name="idle_duration_choose">Choose a timeout draft</string>
+    <string name="idle_duration_draft_pattern">Timeout draft: %1$s</string>
+    <string name="idle_duration_keep">Keep current timeout</string>
+    <string name="idle_duration_default">System default</string>
+    <string name="idle_duration_one">1 minute</string>
+    <string name="idle_duration_ten">10 minutes</string>
+    <string name="idle_duration_thirty">30 minutes</string>
+    <string name="idle_duration_sixty">60 minutes</string>
+    <string name="idle_duration_hint">Keep current does not change the stored timeout. System default can still use firmware or legacy settings, such as about 24.8 days; it does not guarantee 10 minutes. Choosing a value only edits the draft.</string>
+    <string name="idle_duration_request_kept">This request did not ask to change the timeout.</string>
+    <string name="idle_duration_requested">Requested timeout: %1$s</string>
 </resources>

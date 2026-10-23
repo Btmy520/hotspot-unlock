@@ -105,3 +105,21 @@ suite on 2026-10-23. Rust decodes every response and checks request-compatible
 cases against its strict state/identity contract. These contain only allowlisted
 schema fields and no real device data. Regenerate with `IdleTimeoutBridgeTest`
 after compiling the three Java sources listed by `scripts/test-idle-timeout-bridge.sh`.
+
+## Duration protocol and legacy bridge compatibility
+
+`idle-timeout-bridge-responses-v2.jsonl` contains the 100 synthetic responses
+from the schema-2 Java production handler/reflection-backend suite on 2026-10-23.
+It adds required nullable `requested_timeout_ms`, strict integer/range failures,
+separate flag/duration mismatches, an API rejecting system-default before write,
+and a framework normalizing requested -1 to 0 (a mismatch, never retried).
+The schema-1 fixture remains unchanged to exercise read/flag-only compatibility.
+The new core normalizes those legacy reports to schema 2 with a null requested
+duration. An explicit duration must first receive a successful schema-2 status
+response, so an old bridge is rejected before any set. A later response downgrade
+cannot acknowledge a duration write or trigger a retry.
+
+Host CLI tests process all 89 valid UID-0 requests across both fixtures through
+a fake transport. Their merged stdout/stderr must remain a single JSON object
+for success, mismatch, rejected, accepted-but-unreadable and uncertain writes.
+No Android service or network is accessed by these tests.

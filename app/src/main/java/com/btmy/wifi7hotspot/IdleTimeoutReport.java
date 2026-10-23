@@ -4,9 +4,11 @@ import java.util.Map;
 
 /** Saved idle-shutdown settings and independent active-manager evidence. */
 public final class IdleTimeoutReport {
+    public final int schemaVersion;
     public final String operation;
     public final Integer executorUid;
     public final Boolean requestedEnabled;
+    public final Long requestedTimeoutMs;
     public final String writeState;
     public final String readbackState;
     public final Boolean savedEnabled;
@@ -17,7 +19,12 @@ public final class IdleTimeoutReport {
     public final Long runtimeTimeoutMs;
 
     private IdleTimeoutReport(Map<String, Object> values) {
-        if (integer(values.get("schema_version")) != 1) throw invalid();
+        long version = integer(values.get("schema_version"));
+        if (version != 1 && version != 2) throw invalid();
+        schemaVersion = (int) version;
+        if (schemaVersion == 1 && values.containsKey("requested_timeout_ms")) throw invalid();
+        requestedTimeoutMs = schemaVersion == 2 ? nullableLong(values, "requested_timeout_ms", -1) : null;
+        if (!IdleTimeoutDuration.validRequest(requestedTimeoutMs)) throw invalid();
         operation = choice(values.get("operation"), "status", "set");
         Long rawUid = nullableLong(values, "executor_uid", 0);
         if (rawUid != null && rawUid > Integer.MAX_VALUE) throw invalid();
@@ -36,7 +43,7 @@ public final class IdleTimeoutReport {
         if (observed != (savedEnabled != null)) throw invalid();
         if (observed && (executorUid == null || (executorUid != 0 && executorUid != 2000))) throw invalid();
         if ("status".equals(operation)) {
-            if (requestedEnabled != null || !"not_requested".equals(writeState)) throw invalid();
+            if (requestedEnabled != null || requestedTimeoutMs != null || !"not_requested".equals(writeState)) throw invalid();
             if ("observed".equals(readbackState)) {
                 if (!"none".equals(error)) throw invalid();
             } else if ("not_read".equals(readbackState)) {
@@ -46,7 +53,9 @@ public final class IdleTimeoutReport {
             if (requestedEnabled == null || "not_requested".equals(writeState)) throw invalid();
             if ("accepted".equals(writeState)) {
                 if ("matched".equals(readbackState) || "mismatch".equals(readbackState)) {
-                    if (!"none".equals(error) || "matched".equals(readbackState) != requestedEnabled.equals(savedEnabled)) throw invalid();
+                    boolean matches = requestedEnabled.equals(savedEnabled)
+                            && (requestedTimeoutMs == null || requestedTimeoutMs.equals(savedTimeoutMs));
+                    if (!"none".equals(error) || "matched".equals(readbackState) != matches) throw invalid();
                 } else if (!"unavailable".equals(readbackState) || "none".equals(error)) throw invalid();
             } else {
                 boolean initialReadFailed = "not_attempted".equals(writeState) && "unavailable".equals(readbackState);
@@ -75,7 +84,12 @@ public final class IdleTimeoutReport {
     }
 
     public boolean matchesRequest(Boolean requested, int uid, int exitCode) {
-        return (requested == null ? "status".equals(operation) && requestedEnabled == null
+        return matchesRequest(requested, null, uid, exitCode);
+    }
+    public boolean matchesRequest(Boolean requested, Long timeoutMs, int uid, int exitCode) {
+        return (timeoutMs == null ? requestedTimeoutMs == null
+                : schemaVersion == 2 && timeoutMs.equals(requestedTimeoutMs))
+                && (requested == null ? "status".equals(operation) && requestedEnabled == null
                 : "set".equals(operation) && requested.equals(requestedEnabled))
                 && (executorUid == null || executorUid == uid) && (exitCode == 0) == isSuccess();
     }

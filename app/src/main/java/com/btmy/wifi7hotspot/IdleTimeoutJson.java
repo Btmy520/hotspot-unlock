@@ -17,6 +17,10 @@ public final class IdleTimeoutJson {
         JSONObject json = (JSONObject) item;
         Map<String, Object> values = fields(json, "schema_version", "operation", "executor_uid", "requested_enabled",
                 "write_state", "readback_state", "saved_enabled", "saved_timeout_ms", "error");
+        if (json.has("requested_timeout_ms")) {
+            Object timeout = json.get("requested_timeout_ms");
+            values.put("requested_timeout_ms", timeout == JSONObject.NULL ? null : timeout);
+        }
         values.put("runtime", fields(json.getJSONObject("runtime"), "state", "enabled", "timeout_ms", "source"));
         return IdleTimeoutReport.fromValues(values);
     }

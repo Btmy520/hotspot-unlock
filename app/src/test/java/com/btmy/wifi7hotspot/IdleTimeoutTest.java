@@ -14,11 +14,14 @@ public final class IdleTimeoutTest {
         submissionAndRecreation();
         identityAndStaleCallbacks();
         errorsAndReadback();
+        durationRequests();
+        durationLifecycle();
         System.out.println("PASS: " + checks + " idle-timeout assertions");
     }
     private static Map<String, Object> base(Boolean requested, String write, String readback, String error) {
         Map<String, Object> values = new HashMap<>();
-        values.put("schema_version", 1);
+        values.put("schema_version", 2);
+        values.put("requested_timeout_ms", null);
         values.put("operation", requested == null ? "status" : "set");
         values.put("executor_uid", 0);
         values.put("requested_enabled", requested);
@@ -97,7 +100,7 @@ public final class IdleTimeoutTest {
             Map<String, Object> values = observed(null, false, -1); values.put(key, null); invalid(values);
         }
         Map<String, Object> values = observed(null, false, -2); invalid(values);
-        values = observed(null, false, -1); values.put("schema_version", 2); invalid(values);
+        values = observed(null, false, -1); values.put("schema_version", 3); invalid(values);
         values = observed(null, false, -1); runtime(values).put("enabled", false); invalid(values);
         values = observed(null, false, -1); runtime(values).put("timeout_ms", 0); invalid(values);
         values = observed(null, false, -1); runtime(values).put("state", "observed"); invalid(values);
@@ -247,6 +250,85 @@ public final class IdleTimeoutTest {
         request = state.begin(identity, false, true, 14); state.prepared(request, identity, true, 15); state.failed(request, identity, 16);
         check(state.result() == IdleTimeoutState.Result.UNCONFIRMED, "submitted transport error might have written");
     }
+    private static void durationRequests() {
+        check(IdleTimeoutDuration.validRequest(null), "omitted duration is a valid preserve request");
+        for (long value : new long[]{-1, 60000, 60001, 600000, 86400000}) {
+            check(IdleTimeoutDuration.validRequest(value), "product duration boundary accepted " + value);
+            Map<String, Object> values = observed(true, true, value);
+            values.put("requested_timeout_ms", value);
+            IdleTimeoutReport r = report(values);
+            check(r.isSuccess() && r.matchesRequest(true, value, 0, 0), "explicit flag and duration echo match");
+            check(!r.matchesRequest(true, null, 0, 0), "duration response cannot satisfy a preserve request");
+        }
+        for (long value : new long[]{Long.MIN_VALUE, -2, 0, 1, 59999, 86400001, Integer.MAX_VALUE, Long.MAX_VALUE}) {
+            check(!IdleTimeoutDuration.validRequest(value), "product write range rejects " + value);
+            Map<String, Object> values = observed(true, true, 60000); values.put("requested_timeout_ms", value); invalid(values);
+        }
+        for (Object value : new Object[]{"60000", true, false, 60000.0, "-1"}) {
+            Map<String, Object> values = observed(true, true, 60000); values.put("requested_timeout_ms", value); invalid(values);
+        }
+        Map<String, Object> values = observed(true, true, 600000); values.put("requested_timeout_ms", 60000L);
+        invalid(values);
+        values.put("readback_state", "mismatch");
+        check(!report(values).isSuccess(), "duration-only mismatch is a valid failed readback");
+        values.put("saved_timeout_ms", 60000L); values.put("saved_enabled", false);
+        check(!report(values).isSuccess(), "flag-only mismatch is still failure with matching duration");
+        values.put("saved_enabled", true); invalid(values);
+        values = observed(null, false, 60000); values.put("requested_timeout_ms", 60000L); invalid(values);
+        values = observed(true, true, 0); values.put("requested_timeout_ms", -1L); values.put("readback_state", "mismatch");
+        check(!report(values).isSuccess(), "system normalizing default to zero is mismatch, never a guessed default");
+        values = observed(null, false, Long.MAX_VALUE);
+        values.put("schema_version", 1); values.remove("requested_timeout_ms");
+        check(report(values).schemaVersion == 1 && report(values).savedTimeoutMs == Long.MAX_VALUE, "legacy status keeps historical duration");
+        values = observed(true, true, 60000); values.put("schema_version", 1); values.remove("requested_timeout_ms");
+        IdleTimeoutReport legacy = report(values);
+        check(legacy.matchesRequest(true, null, 0, 0), "legacy flag-only set accepted");
+        check(!legacy.matchesRequest(true, 60000L, 0, 0), "legacy response cannot acknowledge explicit duration");
+        values.put("requested_timeout_ms", null); invalid(values);
+        check(!IdleTimeoutDuration.arguments(false, null).contains("--timeout-ms"), "preserve actually omits CLI option");
+        check(IdleTimeoutDuration.arguments(true, -1L).contains("--timeout-ms -1"), "system default is explicit negative sentinel");
+        check(IdleTimeoutDuration.arguments(false, 60000L).equals("idle-timeout set --enabled false --timeout-ms 60000 --json"), "duration and disabled flag can be requested together");
+        try { IdleTimeoutDuration.arguments(null, -1L); throw new AssertionError("status accepted duration"); }
+        catch (IllegalArgumentException expected) { checks++; }
+    }
+    private static void durationLifecycle() {
+        PrivilegeState identity = root();
+        IdleTimeoutState state = new IdleTimeoutState();
+        state.observeIdentity(identity);
+        check(state.durationDraft() == IdleTimeoutDuration.Draft.KEEP, "initial duration has no write intent");
+        long request = state.begin(identity, false, null, null, 0); state.prepared(request, identity, true, 1);
+        state.complete(request, identity, report(observed(null, true, 600000)), 0, 2);
+        check(state.durationDraft() == IdleTimeoutDuration.Draft.KEEP, "reading 10min does not create duration write intent");
+        state.selectDuration(IdleTimeoutDuration.Draft.ONE_MINUTE); state.selectDraft(false);
+        IdleTimeoutState recreated = state;
+        state.expireSnapshots(); state.observeIdentity(identity);
+        check(recreated.durationDraft() == IdleTimeoutDuration.Draft.ONE_MINUTE && Boolean.FALSE.equals(recreated.draft()),
+                "language recreation preserves both drafts while expiring observations");
+        check(state.snapshot() == null && !state.isBusy(), "draft changes and recreation do not start a command");
+        request = state.begin(identity, false, false, 60000L, 3);
+        state.selectDuration(IdleTimeoutDuration.Draft.KEEP);
+        check(state.durationDraft() == IdleTimeoutDuration.Draft.ONE_MINUTE && state.requestedTimeout() == 60000L,
+                "pending request binds duration and blocks draft edit");
+        state.prepared(request, identity, true, 4);
+        Map<String, Object> values = observed(false, false, 600000); values.put("requested_timeout_ms", 600000L);
+        state.complete(request, identity, report(values), 0, 5);
+        check(state.result() == IdleTimeoutState.Result.UNCONFIRMED, "wrong echoed duration cannot become success");
+        request = state.begin(identity, false, false, 60000L, 6); state.prepared(request, identity, true, 7);
+        values = observed(false, false, 600000); values.put("requested_timeout_ms", 60000L); values.put("readback_state", "mismatch");
+        state.complete(request, identity, report(values), 1, 8);
+        check(state.result() == IdleTimeoutState.Result.REPORT && "mismatch".equals(state.lastReport().readbackState),
+                "same flag with different duration displays known mismatch");
+        request = state.begin(identity, false, false, 60000L, 9); state.prepared(request, identity, true, 10);
+        values = observed(false, false, 60000); values.put("schema_version", 1); values.remove("requested_timeout_ms");
+        state.complete(request, identity, report(values), 0, 11);
+        check(state.result() == IdleTimeoutState.Result.UNCONFIRMED, "schema1 cannot confirm duration even when saved value happens to match");
+        state.selectDuration(IdleTimeoutDuration.Draft.KEEP);
+        check(state.durationDraft().timeoutMs == null, "user can return to preserve instead of implicit duration writes");
+        state.selectDuration(IdleTimeoutDuration.Draft.SYSTEM_DEFAULT);
+        state.observeIdentity(root());
+        check(state.durationDraft() == IdleTimeoutDuration.Draft.KEEP && state.draft() == null, "new permission identity clears both drafts");
+    }
+
     private static void denied(IdleTimeoutState state, PrivilegeState identity, boolean otherBusy) {
         try { state.begin(identity, otherBusy, null, 0); throw new AssertionError("unavailable request accepted"); }
         catch (IllegalStateException expected) { checks++; }

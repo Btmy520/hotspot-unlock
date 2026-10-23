@@ -26,6 +26,7 @@ public final class IdleTimeoutPanel {
     private final TextView draftHint;
     private final Switch draftSwitch;
     private final Button chooseDraft;
+    private final Button chooseDuration;
     private final Button read;
     private final Button save;
     private final ProgressBar progress;
@@ -40,6 +41,8 @@ public final class IdleTimeoutPanel {
         draftHint = activity.findViewById(R.id.tv_idle_draft_hint);
         draftSwitch = activity.findViewById(R.id.switch_idle_draft);
         chooseDraft = activity.findViewById(R.id.btn_idle_choose);
+        chooseDuration = activity.findViewById(R.id.btn_idle_duration);
+        chooseDuration.setOnClickListener(view -> showDurationPicker());
         read = activity.findViewById(R.id.btn_idle_read);
         save = activity.findViewById(R.id.btn_idle_save);
         progress = activity.findViewById(R.id.progress_idle);
@@ -77,7 +80,8 @@ public final class IdleTimeoutPanel {
         STATE.observeIdentity(expected);
         final Boolean requested = saving ? STATE.draft() : null;
         if (saving && requested == null) { render(); return; }
-        final long request = STATE.begin(expected, host.hasOtherOperation(), requested, SystemClock.elapsedRealtime());
+        final Long requestedTimeout = saving ? STATE.durationDraft().timeoutMs : null;
+        final long request = STATE.begin(expected, host.hasOtherOperation(), requested, requestedTimeout, SystemClock.elapsedRealtime());
         host.onIdleRequestStarted(saving);
         render();
         // Always stage this APK's core/bridge. A previous status call may have used older assets.
@@ -90,7 +94,7 @@ public final class IdleTimeoutPanel {
                     return;
                 }
                 render();
-                execute(request, requested);
+                execute(request, requested, requestedTimeout);
             }
             @Override public void onError(Throwable error) {
                 if (!STATE.owns(request)) return;
@@ -100,9 +104,8 @@ public final class IdleTimeoutPanel {
         });
     }
 
-    private void execute(long request, Boolean requested) {
-        String command = LanguageSettings.coreCommand(activity, "idle-timeout " + (requested == null ? "status --json"
-                : "set --enabled " + requested + " --json"));
+    private void execute(long request, Boolean requested, Long requestedTimeout) {
+        String command = LanguageSettings.coreCommand(activity, IdleTimeoutDuration.arguments(requested, requestedTimeout));
         StringBuilder output = new StringBuilder();
         ShellUtils.runCommand(command, new ShellUtils.OutputCallback() {
             private boolean tooLarge;
@@ -147,6 +150,9 @@ public final class IdleTimeoutPanel {
         if (draft != null) draftSwitch.setChecked(draft);
         draftSwitch.setEnabled(editable);
         chooseDraft.setEnabled(editable);
+        chooseDuration.setEnabled(editable);
+        chooseDuration.setText(activity.getString(R.string.idle_duration_draft_pattern,
+                text(durationLabel(STATE.durationDraft()))));
         read.setEnabled(editable);
         save.setEnabled(editable && draft != null);
         draftHint.setText(!IdleTimeoutState.authorized(privilege) ? R.string.idle_permission_required
@@ -186,9 +192,37 @@ public final class IdleTimeoutPanel {
         else if ("unconfirmed".equals(report.writeState)) label = R.string.idle_save_unconfirmed;
         else label = R.string.idle_save_not_attempted;
         String message = text(label);
+        if ("set".equals(report.operation)) {
+            message += "\n" + (report.requestedTimeoutMs == null ? text(R.string.idle_duration_request_kept)
+                    : activity.getString(R.string.idle_duration_requested, timeout(report.requestedTimeoutMs)));
+        }
         if (!"none".equals(report.error)) message += "\n" + text(errorLabel(report.error));
         if (STATE.snapshot() == null) message += "\n" + text(R.string.idle_snapshot_expired);
         return message;
+    }
+
+    private void showDurationPicker() {
+        if (!canEdit()) return;
+        IdleTimeoutDuration.Draft[] choices = IdleTimeoutDuration.Draft.values();
+        String[] labels = new String[choices.length];
+        for (int i = 0; i < choices.length; i++) labels[i] = text(durationLabel(choices[i]));
+        new AlertDialog.Builder(activity).setTitle(R.string.idle_duration_choose)
+                .setSingleChoiceItems(labels, STATE.durationDraft().ordinal(), (dialog, position) -> {
+                    dialog.dismiss();
+                    if (!canEdit()) return;
+                    STATE.selectDuration(choices[position]);
+                    render();
+                }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+    private int durationLabel(IdleTimeoutDuration.Draft draft) {
+        switch (draft) {
+            case SYSTEM_DEFAULT: return R.string.idle_duration_default;
+            case ONE_MINUTE: return R.string.idle_duration_one;
+            case TEN_MINUTES: return R.string.idle_duration_ten;
+            case THIRTY_MINUTES: return R.string.idle_duration_thirty;
+            case SIXTY_MINUTES: return R.string.idle_duration_sixty;
+            default: return R.string.idle_duration_keep;
+        }
     }
 
     private String enabled(Boolean value) {

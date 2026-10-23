@@ -1,60 +1,41 @@
-//! One explicit saved-policy request and a separate, bounded active observation.
+//! Explicit policy changes with a read-only duration-protocol check and independent runtime.
 
 use super::bridge::bridge_command;
 use super::diagnostics::{query_uid, read_output, BoundedExecutor};
 use super::payload::BridgeRequest;
 use crate::domain::idle_timeout::{
-    IdleError, IdleReadbackState, IdleTimeoutReport, IdleTimeoutResponse, IdleTimeoutRuntime, IdleWriteState,
+    decode_idle_response, IdleBridgeProtocol, IdleError, IdleReadbackState, IdleTimeoutReport,
+    IdleTimeoutRequest, IdleTimeoutResponse, IdleTimeoutRuntime, IdleWriteState,
 };
 use crate::exec::{shell_quote, PrivilegeExecutor};
 
 #[path = "idle_timeout_runtime.rs"]
 mod runtime;
 
-/// Read or set only the saved idle-shutdown flag; never restart or tune a radio.
+/// Read or set saved idle policy; never restart or tune a radio.
 ///
-/// The executor UID and bridge UID must agree and be 0 or 2000. Identity, bridge
-/// and the selected active-manager dump each have a four-second deadline plus a
-/// one-second termination grace. A set whose transport fails remains unconfirmed:
-/// it is never retried or rolled back. A readback failure cannot erase accepted
-/// write evidence, and saved verification cannot imply active policy adoption.
+/// Every command has a four-second deadline plus one-second termination grace.
+/// Explicit durations require a successful schema-2 status preflight before any
+/// set is sent. Legacy bridges remain usable only for reads and flag-only writes.
+/// Transport failures are never retried or rolled back, and saved verification
+/// never implies active policy adoption. Both requested fields share one value.
 #[must_use]
 pub fn execute_idle_timeout(
-    requested: Option<bool>,
+    request: IdleTimeoutRequest,
     bridge_path: &str,
     executor: &dyn PrivilegeExecutor,
 ) -> IdleTimeoutReport {
     let bounded = BoundedExecutor(executor);
-    let mut response = IdleTimeoutResponse::not_attempted(requested, IdleError::RemoteError);
-    match query_uid(&bounded) {
-        Ok(uid) => {
-            response.executor_uid = Some(uid);
-            if !matches!(uid, 0 | 2000) {
-                response.error = IdleError::PermissionDenied;
-                return IdleTimeoutReport {
-                    response,
-                    runtime: IdleTimeoutRuntime::default(),
-                };
-            }
-            let request = requested.map_or(BridgeRequest::IdleTimeoutStatus, |enabled| {
-                BridgeRequest::IdleTimeoutSet { enabled }
-            });
-            // Existing bridge_command expects a shell fragment for the classpath;
-            // quote the caller-provided path before embedding it in that fragment.
-            if let Ok(command) = bridge_command(&shell_quote(bridge_path), &request) {
-                response = run_bridge(requested, uid, &command, &bounded);
-            } else {
-                response.error = IdleError::InvalidRequest;
-                response.readback_state = IdleReadbackState::NotRead;
-            }
-        }
-        Err(_) => {
-            return IdleTimeoutReport {
-                response,
-                runtime: IdleTimeoutRuntime::default(),
-            }
-        }
+    let mut response = IdleTimeoutResponse::not_attempted(request, IdleError::RemoteError);
+    let Ok(uid) = query_uid(&bounded) else {
+        return without_runtime(response);
+    };
+    response.executor_uid = Some(uid);
+    if !matches!(uid, 0 | 2000) {
+        response.error = IdleError::PermissionDenied;
+        return without_runtime(response);
     }
+    response = execute_verified_request(request, uid, bridge_path, &bounded);
     let runtime = read_output(&bounded, runtime::RUNTIME_COMMAND).map_or_else(
         |_| IdleTimeoutRuntime::default(),
         |text| runtime::parse_runtime(&text),
@@ -62,31 +43,113 @@ pub fn execute_idle_timeout(
     IdleTimeoutReport { response, runtime }
 }
 
+fn without_runtime(response: IdleTimeoutResponse) -> IdleTimeoutReport {
+    IdleTimeoutReport {
+        response,
+        runtime: IdleTimeoutRuntime::default(),
+    }
+}
+
+fn execute_verified_request(
+    request: IdleTimeoutRequest,
+    uid: u32,
+    bridge_path: &str,
+    executor: &dyn PrivilegeExecutor,
+) -> IdleTimeoutResponse {
+    if request.timeout_ms().is_some() {
+        let probe = call_bridge(IdleTimeoutRequest::Status, uid, bridge_path, executor);
+        if let Some(failure) = duration_preflight_failure(request, uid, &probe) {
+            return failure;
+        }
+    }
+    call_bridge(request, uid, bridge_path, executor).response
+}
+
+struct BridgeReply {
+    response: IdleTimeoutResponse,
+    protocol: Option<IdleBridgeProtocol>,
+}
+
+fn duration_preflight_failure(
+    request: IdleTimeoutRequest,
+    uid: u32,
+    probe: &BridgeReply,
+) -> Option<IdleTimeoutResponse> {
+    if probe.protocol == Some(IdleBridgeProtocol::DurationV2) && probe.response.is_success() {
+        return None;
+    }
+    let error = if probe.protocol == Some(IdleBridgeProtocol::LegacyV1) {
+        IdleError::Unsupported
+    } else if probe.response.error == IdleError::None {
+        IdleError::InvalidResponse
+    } else {
+        probe.response.error
+    };
+    let mut failure = IdleTimeoutResponse::not_attempted(request, error);
+    failure.executor_uid = Some(uid);
+    if probe.protocol == Some(IdleBridgeProtocol::DurationV2)
+        && probe.response.readback_state == IdleReadbackState::Unavailable
+    {
+        failure.readback_state = IdleReadbackState::Unavailable;
+    }
+    Some(failure)
+}
+
+fn call_bridge(
+    request: IdleTimeoutRequest,
+    uid: u32,
+    bridge_path: &str,
+    executor: &dyn PrivilegeExecutor,
+) -> BridgeReply {
+    let payload = match request {
+        IdleTimeoutRequest::Status => BridgeRequest::IdleTimeoutStatus,
+        IdleTimeoutRequest::Set { enabled, .. } => BridgeRequest::IdleTimeoutSet {
+            enabled,
+            timeout_ms: request.timeout_ms(),
+        },
+    };
+    // bridge_command accepts a classpath shell fragment; quote the actual path.
+    let Ok(command) = bridge_command(&shell_quote(bridge_path), &payload) else {
+        let mut response = IdleTimeoutResponse::not_attempted(request, IdleError::InvalidRequest);
+        response.executor_uid = Some(uid);
+        response.readback_state = IdleReadbackState::NotRead;
+        return BridgeReply {
+            response,
+            protocol: None,
+        };
+    };
+    run_bridge(request, uid, &command, executor)
+}
+
 fn run_bridge(
-    requested: Option<bool>,
+    request: IdleTimeoutRequest,
     uid: u32,
     command: &str,
-    bounded: &dyn PrivilegeExecutor,
-) -> IdleTimeoutResponse {
-    let mut failed = IdleTimeoutResponse::not_attempted(requested, IdleError::RemoteError);
+    executor: &dyn PrivilegeExecutor,
+) -> BridgeReply {
+    let mut failed = IdleTimeoutResponse::not_attempted(request, IdleError::RemoteError);
     failed.executor_uid = Some(uid);
-    if requested.is_some() {
+    if request.enabled().is_some() {
         failed.write_state = IdleWriteState::Unconfirmed;
         failed.readback_state = IdleReadbackState::NotRead;
     }
-    let Ok(output) = bounded.exec(command) else {
-        return failed;
-    };
-    if !matches!(output.status, 0 | 1) {
-        return failed;
-    }
-    if let Ok(response) = serde_json::from_str::<IdleTimeoutResponse>(&output.stdout) {
-        if response.valid_for(requested, uid) && (output.success() || !response.is_success()) {
-            return response;
+    if let Ok(output) = executor.exec(command) {
+        if matches!(output.status, 0 | 1) {
+            if let Some((response, protocol)) = decode_idle_response(&output.stdout, request, uid) {
+                if output.success() || !response.is_success() {
+                    return BridgeReply {
+                        response,
+                        protocol: Some(protocol),
+                    };
+                }
+            }
+            failed.error = IdleError::InvalidResponse;
         }
     }
-    failed.error = IdleError::InvalidResponse;
-    failed
+    BridgeReply {
+        response: failed,
+        protocol: None,
+    }
 }
 
 #[cfg(test)]
@@ -113,7 +176,7 @@ mod tests {
     fn saved_and_active_policy_are_independent_and_no_hidden_writes_occur() {
         for (requested, body) in [(None, STATUS), (Some(false), MATCHED)] {
             let exec = fixture(body);
-            let report = execute_idle_timeout(requested, "/data/local/tmp/binderbridge.dex", &exec);
+            let report = execute_idle_timeout(requested.into(), "/data/local/tmp/binderbridge.dex", &exec);
             assert!(report.response.is_success());
             assert_eq!(report.response.saved_enabled, Some(false));
             assert_eq!(report.response.saved_timeout_ms, Some(-1));
@@ -147,7 +210,7 @@ mod tests {
     fn identity_failure_skips_bridge_and_dump_without_claiming_a_write() {
         for uid in ["", "uid=0(root)", "0\n2000", "1000", "10381"] {
             let exec = MockExecutor::new().on_ok(UID, uid);
-            let report = execute_idle_timeout(Some(true), "/test.dex", &exec);
+            let report = execute_idle_timeout(Some(true).into(), "/test.dex", &exec);
             assert_eq!(report.response.write_state, IdleWriteState::NotAttempted);
             assert!(!report.response.is_success());
             assert_eq!(report.runtime.state, IdleRuntimeState::Unknown);
@@ -161,7 +224,7 @@ mod tests {
             },
         );
         assert_eq!(
-            execute_idle_timeout(None, "/test.dex", &exec)
+            execute_idle_timeout(IdleTimeoutRequest::Status, "/test.dex", &exec)
                 .response
                 .executor_uid,
             None
@@ -172,9 +235,11 @@ mod tests {
             .on_ok(UID, "2000")
             .on_ok(BRIDGE, &body)
             .on_ok(DUMP, REAL);
-        assert!(execute_idle_timeout(None, "/test.dex", &exec)
-            .response
-            .is_success());
+        assert!(
+            execute_idle_timeout(IdleTimeoutRequest::Status, "/test.dex", &exec)
+                .response
+                .is_success()
+        );
     }
 
     #[test]
@@ -192,7 +257,7 @@ mod tests {
                 .replace("\"saved_enabled\":false", "\"saved_enabled\":null")
                 .replace("\"saved_timeout_ms\":-1", "\"saved_timeout_ms\":null")
                 .replace("\"none\"", &format!("\"{error}\""));
-            let report = execute_idle_timeout(Some(false), "/test.dex", &fixture(&body));
+            let report = execute_idle_timeout(Some(false).into(), "/test.dex", &fixture(&body));
             assert!(!report.response.is_success());
             assert_eq!(
                 serde_json::to_value(&report.response).expect("JSON")["write_state"],
@@ -204,7 +269,7 @@ mod tests {
         let body = MATCHED
             .replace("\"matched\"", "\"mismatch\"")
             .replace("\"saved_enabled\":false", "\"saved_enabled\":true");
-        let report = execute_idle_timeout(Some(false), "/test.dex", &fixture(&body));
+        let report = execute_idle_timeout(Some(false).into(), "/test.dex", &fixture(&body));
         assert_eq!(report.response.readback_state, IdleReadbackState::Mismatch);
         assert_eq!(report.response.write_state, IdleWriteState::Accepted);
         assert!(!report.response.is_success());
@@ -246,7 +311,7 @@ mod tests {
             variants.push(MATCHED.replace(from, to));
         }
         for body in variants {
-            let report = execute_idle_timeout(Some(false), "/test.dex", &fixture(&body));
+            let report = execute_idle_timeout(Some(false).into(), "/test.dex", &fixture(&body));
             assert_eq!(report.response.error, IdleError::InvalidResponse, "{body}");
             assert_eq!(report.response.write_state, IdleWriteState::Unconfirmed);
             assert_eq!(report.response.saved_enabled, None);
@@ -281,7 +346,7 @@ mod tests {
                 .on_ok(UID, "0")
                 .on(BRIDGE, output)
                 .on_ok(DUMP, REAL);
-            let report = execute_idle_timeout(Some(false), "/test.dex", &exec);
+            let report = execute_idle_timeout(Some(false).into(), "/test.dex", &exec);
             assert_eq!(report.response.write_state, IdleWriteState::Unconfirmed);
             assert_eq!(report.response.readback_state, IdleReadbackState::NotRead);
             assert_eq!(exec.commands().len(), 3);
@@ -293,7 +358,11 @@ mod tests {
     #[test]
     fn missing_runtime_does_not_erase_saved_verification_and_paths_are_quoted() {
         let exec = MockExecutor::new().on_ok(UID, "0").on_ok(BRIDGE, MATCHED);
-        let report = execute_idle_timeout(Some(false), "/data/local/tmp/a'$(touch sentinel).dex", &exec);
+        let report = execute_idle_timeout(
+            Some(false).into(),
+            "/data/local/tmp/a'$(touch sentinel).dex",
+            &exec,
+        );
         assert!(report.response.is_success());
         assert_eq!(report.runtime.state, IdleRuntimeState::Unknown);
         let command = bridge_command(
@@ -303,5 +372,153 @@ mod tests {
         .expect("command");
         assert!(command.contains("-Djava.class.path='/data/local/tmp/a'\\''$(touch sentinel).dex'"));
         assert_eq!(report.response.operation, IdleOperation::Set);
+    }
+
+    fn duration_request(millis: i64) -> IdleTimeoutRequest {
+        IdleTimeoutRequest::Set {
+            enabled: false,
+            timeout: Some(
+                crate::domain::idle_timeout::IdleTimeoutDuration::from_millis(millis)
+                    .expect("valid duration"),
+            ),
+        }
+    }
+
+    fn v2(text: &str, requested_timeout: Option<i64>) -> String {
+        let mut value: serde_json::Value = serde_json::from_str(text).expect("fixture JSON");
+        value["schema_version"] = 2.into();
+        value["requested_timeout_ms"] = requested_timeout.map_or(serde_json::Value::Null, Into::into);
+        serde_json::to_string(&value).expect("v2 fixture")
+    }
+
+    fn bounded_bridge(request: &BridgeRequest) -> String {
+        let command = bridge_command(&shell_quote("/test.dex"), request).expect("bridge command");
+        format!("timeout -k 1 4 sh -c {}", shell_quote(&command))
+    }
+
+    fn duration_executor(probe: &str, response: &str, millis: i64) -> MockExecutor {
+        MockExecutor::new()
+            .on_ok(UID, "0")
+            .on_ok(&bounded_bridge(&BridgeRequest::IdleTimeoutStatus), probe)
+            .on_ok(
+                &bounded_bridge(&BridgeRequest::IdleTimeoutSet {
+                    enabled: false,
+                    timeout_ms: Some(millis),
+                }),
+                response,
+            )
+            .on_ok(DUMP, REAL)
+    }
+
+    #[test]
+    fn explicit_duration_requires_schema_two_read_only_preflight_then_exact_set() {
+        for millis in [-1, 60_000, 600_000, 1_800_000, 3_600_000, 86_400_000] {
+            let body = v2(
+                &MATCHED.replace(
+                    "\"saved_timeout_ms\":-1",
+                    &format!("\"saved_timeout_ms\":{millis}"),
+                ),
+                Some(millis),
+            );
+            let exec = duration_executor(&v2(STATUS, None), &body, millis);
+            let report = execute_idle_timeout(duration_request(millis), "/test.dex", &exec);
+            assert!(report.response.is_success());
+            assert_eq!(report.response.schema_version, 2);
+            assert_eq!(report.response.requested_timeout_ms, Some(millis));
+            assert_eq!(report.response.saved_timeout_ms, Some(millis));
+            // The current manager remains an independent sample of its old policy.
+            assert_eq!(report.runtime.timeout_ms, Some(2_147_483_647));
+            let commands = exec.commands();
+            assert_eq!(commands.len(), 4);
+            assert_eq!(commands[0], UID);
+            assert_eq!(commands[1], bounded_bridge(&BridgeRequest::IdleTimeoutStatus));
+            assert_eq!(
+                commands[2],
+                bounded_bridge(&BridgeRequest::IdleTimeoutSet {
+                    enabled: false,
+                    timeout_ms: Some(millis)
+                })
+            );
+            assert!(commands[3].starts_with(DUMP));
+        }
+    }
+
+    #[test]
+    fn legacy_or_invalid_preflight_never_sends_any_set_or_drops_duration() {
+        for (probe, expected) in [
+            (STATUS.to_string(), IdleError::Unsupported),
+            (
+                v2(STATUS, None).replace("\"schema_version\":2", "\"schema_version\":3"),
+                IdleError::InvalidResponse,
+            ),
+            ("malformed".to_string(), IdleError::InvalidResponse),
+        ] {
+            let exec = duration_executor(&probe, MATCHED, 600_000);
+            let report = execute_idle_timeout(duration_request(600_000), "/test.dex", &exec);
+            assert_eq!(report.response.schema_version, 2);
+            assert_eq!(report.response.write_state, IdleWriteState::NotAttempted);
+            assert_eq!(report.response.readback_state, IdleReadbackState::NotRead);
+            assert_eq!(report.response.error, expected);
+            assert_eq!(report.response.requested_enabled, Some(false));
+            assert_eq!(report.response.requested_timeout_ms, Some(600_000));
+            assert!(exec
+                .commands()
+                .iter()
+                .all(|command| !command.contains("idle_timeout_set")));
+            assert_eq!(exec.commands().len(), 3);
+        }
+        let failure = v2(STATUS, None)
+            .replace("\"observed\"", "\"unavailable\"")
+            .replace("\"saved_enabled\":false", "\"saved_enabled\":null")
+            .replace("\"saved_timeout_ms\":-1", "\"saved_timeout_ms\":null")
+            .replace("\"none\"", "\"permission_denied\"");
+        let exec = duration_executor(&failure, MATCHED, 600_000);
+        let report = execute_idle_timeout(duration_request(600_000), "/test.dex", &exec);
+        assert_eq!(report.response.write_state, IdleWriteState::NotAttempted);
+        assert_eq!(report.response.readback_state, IdleReadbackState::Unavailable);
+        assert_eq!(report.response.error, IdleError::PermissionDenied);
+        assert!(exec
+            .commands()
+            .iter()
+            .all(|command| !command.contains("idle_timeout_set")));
+    }
+
+    #[test]
+    fn bridge_change_after_preflight_cannot_acknowledge_or_retry_a_duration() {
+        let exec = duration_executor(&v2(STATUS, None), MATCHED, 600_000);
+        let report = execute_idle_timeout(duration_request(600_000), "/test.dex", &exec);
+        assert_eq!(report.response.write_state, IdleWriteState::Unconfirmed);
+        assert_eq!(report.response.error, IdleError::InvalidResponse);
+        assert_eq!(
+            exec.commands()
+                .iter()
+                .filter(|command| command.contains("idle_timeout_set"))
+                .count(),
+            1
+        );
+        assert_eq!(exec.commands().len(), 4);
+    }
+
+    #[test]
+    fn duration_preflight_transport_failure_is_not_a_dispatched_write() {
+        let exec = MockExecutor::new()
+            .on_ok(UID, "0")
+            .on(
+                &bounded_bridge(&BridgeRequest::IdleTimeoutStatus),
+                Output {
+                    status: 124,
+                    ..Output::default()
+                },
+            )
+            .on_ok(DUMP, REAL);
+        let report = execute_idle_timeout(duration_request(60_000), "/test.dex", &exec);
+        assert_eq!(report.response.error, IdleError::RemoteError);
+        assert_eq!(report.response.write_state, IdleWriteState::NotAttempted);
+        assert_eq!(report.response.requested_timeout_ms, Some(60_000));
+        assert!(exec
+            .commands()
+            .iter()
+            .all(|command| !command.contains("idle_timeout_set")));
+        assert_eq!(exec.commands().len(), 3);
     }
 }

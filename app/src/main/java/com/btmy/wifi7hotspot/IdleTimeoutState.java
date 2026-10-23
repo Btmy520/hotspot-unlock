@@ -12,6 +12,8 @@ public final class IdleTimeoutState {
     private boolean submitted;
     private boolean identityLost;
     private Boolean requested;
+    private Long requestedTimeout;
+    private IdleTimeoutDuration.Draft durationDraft = IdleTimeoutDuration.Draft.KEEP;
     private Boolean draft;
     private boolean draftEdited;
     private Result result = Result.IDLE;
@@ -25,11 +27,17 @@ public final class IdleTimeoutState {
                 && (privilege.uid == PrivilegeState.ROOT_UID || privilege.uid == PrivilegeState.SHELL_UID);
     }
     public long begin(PrivilegeState expected, boolean otherBusy, Boolean selected, long now) {
+        return begin(expected, otherBusy, selected, null, now);
+    }
+    public long begin(PrivilegeState expected, boolean otherBusy, Boolean selected, Long timeoutMs, long now) {
+        if (!IdleTimeoutDuration.validRequest(timeoutMs) || selected == null && timeoutMs != null)
+            throw new IllegalArgumentException("Invalid timeout request");
         if (busy || otherBusy || !authorized(expected)) throw new IllegalStateException("Idle-timeout request unavailable");
         observeIdentity(expected);
         token++;
         identity = expected;
         requested = selected;
+        requestedTimeout = timeoutMs;
         requestEpoch = ++sampleEpoch;
         snapshot = null;
         lastReport = null;
@@ -57,7 +65,7 @@ public final class IdleTimeoutState {
     public boolean complete(long request, PrivilegeState current, IdleTimeoutReport report, int exitCode, long now) {
         if (!owns(request) || !submitted) return false;
         observeIdentity(current);
-        if (identityLost || report == null || !report.matchesRequest(requested, identity.uid, exitCode)) {
+        if (identityLost || report == null || !report.matchesRequest(requested, requestedTimeout, identity.uid, exitCode)) {
             result = requested == null ? Result.QUERY_FAILED : submitted ? Result.UNCONFIRMED : Result.PREPARATION_FAILED;
         } else {
             lastReport = report;
@@ -89,6 +97,7 @@ public final class IdleTimeoutState {
         visibleIdentity = current;
         expireSnapshots();
         draft = null;
+        durationDraft = IdleTimeoutDuration.Draft.KEEP;
         draftEdited = false;
         if (busy && identity != current) identityLost = true;
     }
@@ -99,6 +108,11 @@ public final class IdleTimeoutState {
         draft = enabled;
         draftEdited = true;
     }
+    public void selectDuration(IdleTimeoutDuration.Draft selected) {
+        if (!busy && selected != null) durationDraft = selected;
+    }
+    public IdleTimeoutDuration.Draft durationDraft() { return durationDraft; }
+    public Long requestedTimeout() { return requestedTimeout; }
     public boolean isBusy() { return busy; }
     public Boolean draft() { return draft; }
     public Boolean requested() { return requested; }

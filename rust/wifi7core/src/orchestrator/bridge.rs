@@ -68,12 +68,32 @@ mod tests {
                 r#"{"op":"idle_timeout_status"}"#,
             ),
             (
-                BridgeRequest::IdleTimeoutSet { enabled: false },
+                BridgeRequest::IdleTimeoutSet {
+                    enabled: false,
+                    timeout_ms: None,
+                },
                 r#"{"op":"idle_timeout_set","enabled":false}"#,
             ),
             (
-                BridgeRequest::IdleTimeoutSet { enabled: true },
+                BridgeRequest::IdleTimeoutSet {
+                    enabled: true,
+                    timeout_ms: None,
+                },
                 r#"{"op":"idle_timeout_set","enabled":true}"#,
+            ),
+            (
+                BridgeRequest::IdleTimeoutSet {
+                    enabled: true,
+                    timeout_ms: Some(-1),
+                },
+                r#"{"op":"idle_timeout_set","enabled":true,"timeout_ms":-1}"#,
+            ),
+            (
+                BridgeRequest::IdleTimeoutSet {
+                    enabled: false,
+                    timeout_ms: Some(600_000),
+                },
+                r#"{"op":"idle_timeout_set","enabled":false,"timeout_ms":600000}"#,
             ),
         ] {
             assert_eq!(serde_json::to_string(&request).expect("minimal wire"), wire);

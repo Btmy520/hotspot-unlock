@@ -3,8 +3,11 @@ package com.btmy.wifi7hotspot.binderbridge;
 import java.lang.reflect.InvocationTargetException;
 import java.util.Map;
 
-/** A single saved auto-shutdown flag operation, without controlling tethering. */
+/** One saved auto-shutdown policy operation, without controlling tethering. */
 public final class IdleTimeoutBridge {
+    public static final long DEFAULT_TIMEOUT_MS = -1;
+    public static final long MIN_TIMEOUT_MS = 60000;
+    public static final long MAX_TIMEOUT_MS = 86400000;
     private IdleTimeoutBridge() {}
 
     public interface BackendFactory {
@@ -14,7 +17,7 @@ public final class IdleTimeoutBridge {
     /** Preparation resolves every mutating API before the handler marks a write dispatched. */
     public interface Backend {
         Snapshot read() throws Exception;
-        Object prepare(Snapshot current, boolean enabled) throws Exception;
+        Object prepare(Snapshot current, boolean enabled, Long timeoutMs) throws Exception;
         Object write(Object prepared) throws Exception;
     }
 
@@ -44,6 +47,7 @@ public final class IdleTimeoutBridge {
         private final String operation;
         private final Integer executorUid;
         private Boolean requestedEnabled;
+        private Long requestedTimeoutMs;
         private String writeState;
         private String readbackState = "not_read";
         private Boolean savedEnabled;
@@ -64,9 +68,10 @@ public final class IdleTimeoutBridge {
 
         public String toJson() {
             // These strings are internal enums, never request text or exception messages.
-            return "{\"schema_version\":1,\"operation\":\"" + operation
+            return "{\"schema_version\":2,\"operation\":\"" + operation
                     + "\",\"executor_uid\":" + executorUid
                     + ",\"requested_enabled\":" + requestedEnabled
+                    + ",\"requested_timeout_ms\":" + requestedTimeoutMs
                     + ",\"write_state\":\"" + writeState
                     + "\",\"readback_state\":\"" + readbackState
                     + "\",\"saved_enabled\":" + savedEnabled
@@ -86,6 +91,7 @@ public final class IdleTimeoutBridge {
         if (set && request != null && request.get("enabled") instanceof Boolean) {
             response.requestedEnabled = (Boolean) request.get("enabled");
         }
+        if (set && request != null) response.requestedTimeoutMs = requestedTimeout(request.get("timeout_ms"));
         if (!validRequest(operation, request)) {
             response.error = "invalid_request";
             return response;
@@ -110,7 +116,7 @@ public final class IdleTimeoutBridge {
 
         Object prepared;
         try {
-            prepared = backend.prepare(before, response.requestedEnabled);
+            prepared = backend.prepare(before, response.requestedEnabled, response.requestedTimeoutMs);
             if (prepared == null) throw new InvalidResponseException();
         } catch (Throwable failure) {
             response.error = classify(failure);
@@ -135,7 +141,9 @@ public final class IdleTimeoutBridge {
         try {
             Snapshot after = backend.read();
             if (after == null) throw new InvalidResponseException();
-            response.observed(after, after.enabled == response.requestedEnabled ? "matched" : "mismatch");
+            boolean matched = after.enabled == response.requestedEnabled
+                    && (response.requestedTimeoutMs == null || after.timeoutMs == response.requestedTimeoutMs);
+            response.observed(after, matched ? "matched" : "mismatch");
         } catch (Throwable failure) {
             response.readbackState = "unavailable";
             response.error = classify(failure);
@@ -146,7 +154,17 @@ public final class IdleTimeoutBridge {
     private static boolean validRequest(String operation, Map<String, ?> request) {
         if (request == null || !("idle_timeout_" + operation).equals(request.get("op"))) return false;
         if ("status".equals(operation)) return request.size() == 1;
-        return request.size() == 2 && request.get("enabled") instanceof Boolean;
+        if (!(request.get("enabled") instanceof Boolean)) return false;
+        if (!request.containsKey("timeout_ms")) return request.size() == 2;
+        return request.size() == 3 && requestedTimeout(request.get("timeout_ms")) != null;
+    }
+
+    /** Product range, not Android's API range. Never coerce JSON strings, decimals or null. */
+    private static Long requestedTimeout(Object value) {
+        if (!(value instanceof Integer) && !(value instanceof Long)) return null;
+        long timeout = value instanceof Integer ? ((Integer) value).longValue() : (Long) value;
+        return timeout == DEFAULT_TIMEOUT_MS || (timeout >= MIN_TIMEOUT_MS && timeout <= MAX_TIMEOUT_MS)
+                ? timeout : null;
     }
 
     private static String classify(Throwable failure) {

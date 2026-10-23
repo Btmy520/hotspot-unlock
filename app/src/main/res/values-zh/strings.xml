@@ -284,7 +284,7 @@
     <string name="idle_draft_label">草稿：启用闲置自动关闭</string>
     <string name="idle_choose_title">选择自动关闭草稿</string>
     <string name="idle_save">保存草稿</string>
-    <string name="idle_limits">保留配置超时、其他热点设置及固件或历史超时设置。开启不会恢复为 10 分钟。保存回读与运行策略分别展示；实际闲置自动关闭行为尚未验证。</string>
+    <string name="idle_limits">保存自动关闭开关及明确选择的时长，保留其他热点设置。保存回读与运行策略分别展示；实际闲置自动关闭行为尚未验证。</string>
     <string name="idle_permission_required">请先验证 Root 或 Shizuku 权限，再读取或保存。</string>
     <string name="idle_unknown">未知</string>
     <string name="idle_enabled">已启用</string>
@@ -327,4 +327,16 @@
     <string name="local_error_channel">特权连接不可用或已中断。</string>
     <string name="local_error_operation">操作未能完成。</string>
 
+    <!-- Explicit duration intent; null preserves, -1 asks system default. -->
+    <string name="idle_duration_choose">选择超时时长草稿</string>
+    <string name="idle_duration_draft_pattern">时长草稿：%1$s</string>
+    <string name="idle_duration_keep">保留当前时长</string>
+    <string name="idle_duration_default">系统默认</string>
+    <string name="idle_duration_one">1 分钟</string>
+    <string name="idle_duration_ten">10 分钟</string>
+    <string name="idle_duration_thirty">30 分钟</string>
+    <string name="idle_duration_sixty">60 分钟</string>
+    <string name="idle_duration_hint">“保留当前”不修改配置时长。“系统默认”仍可能采用固件或历史设置，例如约 24.8 天，并不保证 10 分钟。选择时长仅修改草稿。</string>
+    <string name="idle_duration_request_kept">本次请求未要求修改时长。</string>
+    <string name="idle_duration_requested">本次请求时长：%1$s</string>
 </resources>

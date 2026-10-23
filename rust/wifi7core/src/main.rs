@@ -8,6 +8,7 @@ use std::process::ExitCode;
 use std::str::FromStr;
 
 use clap::{Args, Parser, Subcommand};
+use wifi7core::domain::idle_timeout::{IdleTimeoutDuration, IdleTimeoutRequest};
 use wifi7core::domain::{Band, Bandwidth, ChannelPlanner, RadioProfile, Security};
 use wifi7core::exec::{AdbExecutor, PrivilegeExecutor, ShellExecutor};
 use wifi7core::i18n::{Lang, MsgKey};
@@ -175,7 +176,7 @@ struct IdleTimeoutArgs {
 enum IdleTimeoutCommand {
     /// Read saved configuration and independently observe the active policy.
     Status(IdleTimeoutStatusArgs),
-    /// Save only the auto-shutdown flag, preserving every other setting.
+    /// Save the flag and an optional explicit duration, preserving other settings.
     Set(IdleTimeoutSetArgs),
 }
 
@@ -191,9 +192,12 @@ struct IdleTimeoutStatusArgs {
 
 #[derive(Args, Debug)]
 struct IdleTimeoutSetArgs {
-    /// Explicit boolean; toggling this does not change the stored timeout duration.
+    /// Explicit boolean; duration is preserved unless --timeout-ms is supplied.
     #[arg(long, action = clap::ArgAction::Set)]
     enabled: bool,
+    /// Omit to preserve; -1 requests system default; otherwise 60000..86400000 ms.
+    #[arg(long, allow_hyphen_values = true)]
+    timeout_ms: Option<IdleTimeoutDuration>,
     #[command(flatten)]
     status: IdleTimeoutStatusArgs,
 }
@@ -431,8 +435,14 @@ fn run_channels(args: &ChannelsArgs, executor: &dyn PrivilegeExecutor) -> Result
 
 fn run_idle_timeout(args: &IdleTimeoutArgs, executor: &dyn PrivilegeExecutor) -> Result<(), Box<dyn Error>> {
     let (requested, options) = match &args.command {
-        IdleTimeoutCommand::Status(options) => (None, options),
-        IdleTimeoutCommand::Set(options) => (Some(options.enabled), &options.status),
+        IdleTimeoutCommand::Status(options) => (IdleTimeoutRequest::Status, options),
+        IdleTimeoutCommand::Set(options) => (
+            IdleTimeoutRequest::Set {
+                enabled: options.enabled,
+                timeout: options.timeout_ms,
+            },
+            &options.status,
+        ),
     };
     let report = wifi7core::orchestrator::execute_idle_timeout(requested, &options.bridge_path, executor);
     // Both modes retain a stable structured result; errors never leak raw bridge output.
@@ -476,5 +486,70 @@ mod idle_cli_tests {
             assert_eq!(options.enabled, enabled == "true");
             assert!(options.status.json);
         }
+    }
+
+    #[test]
+    fn idle_duration_is_optional_but_explicit_values_are_strict_and_bounded() {
+        for text in ["-1", "60000", "600000", "1800000", "3600000", "86400000"] {
+            let cli = Cli::try_parse_from([
+                "wifi7core",
+                "idle-timeout",
+                "set",
+                "--enabled",
+                "true",
+                "--timeout-ms",
+                text,
+            ])
+            .expect("valid duration");
+            let Commands::IdleTimeout(IdleTimeoutArgs {
+                command: IdleTimeoutCommand::Set(options),
+            }) = cli.command
+            else {
+                panic!("set expected")
+            };
+            assert_eq!(
+                options.timeout_ms.expect("explicit timeout").millis(),
+                text.parse::<i64>().expect("integer")
+            );
+        }
+        for text in [
+            "0",
+            "59999",
+            "86400001",
+            "-2",
+            "null",
+            "true",
+            "1.5",
+            "6e4",
+            "+60000",
+            " 60000",
+            "9223372036854775808",
+        ] {
+            assert!(
+                Cli::try_parse_from([
+                    "wifi7core",
+                    "idle-timeout",
+                    "set",
+                    "--enabled",
+                    "true",
+                    "--timeout-ms",
+                    text
+                ])
+                .is_err(),
+                "{text}"
+            );
+        }
+        assert!(
+            Cli::try_parse_from(["wifi7core", "idle-timeout", "status", "--timeout-ms", "60000"]).is_err()
+        );
+        let cli = Cli::try_parse_from(["wifi7core", "idle-timeout", "set", "--enabled", "false"])
+            .expect("legacy flag-only");
+        let Commands::IdleTimeout(IdleTimeoutArgs {
+            command: IdleTimeoutCommand::Set(options),
+        }) = cli.command
+        else {
+            panic!("set expected")
+        };
+        assert_eq!(options.timeout_ms, None);
     }
 }
