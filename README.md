@@ -2,7 +2,7 @@
 
 原项目名 wifi7hotspot；应用显示名称统一为 `hotspot unlock`。目录、Android 包名和 `wifi7core` 命令保持兼容。当前开发基线与历史文档差异见 [项目接手说明](docs/PROJECT-STATUS.md)。
 
-1.3.0 增加“无人连接时自动关闭热点”的明确开关：手动读取、选择后保存、独立回读，并分别显示保存配置和活动热点策略。不会修改已有超时时长；旧版遗留值会保留，因此开启不等于恢复 10 分钟。实现与验证范围见 [闲置策略报告](docs/tasks/REPORT-APP-IDLE-TIMEOUT-20261023.md)。1.2.1 的控制状态与耗时仍保留，见 [控制状态报告](docs/tasks/REPORT-APP-CONTROL-STATUS-20261023.md)。
+1.4.0 增加闲置自动关闭时长选择（保留当前、系统默认、1 / 10 / 30 / 60 分钟），并同时核对保存的开关和时长；保存配置与活动热点策略分别显示。新增“跟随系统 / 中文 / English”语言按钮，切换保留尚未提交的草稿。PHY120 已验证无人连接时的 1 分钟到期关闭。实现与验证边界见 [1.4.0 报告](docs/tasks/REPORT-APP-IDLE-DURATION-LANGUAGE-20261023.md)。此前功能见 [1.3.0 闲置策略](docs/tasks/REPORT-APP-IDLE-TIMEOUT-20261023.md) 和 [1.2.1 控制反馈](docs/tasks/REPORT-APP-CONTROL-STATUS-20261023.md)。
 
 > **2026-10-12 实机校正**：当前固件未报告 bridged AP / SoftAP MLO，真正 MLO 尚未打通。原文中的 2882 Mbps 为理论估算，不能作为当前连接实测；802.11be 配置意图不等于运行协议。详见 [ADB 连接诊断与修正报告](docs/tasks/REPORT-MLO-ADB-CONNECTION-20261012.md)。
 
@@ -30,8 +30,8 @@
    - **独立命令行运行时 (Native ELF)**：核心引擎为 Rust 编写的静态链接原生二进制 `wifi7core`（约 600KB，冷启动 < 5ms，零 ART 开销），可独立运行于终端、自动化脚本或 PC 桌面端（经 `adb shell` 远程驱动），零 Android UI 依赖。
 
 4. **无人连接时自动关闭策略**
-   - 通过系统保存配置明确开关自动关闭，仅修改 `setAutoShutdownEnabled`，保留超时时长和其他热点参数。
-   - 保存回读与活动 `SoftApManager` 报告分别展示；实际闲置关断行为需要单独验证，系统和厂商策略仍可能影响结果。
+   - 通过系统保存配置明确开关及可选时长，复制当前配置后仅修改请求字段。未选时长时保留原值，“系统默认”不等于固定 10 分钟。
+   - 保存回读与活动 `SoftApManager` 报告分别展示；PHY120 无客户端的 1 分钟到期测试已通过，其他固件及有客户端行为仍需分别验证。
    - 应用射频配置不再隐式覆盖防休眠设置；旧 CLI `antisleep` / `watchdog` 已弃用，改用 `idle-timeout status --json` 和 `idle-timeout set --enabled true|false --json`。
 
 5. **全功能全球互联网网络共享 (NAT / DHCP 修复)**
@@ -42,6 +42,7 @@
    - 界面严格遵循 Material Design 3 暗黑色彩体系（Dark Elevation Tokens）。
    - 动态英雄状态卡片、2x2 射频指标看板、实时内核日志控制台。
    - **零硬编码规范**：所有文案、指标、提示信息均由 Android 资源系统（`res/values/strings.xml` 与 `res/values-zh/strings.xml`）管理。
+   - **App 语言按钮**：支持跟随系统、中文、English；独立偏好不修改手机语言，切换保留射频和闲置策略草稿。
    - **CLI 动态国际化**：独立底层命令行根据系统语言环境（`persist.sys.locale`）自动在中英文之间无缝切换，并支持 `--lang zh/en` 手动指定。
 
 ---
