@@ -60,6 +60,9 @@ enum Commands {
     /// Observe current AP-role interfaces locally (Root required; not MLO evidence).
     Links(StatusArgs),
 
+    /// Read Root AP MLO prerequisites and AP interfaces without activating a mode.
+    MloDiagnostics(CapabilitiesArgs),
+
     /// 查询指定频段与频宽的规划信道集
     Channels(ChannelsArgs),
 
@@ -252,6 +255,7 @@ fn main() -> ExitCode {
             .map_err(Into::into),
         Commands::Capabilities(args) => run_capabilities(&args, &*executor),
         Commands::Links(args) => run_links(&args, &*executor),
+        Commands::MloDiagnostics(args) => run_mlo_diagnostics(&args, &*executor),
         Commands::Channels(args) => run_channels(&args, &*executor),
         Commands::IdleTimeout(args) => run_idle_timeout(&args, &*executor),
         Commands::Antisleep(_) | Commands::Watchdog(_) => Err(
@@ -380,6 +384,20 @@ fn run_status(args: &StatusArgs, lang: Lang, executor: &dyn PrivilegeExecutor) -
 
 fn run_capabilities(args: &CapabilitiesArgs, executor: &dyn PrivilegeExecutor) -> Result<(), Box<dyn Error>> {
     let report = wifi7core::orchestrator::query_capabilities(&args.bridge_path, executor);
+    let json = if args.json {
+        serde_json::to_string(&report)?
+    } else {
+        serde_json::to_string_pretty(&report)?
+    };
+    println!("{json}");
+    Ok(())
+}
+
+fn run_mlo_diagnostics(
+    args: &CapabilitiesArgs,
+    executor: &dyn PrivilegeExecutor,
+) -> Result<(), Box<dyn Error>> {
+    let report = wifi7core::orchestrator::query_mlo_diagnostics(&args.bridge_path, executor);
     let json = if args.json {
         serde_json::to_string(&report)?
     } else {

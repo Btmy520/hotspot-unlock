@@ -164,4 +164,22 @@ mod tests {
         };
         assert!(check_bridge_output(&unsupported).is_ok());
     }
+
+    #[test]
+    fn mlo_metadata_requests_have_only_fixed_target_and_operation() {
+        use crate::domain::mlo_diagnostics::HalTarget;
+        for (target, wire) in [
+            (HalTarget::Wifi, r#"{"op":"mlo_hal_status","target":"wifi"}"#),
+            (
+                HalTarget::Hostapd,
+                r#"{"op":"mlo_hal_status","target":"hostapd"}"#,
+            ),
+        ] {
+            let request = BridgeRequest::MloHalStatus { target };
+            assert_eq!(serde_json::to_string(&request).expect("wire"), wire);
+            assert!(bridge_command("/test.dex", &request)
+                .expect("command")
+                .ends_with(&shell_quote(wire)));
+        }
+    }
 }

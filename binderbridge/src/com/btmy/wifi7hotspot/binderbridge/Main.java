@@ -48,6 +48,19 @@ public class Main {
             return;
         }
         String op = json.optString("op", "");
+        if ("mlo_hal_status".equalsIgnoreCase(op)) {
+            // Strict Root-only metadata request; failures never reach legacy raw-error logging.
+            Map<String, Object> request = new HashMap<>();
+            Iterator<?> keys = json.keys();
+            while (keys.hasNext()) {
+                String key = (String) keys.next();
+                Object value = json.opt(key);
+                request.put(key, value == JSONObject.NULL ? null : value);
+            }
+            System.out.println(MloHalBridge.execute(request, android.os.Process.myUid(),
+                    MloHalReflectionBackend::new).toJson());
+            return;
+        }
         if ("idle_timeout_status".equalsIgnoreCase(op) || "idle_timeout_set".equalsIgnoreCase(op)) {
             // This branch owns its error envelope and never reaches the legacy stack-trace handler.
             Map<String, Object> request = new HashMap<>();

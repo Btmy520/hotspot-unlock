@@ -41,3 +41,6 @@ pub mod links;
 
 /// Saved and independently observed hotspot idle-shutdown policy.
 pub mod idle_timeout;
+
+/// Root-only AP MLO prerequisite and AP-interface diagnostics.
+pub mod mlo_diagnostics;

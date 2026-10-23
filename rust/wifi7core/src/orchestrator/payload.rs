@@ -27,6 +27,11 @@ pub enum BridgeRequest {
         #[serde(skip_serializing_if = "Option::is_none")]
         timeout_ms: Option<i64>,
     },
+    /// Read only one fixed standard HAL stable interface version.
+    MloHalStatus {
+        /// Fixed Wi-Fi or hostapd target; no arbitrary service or transaction.
+        target: crate::domain::mlo_diagnostics::HalTarget,
+    },
     /// Query usable SAP frequencies with the caller identity. The bridge returns
     /// a frequency array, or `{"unsupported":true}` only for an unavailable API.
     Channels {

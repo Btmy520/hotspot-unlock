@@ -16,6 +16,7 @@ mod diagnostics;
 mod error;
 mod idle_timeout;
 mod links;
+mod mlo_diagnostics;
 mod payload;
 mod stop;
 mod verify;
@@ -38,3 +39,6 @@ pub use links::query_links;
 
 /// Read or change only saved idle-shutdown policy, with independent active evidence.
 pub use idle_timeout::execute_idle_timeout;
+
+/// Read standard AP MLO prerequisites and AP snapshots without changing settings.
+pub use mlo_diagnostics::query_mlo_diagnostics;
