@@ -202,7 +202,7 @@
     <string name="capabilities_loading">正在准备当前版本引擎并读取能力…</string>
     <string name="capabilities_failed">检测未完成，无法判断能力。请检查授权后重试。</string>
     <string name="capabilities_expired">上次结果已过期，请点击“检测功能”重新读取。</string>
-    <string name="capabilities_result">%1$s 的检测快照\nRoot 执行权限：%2$s\n6 GHz 热点信道（20 MHz）：%3$s\n标准热点 MLO：%4$s\n桥接热点：%5$s\n双频并发（DBS）：%6$s\n驱动双热点线索：%7$s</string>
+    <string name="capabilities_result">%1$s 的检测快照\nRoot 执行权限：%2$s\n6 GHz 热点信道（20 MHz）：%3$s\n通用 Wi-Fi MLO 特性位：%4$s\n桥接热点：%5$s\n双频并发（DBS）：%6$s\n驱动双热点线索：%7$s</string>
     <string name="capabilities_partial">部分项目未确认；未知不代表不支持。</string>
     <string name="capability_root_verified">已验证（UID 0）</string>
     <string name="capability_not_root">无（UID %1$d）</string>
@@ -212,7 +212,7 @@
     <string name="capability_root_required">需 Root 才能读取</string>
     <string name="capability_channels_reported">已报告 %1$s</string>
     <string name="capability_no_channels">未报告可用信道</string>
-    <string name="capabilities_limits">DBS 或双热点不等于 HBS 或热点 MLO。HBS/MLO 控制尚未实现，未来与现有 6 GHz 控制一样仅向直接 Root 开放；Shizuku 可读取不代表可以控制。信道结果仅对应 20 MHz，且会随系统状态变化。复制内容不含热点名称、密码和 MAC 地址。</string>
+    <string name="capabilities_limits">通用 MLO 特性位与链路诊断中的系统热点门控不同。DBS 或双热点不等于 HBS 或热点 MLO。HBS/MLO 控制尚未实现，未来与现有 6 GHz 控制一样仅向直接 Root 开放；Shizuku 可读取不代表可以控制。信道结果仅对应 20 MHz，且会随系统状态变化。复制内容不含热点名称、密码和 MAC 地址。</string>
     <string name="capabilities_copied">已复制能力诊断</string>
     <string name="capabilities_copy_failed">诊断复制失败</string>
 
@@ -339,4 +339,40 @@
     <string name="idle_duration_hint">“保留当前”不修改配置时长。“系统默认”仍可能采用固件或历史设置，例如约 24.8 天，并不保证 10 分钟。选择时长仅修改草稿。</string>
     <string name="idle_duration_request_kept">本次请求未要求修改时长。</string>
     <string name="idle_duration_requested">本次请求时长：%1$s</string>
+
+    <!-- Root-only three-layer MLO diagnostics. -->
+    <string name="mlo_title">MLO / 热点链路诊断</string>
+    <string name="mlo_description">使用已验证的 Root 权限，手动读取三层证据；诊断不会修改配置或重启热点。</string>
+    <string name="mlo_read">读取诊断</string>
+    <string name="mlo_copy">复制诊断</string>
+    <string name="mlo_idle">尚无快照，点击“读取诊断”查看当前证据。</string>
+    <string name="mlo_root_required">需要已验证 UID 0 的权限通道。</string>
+    <string name="mlo_preparing">正在准备当前版本诊断引擎…</string>
+    <string name="mlo_reading">正在读取独立证据源… 每项均有时限，单项失败不影响其他项目的结果。</string>
+    <string name="mlo_failed">未取得有效诊断报告，能力与运行状态继续保持未知。</string>
+    <string name="mlo_expired">诊断快照已失效，请重新读取当前证据。</string>
+    <string name="mlo_snapshot">%1$s 的诊断快照</string>
+    <string name="mlo_uid">已验证 UID %1$d</string>
+    <string name="mlo_framework_pattern">1. 系统热点声明\n执行身份：%1$s\n热点 MLO 门控：%2$s\n门控读取：%3$s\n资源报告的最大 MLD 数：%4$s\n桥接热点资源：%5$s\n资源读取：%6$s</string>
+    <string name="mlo_standard_pattern">2. 标准接口信息\nWi-Fi HAL：%1$s\nhostapd HAL：%2$s\n标准 Wi-Fi MLO 入口前提：%3$s\n版本号不证明 OEM 扩展、hostapd MLO 能力或启用成功。</string>
+    <string name="mlo_hal_version">接口版本 %1$d</string>
+    <string name="mlo_api_met">满足已知版本前提（Wi-Fi HAL ≥ 3），尚未验证可以成功使用。</string>
+    <string name="mlo_api_unmet">未满足已知版本前提（需要 Wi-Fi HAL ≥ 3）；未据此判断 OEM 扩展或回移实现。</string>
+    <string name="mlo_api_unknown">未知，未取得可靠的 Wi-Fi HAL 版本。</string>
+    <string name="mlo_ap_heading">3. 当前 AP 接口快照（iw dev）</string>
+    <string name="mlo_source_result">来源读取：%1$s</string>
+    <string name="mlo_source_ok">已读取</string>
+    <string name="mlo_source_incomplete">不完整，缺失字段保持未知。</string>
+    <string name="mlo_source_timed_out">读取超时，此来源无法得出结论。</string>
+    <string name="mlo_source_command_failed">读取命令失败。</string>
+    <string name="mlo_source_invalid_response">响应格式无法识别或未通过校验。</string>
+    <string name="mlo_source_not_queried">未查询。</string>
+    <string name="mlo_source_service_unavailable">服务当前不可用。</string>
+    <string name="mlo_source_unsupported">此接口未支持本次版本信息查询。</string>
+    <string name="mlo_source_permission_denied">此来源拒绝访问权限。</string>
+    <string name="mlo_source_remote_error">服务调用失败。</string>
+    <string name="mlo_value_true">是</string>
+    <string name="mlo_value_false">否</string>
+    <string name="mlo_limits">AP MLO 与 HBS 控制：尚未实现。AP MLO 与 HBS 运行状态：未知，本诊断尚未取得直接证据。AP 接口数、资源值及接口版本均不能证明 MLO 链路或 HBS 同时传输。复制内容不含热点名称、密码、MAC/MLD 地址或原始日志。</string>
+    <string name="mlo_copied">已复制诊断快照。</string>
 </resources>

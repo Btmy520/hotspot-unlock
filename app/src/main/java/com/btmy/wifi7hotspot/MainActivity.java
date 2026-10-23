@@ -91,12 +91,8 @@ public class MainActivity extends Activity {
     private final CapabilityQueryState capabilityQuery = new CapabilityQueryState();
 
     // Root-only AP observations are manual snapshots, distinct from both form intent and client PHY.
-    private TextView tvLinkStatus;
-    private TextView tvLinkObserved;
     private TextView tvLinkDraft;
-    private Button btnLinks;
-    private Button btnCopyLinks;
-    private final LinkQueryState linkQuery = new LinkQueryState();
+    private MloDiagnosticsPanel mloDiagnosticsPanel;
 
     // Process-local facts survive Activity recreation without retaining any Activity reference.
     private static final ControlOperationState CONTROL = new ControlOperationState();
@@ -225,7 +221,7 @@ public class MainActivity extends Activity {
         idleTimeoutPanel = new IdleTimeoutPanel(this, new IdleTimeoutPanel.Host() {
             @Override public boolean isForeground() { return isForeground; }
             @Override public boolean hasOtherOperation() {
-                return operationInProgress || CONTROL.isBusy();
+                return operationInProgress || CONTROL.isBusy() || MloDiagnosticsPanel.isBusy();
             }
             @Override public void onIdleRequestStarted(boolean saving) {
                 statusQueryGeneration++;
@@ -235,12 +231,29 @@ public class MainActivity extends Activity {
                 clearClientTelemetry(HotspotCardState.Status.EXPIRED);
                 if (saving) {
                     invalidateRuntimeSnapshot();
-                    linkQuery.expire();
-                    renderLinks();
+                    mloDiagnosticsPanel.expireSnapshot();
+                    mloDiagnosticsPanel.render();
                 }
                 updateActionAvailability();
             }
             @Override public void onIdleRequestFinished() {
+                renderPrivilege(ShellUtils.getPrivilegeState());
+            }
+        });
+        mloDiagnosticsPanel = new MloDiagnosticsPanel(this, new MloDiagnosticsPanel.Host() {
+            @Override public boolean isForeground() { return isForeground; }
+            @Override public boolean hasOtherOperation() {
+                return operationInProgress || CONTROL.isBusy() || IdleTimeoutPanel.isBusy();
+            }
+            @Override public void onDiagnosticsStarted() {
+                statusQueryGeneration++;
+                statusQueryInProgress = false;
+                channelQueryGeneration++;
+                pendingChannelProfileKey = null;
+                clearClientTelemetry(HotspotCardState.Status.EXPIRED);
+                updateActionAvailability();
+            }
+            @Override public void onDiagnosticsFinished() {
                 renderPrivilege(ShellUtils.getPrivilegeState());
             }
         });
@@ -275,7 +288,7 @@ public class MainActivity extends Activity {
         pollHandler.removeCallbacks(controlUiRunnable);
         invalidateRuntimeSnapshot();
         capabilityQuery.expire();
-        linkQuery.expire();
+        mloDiagnosticsPanel.expireSnapshot();
         statusQueryGeneration++;
         statusQueryInProgress = false;
         pollHandler.removeCallbacks(pollRunnable);
@@ -288,7 +301,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
         pollHandler.removeCallbacks(controlUiRunnable);
         capabilityQuery.reset();
-        linkQuery.reset();
+        mloDiagnosticsPanel.expireSnapshot();
         operationGeneration++;
         statusQueryGeneration++;
         pollHandler.removeCallbacks(pollRunnable);
@@ -356,11 +369,7 @@ public class MainActivity extends Activity {
         tvCapabilities = findViewById(R.id.tv_capabilities);
         btnCapabilities = findViewById(R.id.btn_capabilities);
         btnCopyCapabilities = findViewById(R.id.btn_copy_capabilities);
-        tvLinkStatus = findViewById(R.id.tv_link_status);
-        tvLinkObserved = findViewById(R.id.tv_link_observed);
         tvLinkDraft = findViewById(R.id.tv_link_draft);
-        btnLinks = findViewById(R.id.btn_links);
-        btnCopyLinks = findViewById(R.id.btn_copy_links);
         tvControlStatus = findViewById(R.id.tv_control_status);
         tvControlDetail = findViewById(R.id.tv_control_detail);
         tvControlElapsed = findViewById(R.id.tv_control_elapsed);
@@ -672,8 +681,6 @@ public class MainActivity extends Activity {
         btnPrivilege.setOnClickListener(v -> showPrivilegePicker());
         btnCapabilities.setOnClickListener(v -> queryCapabilities());
         btnCopyCapabilities.setOnClickListener(v -> copyCapabilities());
-        btnLinks.setOnClickListener(v -> queryLinks());
-        btnCopyLinks.setOnClickListener(v -> copyLinks());
 
         btnRefresh.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -773,6 +780,7 @@ public class MainActivity extends Activity {
     private void renderPrivilege(PrivilegeState state) {
         CONTROL.observeIdentity(state);
         idleTimeoutPanel.observeIdentity(state);
+        mloDiagnosticsPanel.observeIdentity(state);
         boolean resetSixGhzDraft = !state.canUse6Ghz()
                 && currentRadio.selectedBand == RadioConfig.Band.BAND_6G;
         if (resetSixGhzDraft) {
@@ -786,7 +794,7 @@ public class MainActivity extends Activity {
         updateBandUI();
         if (displayedPrivilege != state) {
             capabilityQuery.reset();
-            linkQuery.reset();
+            mloDiagnosticsPanel.expireSnapshot();
             displayedPrivilege = state;
             channelQueryGeneration++;
             channelProfileKey = null;
@@ -815,7 +823,7 @@ public class MainActivity extends Activity {
                     getString(privilegeAvailabilityLabel(state.availability))));
         }
         renderCapabilities();
-        renderLinks();
+        mloDiagnosticsPanel.render();
         renderControlOperation();
         tvPrivilegeStatus.setBackgroundResource(state.isReady()
                 ? R.drawable.md_badge_green : R.drawable.md_badge_gray);
@@ -843,9 +851,6 @@ public class MainActivity extends Activity {
         boolean ready = displayedPrivilege != null && displayedPrivilege.isReady();
         boolean canExecute = ready && !operationBusy();
         btnCapabilities.setEnabled(isForeground && canExecute);
-        btnLinks.setEnabled(isForeground && canExecute && displayedPrivilege.uid == PrivilegeState.ROOT_UID);
-        btnCopyLinks.setEnabled(isForeground && canExecute && displayedPrivilege.uid == PrivilegeState.ROOT_UID
-                && linkQuery.status() == LinkQueryState.Status.READY);
         btnCopyCapabilities.setEnabled(isForeground && !operationBusy()
                 && capabilityQuery.status() == CapabilityQueryState.Status.READY);
         btnApplyStart.setEnabled(canExecute);
@@ -859,69 +864,7 @@ public class MainActivity extends Activity {
         btnPrivilege.setEnabled(!operationBusy() && displayedPrivilege != null
                 && displayedPrivilege.availability != PrivilegeState.Availability.CHECKING);
         if (idleTimeoutPanel != null) idleTimeoutPanel.render();
-    }
-
-    private void queryLinks() {
-        if (!isForeground || isDestroyed() || operationBusy()) return;
-        final PrivilegeState expected = ShellUtils.getPrivilegeState();
-        renderPrivilege(expected);
-        if (!expected.isReady() || expected.uid != PrivilegeState.ROOT_UID) return;
-        operationInProgress = true;
-        final long operation = ++operationGeneration;
-        final long request = linkQuery.begin(expected);
-        statusQueryGeneration++;
-        statusQueryInProgress = false;
-        channelQueryGeneration++;
-        pendingChannelProfileKey = null;
-        clearClientTelemetry(HotspotCardState.Status.EXPIRED);
-        renderLinks();
-        updateActionAvailability();
-        // status may have come from an older engine. Stage this APK before using the new read command.
-        isDeployed = false;
-        ShellUtils.ensureAssets(this, new ShellUtils.OutputCallback() {
-            @Override public void onLine(String line) { /* Keep raw output out of exported diagnostics. */ }
-            @Override public void onFinished(int exitCode) {
-                if (!acceptOperation(operation)) return;
-                if (exitCode != 0 || !linkQuery.mayContinue(request, ShellUtils.getPrivilegeState(), isForeground)) {
-                    finishLinks(operation, request, null);
-                    return;
-                }
-                isDeployed = true;
-                runLinks(operation, request, expected);
-            }
-            @Override public void onError(Throwable error) { finishLinks(operation, request, null); }
-        });
-    }
-
-    private void runLinks(long operation, long request, PrivilegeState expected) {
-        final StringBuilder output = new StringBuilder();
-        ShellUtils.runCommand(LanguageSettings.coreCommand(this, "links --json"), new ShellUtils.OutputCallback() {
-            private boolean tooLarge;
-            @Override public void onLine(String line) {
-                if (output.length() + line.length() + 1 > 32768) tooLarge = true;
-                else if (!tooLarge) output.append(line).append('\n');
-            }
-            @Override public void onFinished(int exitCode) {
-                if (!acceptOperation(operation)) return;
-                LinkReport report = null;
-                if (exitCode == 0 && !tooLarge && linkQuery.mayContinue(request,
-                        ShellUtils.getPrivilegeState(), isForeground)) {
-                    try {
-                        LinkReport parsed = LinkJson.parse(output.toString());
-                        if (parsed.matchesRootExecutor(expected.uid)) report = parsed;
-                    } catch (Exception ignored) { /* A malformed snapshot cannot become no_ap. */ }
-                }
-                finishLinks(operation, request, report);
-            }
-            @Override public void onError(Throwable error) { finishLinks(operation, request, null); }
-        });
-    }
-
-    private void finishLinks(long operation, long request, LinkReport report) {
-        if (!acceptOperation(operation)) return;
-        linkQuery.finish(request, ShellUtils.getPrivilegeState(), isForeground, report, System.currentTimeMillis());
-        operationInProgress = false;
-        if (isForeground) renderPrivilege(ShellUtils.getPrivilegeState());
+        if (mloDiagnosticsPanel != null) mloDiagnosticsPanel.render();
     }
 
     private void renderLinkDraft() {
@@ -930,75 +873,6 @@ public class MainActivity extends Activity {
         tvLinkDraft.setText(getString(R.string.links_draft_pattern, currentRadio.selectedBand.displayName,
                 currentRadio.selectedBandwidth, channel, getString(currentRadio.wifi7Enabled
                         ? R.string.links_draft_wifi7_on : R.string.links_draft_wifi7_off)));
-    }
-
-    private void renderLinks() {
-        renderLinkDraft();
-        LinkReport report = linkQuery.report();
-        if (report == null) {
-            int message;
-            switch (linkQuery.status()) {
-                case RUNNING: message = R.string.links_loading; break;
-                case FAILED: message = R.string.links_failed; break;
-                case EXPIRED: message = R.string.links_expired; break;
-                default:
-                    message = displayedPrivilege != null && displayedPrivilege.isReady()
-                            && displayedPrivilege.uid == PrivilegeState.ROOT_UID
-                            ? R.string.links_idle : R.string.links_root_required;
-            }
-            tvLinkStatus.setText(message);
-            tvLinkObserved.setText("");
-            return;
-        }
-        String observedAt = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
-                .format(new java.util.Date(linkQuery.capturedAtMs()));
-        tvLinkStatus.setText(getString(R.string.links_snapshot_header, observedAt));
-        StringBuilder observation = new StringBuilder();
-        switch (report.state) {
-            case OBSERVED:
-                observation.append(getString(R.string.links_count, report.apInterfaceCount));
-                for (LinkReport.InterfaceObservation item : report.interfaces) {
-                    String band = item.band == null ? getString(R.string.capability_unknown)
-                            : "2.4g".equals(item.band) ? "2.4 GHz" : "5g".equals(item.band) ? "5 GHz" : "6 GHz";
-                    observation.append("\n\n").append(getString(R.string.links_interface_pattern,
-                            item.name, band, linkNumber(item.channel), linkFrequency(item.frequencyMhz),
-                            item.width == null ? getString(R.string.capability_unknown) : getString(R.string.links_mhz, item.width),
-                            linkFrequency(item.center1Mhz), linkFrequency(item.center2Mhz)));
-                    if (item.isPartial()) observation.append("\n").append(getString(R.string.links_partial));
-                }
-                break;
-            case NO_AP: observation.append(getString(R.string.links_no_ap)); break;
-            case ROOT_REQUIRED: observation.append(getString(R.string.links_root_required)); break;
-            default: observation.append(getString(R.string.links_unknown));
-        }
-        observation.append("\n\n").append(getString(R.string.links_runtime_unknown));
-        tvLinkObserved.setText(observation.toString());
-    }
-
-    private String linkNumber(Integer value) {
-        return value == null ? getString(R.string.capability_unknown) : String.valueOf(value);
-    }
-
-    private String linkFrequency(Integer value) {
-        return value == null ? getString(R.string.capability_unknown)
-                : getString(R.string.links_mhz, String.valueOf(value));
-    }
-
-    private void copyLinks() {
-        if (!isForeground || operationBusy()) return;
-        renderPrivilege(ShellUtils.getPrivilegeState());
-        LinkReport report = linkQuery.report();
-        if (report == null || displayedPrivilege == null || !displayedPrivilege.isReady()
-                || displayedPrivilege.uid != PrivilegeState.ROOT_UID) return;
-        try {
-            String diagnostic = LinkJson.export(report, linkQuery.capturedAtMs());
-            ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-            if (clipboard == null) throw new IllegalStateException("Clipboard unavailable");
-            clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.links_title), diagnostic));
-            Toast.makeText(this, R.string.links_copied, Toast.LENGTH_SHORT).show();
-        } catch (Exception ignored) {
-            Toast.makeText(this, R.string.capabilities_copy_failed, Toast.LENGTH_SHORT).show();
-        }
     }
 
     private void queryCapabilities() {
@@ -1170,7 +1044,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean operationBusy() {
-        return operationInProgress || CONTROL.isBusy() || IdleTimeoutPanel.isBusy();
+        return operationInProgress || CONTROL.isBusy() || IdleTimeoutPanel.isBusy() || MloDiagnosticsPanel.isBusy();
     }
 
     private void ensureDeployedAndRun(String command, ControlOperationState.Kind kind) {
@@ -1185,8 +1059,8 @@ public class MainActivity extends Activity {
         operationGeneration++;
         final long request = CONTROL.begin(kind, expected, android.os.SystemClock.elapsedRealtime(), !isDeployed);
         idleTimeoutPanel.expireSnapshot();
-        linkQuery.expire();
-        renderLinks();
+        mloDiagnosticsPanel.expireSnapshot();
+        mloDiagnosticsPanel.render();
         clearClientTelemetry(HotspotCardState.Status.EXPIRED);
         invalidateRuntimeSnapshot();
         renderControlOperation();

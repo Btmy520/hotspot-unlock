@@ -27,7 +27,7 @@ public final class LinkReport {
         public final String width;
         public final Integer center1Mhz;
         public final Integer center2Mhz;
-        private InterfaceObservation(Map<?, ?> values) {
+        InterfaceObservation(Map<?, ?> values) {
             Object rawName = values.get("name");
             if (!(rawName instanceof String) || !((String) rawName).matches("[A-Za-z0-9_.-]{1,15}")) throw invalid();
             name = (String) rawName;

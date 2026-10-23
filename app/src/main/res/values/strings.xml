@@ -202,7 +202,7 @@
     <string name="capabilities_loading">Preparing the current engine and reading capabilities…</string>
     <string name="capabilities_failed">Check incomplete. No capability verdict is available. Check authorization and try again.</string>
     <string name="capabilities_expired">The previous result has expired. Tap Check features to read it again.</string>
-    <string name="capabilities_result">Snapshot at %1$s\nRoot execution: %2$s\n6 GHz hotspot channels (20 MHz): %3$s\nStandard hotspot MLO: %4$s\nBridged hotspot: %5$s\nDual-band simultaneous (DBS): %6$s\nDriver dual-AP indication: %7$s</string>
+    <string name="capabilities_result">Snapshot at %1$s\nRoot execution: %2$s\n6 GHz hotspot channels (20 MHz): %3$s\nMLO general Wi-Fi feature bit: %4$s\nBridged hotspot: %5$s\nDual-band simultaneous (DBS): %6$s\nDriver dual-AP indication: %7$s</string>
     <string name="capabilities_partial">Some items could not be confirmed; unknown does not mean unsupported.</string>
     <string name="capability_root_verified">Verified (UID 0)</string>
     <string name="capability_not_root">No (UID %1$d)</string>
@@ -212,7 +212,7 @@
     <string name="capability_root_required">Root required to read</string>
     <string name="capability_channels_reported">Reported %1$s</string>
     <string name="capability_no_channels">No usable channels reported</string>
-    <string name="capabilities_limits">DBS or two APs does not prove HBS or hotspot MLO. HBS/MLO controls are not implemented yet. Future controls require direct Root, as does existing 6 GHz control; read access through Shizuku is not control access. Channel results apply only to 20 MHz and may change with system conditions. Copying excludes SSIDs, passwords and MAC addresses.</string>
+    <string name="capabilities_limits">The general MLO feature bit differs from the framework hotspot gate in link diagnostics. DBS or two APs does not prove HBS or hotspot MLO. HBS/MLO controls are not implemented yet. Future controls require direct Root, as does existing 6 GHz control; read access through Shizuku is not control access. Channel results apply only to 20 MHz and may change with system conditions. Copying excludes SSIDs, passwords and MAC addresses.</string>
     <string name="capabilities_copied">Capability diagnostics copied</string>
     <string name="capabilities_copy_failed">Could not copy diagnostics</string>
 
@@ -339,4 +339,40 @@
     <string name="idle_duration_hint">Keep current does not change the stored timeout. System default can still use firmware or legacy settings, such as about 24.8 days; it does not guarantee 10 minutes. Choosing a value only edits the draft.</string>
     <string name="idle_duration_request_kept">This request did not ask to change the timeout.</string>
     <string name="idle_duration_requested">Requested timeout: %1$s</string>
+
+    <!-- Root-only three-layer MLO diagnostics. -->
+    <string name="mlo_title">MLO / hotspot link diagnostics</string>
+    <string name="mlo_description">Manually read three evidence layers with verified Root access. The diagnostic does not configure or restart the hotspot.</string>
+    <string name="mlo_read">Read diagnostics</string>
+    <string name="mlo_copy">Copy diagnostics</string>
+    <string name="mlo_idle">No snapshot yet. Tap Read diagnostics to inspect current evidence.</string>
+    <string name="mlo_root_required">A verified UID 0 channel is required.</string>
+    <string name="mlo_preparing">Preparing this version of the diagnostic engine…</string>
+    <string name="mlo_reading">Reading independent sources… Each source has a deadline; a failed source does not invalidate the others.</string>
+    <string name="mlo_failed">No valid diagnostic report was obtained. Capability and runtime remain unknown.</string>
+    <string name="mlo_expired">This snapshot has expired. Read diagnostics again for current evidence.</string>
+    <string name="mlo_snapshot">Diagnostic snapshot at %1$s</string>
+    <string name="mlo_uid">Verified UID %1$d</string>
+    <string name="mlo_framework_pattern">1. Framework hotspot declaration\nExecution identity: %1$s\nHotspot MLO gate: %2$s\nGate read: %3$s\nReported maximum MLD count: %4$s\nBridged hotspot resource: %5$s\nResource read: %6$s</string>
+    <string name="mlo_standard_pattern">2. Standard interface metadata\nWi-Fi HAL: %1$s\nhostapd HAL: %2$s\nStandard Wi-Fi MLO prerequisite: %3$s\nThese versions do not establish OEM extension support, hostapd MLO capability, or successful activation.</string>
+    <string name="mlo_hal_version">Interface version %1$d</string>
+    <string name="mlo_api_met">Known version prerequisite met (Wi-Fi HAL ≥ 3); successful use is not verified.</string>
+    <string name="mlo_api_unmet">Known version prerequisite not met (requires Wi-Fi HAL ≥ 3); OEM extensions and backports are not assessed.</string>
+    <string name="mlo_api_unknown">Unknown; no reliable Wi-Fi HAL version.</string>
+    <string name="mlo_ap_heading">3. Current AP interface snapshot (iw dev)</string>
+    <string name="mlo_source_result">Source read: %1$s</string>
+    <string name="mlo_source_ok">Observed</string>
+    <string name="mlo_source_incomplete">Incomplete; missing fields remain unknown.</string>
+    <string name="mlo_source_timed_out">Timed out; no conclusion from this source.</string>
+    <string name="mlo_source_command_failed">Read command failed.</string>
+    <string name="mlo_source_invalid_response">Unrecognized or invalid response.</string>
+    <string name="mlo_source_not_queried">Not queried.</string>
+    <string name="mlo_source_service_unavailable">The service is not currently available.</string>
+    <string name="mlo_source_unsupported">This metadata query is not supported.</string>
+    <string name="mlo_source_permission_denied">Permission denied for this source.</string>
+    <string name="mlo_source_remote_error">The service call failed.</string>
+    <string name="mlo_value_true">True</string>
+    <string name="mlo_value_false">False</string>
+    <string name="mlo_limits">AP MLO and HBS controls: not implemented. AP MLO and HBS runtime: unknown; direct evidence is not collected by this diagnostic. AP interface counts, resource values, and interface versions do not prove MLO links or simultaneous HBS transmission. Exports exclude SSIDs, passwords, MAC/MLD addresses, and raw logs.</string>
+    <string name="mlo_copied">Diagnostic snapshot copied.</string>
 </resources>
