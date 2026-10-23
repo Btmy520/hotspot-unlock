@@ -2,11 +2,15 @@ package com.btmy.wifi7hotspot.binderbridge;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.InvocationTargetException;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
 
 /**
  * Minimal zero-business-logic Java Binder transport bridge.
@@ -29,10 +33,39 @@ public class Main {
             return;
         }
 
+        final JSONObject json;
         try {
-            JSONObject json = new JSONObject(args[0]);
-            String op = json.optString("op", "");
+            JSONTokener tokens = new JSONTokener(args[0]);
+            Object value = tokens.nextValue();
+            if (!(value instanceof JSONObject) || tokens.nextClean() != 0) {
+                throw new IllegalArgumentException();
+            }
+            json = (JSONObject) value;
+        } catch (Throwable invalid) {
+            // Parse diagnostics can contain the original payload, including private configuration.
+            System.err.println("[ERROR] Invalid JSON payload");
+            System.exit(1);
+            return;
+        }
+        String op = json.optString("op", "");
+        if ("idle_timeout_status".equalsIgnoreCase(op) || "idle_timeout_set".equalsIgnoreCase(op)) {
+            // This branch owns its error envelope and never reaches the legacy stack-trace handler.
+            Map<String, Object> request = new HashMap<>();
+            Iterator<?> keys = json.keys();
+            while (keys.hasNext()) {
+                String key = (String) keys.next();
+                Object value = json.opt(key);
+                request.put(key, value == JSONObject.NULL ? null : value);
+            }
+            String operation = "idle_timeout_set".equalsIgnoreCase(op) ? "set" : "status";
+            IdleTimeoutBridge.Response response = IdleTimeoutBridge.execute(operation, request,
+                    android.os.Process.myUid(), () -> new IdleTimeoutReflectionBackend(getWifiService(),
+                            Class.forName("android.net.wifi.SoftApConfiguration")));
+            System.out.println(response.toJson());
+            return;
+        }
 
+        try {
             if ("apply".equalsIgnoreCase(op)) {
                 handleApply(json);
                 System.out.println("[OK] Hotspot configuration accepted; tethering start requested");

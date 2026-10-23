@@ -61,6 +61,28 @@ mod tests {
     }
 
     #[test]
+    fn idle_timeout_requests_are_minimal_and_do_not_carry_radio_configuration() {
+        for (request, wire) in [
+            (
+                BridgeRequest::IdleTimeoutStatus,
+                r#"{"op":"idle_timeout_status"}"#,
+            ),
+            (
+                BridgeRequest::IdleTimeoutSet { enabled: false },
+                r#"{"op":"idle_timeout_set","enabled":false}"#,
+            ),
+            (
+                BridgeRequest::IdleTimeoutSet { enabled: true },
+                r#"{"op":"idle_timeout_set","enabled":true}"#,
+            ),
+        ] {
+            assert_eq!(serde_json::to_string(&request).expect("minimal wire"), wire);
+            let command = bridge_command("/test.dex", &request).expect("command");
+            assert!(command.ends_with(&shell_quote(wire)));
+        }
+    }
+
+    #[test]
     fn command_safely_quotes_special_chars_in_passphrase() {
         let payload = ApplyPayload {
             band: 2,

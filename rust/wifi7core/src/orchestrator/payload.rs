@@ -17,6 +17,13 @@ pub enum BridgeRequest {
     Apply(ApplyPayload),
     /// 停止热点服务并释放射频资源
     Stop,
+    /// Read the saved auto-shutdown flag without changing configuration.
+    IdleTimeoutStatus,
+    /// Change only the saved auto-shutdown flag, then independently read it back.
+    IdleTimeoutSet {
+        /// Whether a hotspot with no clients may shut down automatically.
+        enabled: bool,
+    },
     /// Query usable SAP frequencies with the caller identity. The bridge returns
     /// a frequency array, or `{"unsupported":true}` only for an unavailable API.
     Channels {

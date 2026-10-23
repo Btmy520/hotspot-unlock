@@ -85,3 +85,23 @@ The parser rejects unknown channel formats rather than guessing, including
 narrow 5/10 MHz and unsupported primary-channel plans. Recognized 5 GHz primaries
 include the existing project plan plus 169/173/177; 2.4 GHz channel 14 is observed
 at 2484 MHz without making it a configurable project channel.
+
+## Active idle-shutdown policy
+
+`phy120-idle-timeout-active-sanitized.txt` was collected read-only on 2026-10-23
+from the connected PHY120 by the primary agent. It retains only active warden,
+manager and graveyard boundaries, role/up flags, timeout-enabled flags and the
+idle timeout from each SoftApInfo map. Other-component headings are anonymized;
+SSID, credentials, MAC addresses and unrelated dump contents are omitted.
+The single tethered active manager precedes both graveyards; three later managers
+are historical and must never supply runtime policy. The reported effective
+value is 2147483647 ms, including the actual space after the equals sign. It is
+not replaced by 600000 ms or inferred from the saved configuration. Negative
+variants in the parser tests are synthetic, not additional device observations.
+
+`idle-timeout-bridge-responses.jsonl` contains all 55 synthetic JSON responses
+emitted by the Java production handler's local reflection-backend regression
+suite on 2026-10-23. Rust decodes every response and checks request-compatible
+cases against its strict state/identity contract. These contain only allowlisted
+schema fields and no real device data. Regenerate with `IdleTimeoutBridgeTest`
+after compiling the three Java sources listed by `scripts/test-idle-timeout-bridge.sh`.

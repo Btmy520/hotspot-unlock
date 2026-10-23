@@ -6,8 +6,6 @@
 use std::error::Error;
 use std::process::ExitCode;
 use std::str::FromStr;
-use std::thread::sleep;
-use std::time::Duration;
 
 use clap::{Args, Parser, Subcommand};
 use wifi7core::domain::{Band, Bandwidth, ChannelPlanner, RadioProfile, Security};
@@ -15,7 +13,6 @@ use wifi7core::exec::{AdbExecutor, PrivilegeExecutor, ShellExecutor};
 use wifi7core::i18n::{Lang, MsgKey};
 use wifi7core::orchestrator::{ApplyRfProfileUseCase, StopHotspotUseCase, DEFAULT_BRIDGE_PATH};
 use wifi7core::status::HotspotState;
-use wifi7core::vendor::{ANTI_SLEEP_LOCK_COMMANDS, ANTI_SLEEP_UNLOCK_COMMANDS};
 
 #[derive(Parser, Debug)]
 #[command(
@@ -65,10 +62,13 @@ enum Commands {
     /// 查询指定频段与频宽的规划信道集
     Channels(ChannelsArgs),
 
-    /// 锁定防休眠常开与最大超时 (2147483647ms)
+    /// Read/change only saved idle-shutdown policy; does not restart the hotspot.
+    IdleTimeout(IdleTimeoutArgs),
+
+    /// Deprecated: use idle-timeout; never changes policy.
     Antisleep(AntiSleepArgs),
 
-    /// 运行前台看门狗守护循环
+    /// Deprecated: no watchdog loop or policy writes are performed
     Watchdog(WatchdogArgs),
 }
 
@@ -166,15 +166,48 @@ struct ChannelsArgs {
 }
 
 #[derive(Args, Debug)]
+struct IdleTimeoutArgs {
+    #[command(subcommand)]
+    command: IdleTimeoutCommand,
+}
+
+#[derive(Subcommand, Debug)]
+enum IdleTimeoutCommand {
+    /// Read saved configuration and independently observe the active policy.
+    Status(IdleTimeoutStatusArgs),
+    /// Save only the auto-shutdown flag, preserving every other setting.
+    Set(IdleTimeoutSetArgs),
+}
+
+#[derive(Args, Debug)]
+struct IdleTimeoutStatusArgs {
+    /// Emit the complete versioned report as JSON.
+    #[arg(long)]
+    json: bool,
+    /// Existing Binder bridge path on the selected executor.
+    #[arg(long, default_value = DEFAULT_BRIDGE_PATH)]
+    bridge_path: String,
+}
+
+#[derive(Args, Debug)]
+struct IdleTimeoutSetArgs {
+    /// Explicit boolean; toggling this does not change the stored timeout duration.
+    #[arg(long, action = clap::ArgAction::Set)]
+    enabled: bool,
+    #[command(flatten)]
+    status: IdleTimeoutStatusArgs,
+}
+
+#[derive(Args, Debug)]
 struct AntiSleepArgs {
-    /// 恢复系统默认休眠策略
+    /// Legacy option accepted only to print a deprecation error; no restore occurs.
     #[arg(long)]
     restore: bool,
 }
 
 #[derive(Args, Debug)]
 struct WatchdogArgs {
-    /// 看门狗检测轮询间隔（秒）
+    /// Legacy option accepted only to print a deprecation error; no loop starts.
     #[arg(long, default_value_t = 10)]
     interval: u64,
 }
@@ -204,6 +237,8 @@ fn main() -> ExitCode {
     }
     let executor = resolve_executor(cli.adb, cli.adb_serial);
 
+    // ShellSession merges stdout/stderr: a structured idle result must remain one JSON object.
+    let structured_idle = matches!(&cli.command, Commands::IdleTimeout(_));
     let result = match cli.command {
         Commands::Apply(args) => run_apply(&args, lang, &*executor),
         Commands::Stop(args) => run_stop(&args, lang, &*executor),
@@ -214,17 +249,18 @@ fn main() -> ExitCode {
         Commands::Capabilities(args) => run_capabilities(&args, &*executor),
         Commands::Links(args) => run_links(&args, &*executor),
         Commands::Channels(args) => run_channels(&args, &*executor),
-        Commands::Antisleep(args) => {
-            run_antisleep(&args, lang, &*executor);
-            Ok(())
-        }
-        Commands::Watchdog(args) => run_watchdog(&args, lang, &*executor),
+        Commands::IdleTimeout(args) => run_idle_timeout(&args, &*executor),
+        Commands::Antisleep(_) | Commands::Watchdog(_) => Err(
+            "Deprecated: use idle-timeout status/set; no policy was changed. / 此命令已弃用，请使用 idle-timeout status/set；未修改策略。".into(),
+        ),
     };
 
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("{}{}", lang.msg(MsgKey::OperationFailed), e);
+            if !structured_idle {
+                eprintln!("{}{}", lang.msg(MsgKey::OperationFailed), e);
+            }
             ExitCode::FAILURE
         }
     }
@@ -393,35 +429,52 @@ fn run_channels(args: &ChannelsArgs, executor: &dyn PrivilegeExecutor) -> Result
     Ok(())
 }
 
-fn run_antisleep(args: &AntiSleepArgs, lang: Lang, executor: &dyn PrivilegeExecutor) {
-    // 命令组统一维护于 vendor 层常量，此处仅按方向选择并逐条 best-effort 下发
-    let (cmds, msg_key) = if args.restore {
-        (ANTI_SLEEP_UNLOCK_COMMANDS, MsgKey::AntiSleepUnlocked)
-    } else {
-        (ANTI_SLEEP_LOCK_COMMANDS, MsgKey::AntiSleepLocked)
+fn run_idle_timeout(args: &IdleTimeoutArgs, executor: &dyn PrivilegeExecutor) -> Result<(), Box<dyn Error>> {
+    let (requested, options) = match &args.command {
+        IdleTimeoutCommand::Status(options) => (None, options),
+        IdleTimeoutCommand::Set(options) => (Some(options.enabled), &options.status),
     };
-    for cmd in cmds {
-        executor.exec_quiet(cmd);
+    let report = wifi7core::orchestrator::execute_idle_timeout(requested, &options.bridge_path, executor);
+    // Both modes retain a stable structured result; errors never leak raw bridge output.
+    if options.json {
+        println!("{}", serde_json::to_string(&report)?);
+    } else {
+        println!("{}", serde_json::to_string_pretty(&report)?);
     }
-    println!("{}", lang.msg(msg_key));
+    if report.response.is_success() {
+        Ok(())
+    } else {
+        Err("Idle policy was not verified; inspect the structured result. / 自动关闭策略未核对通过，请查看结构化结果。".into())
+    }
 }
 
-fn run_watchdog(
-    args: &WatchdogArgs,
-    lang: Lang,
-    executor: &dyn PrivilegeExecutor,
-) -> Result<(), Box<dyn Error>> {
-    println!("{}", lang.msg(MsgKey::WatchdogRunning));
-    let interval = Duration::from_secs(args.interval.max(1));
+#[cfg(test)]
+mod idle_cli_tests {
+    use super::*;
 
-    loop {
-        let state = HotspotState::query(executor)?;
-        if state.is_running {
-            // 定期重申防休眠锁定（命令组与 antisleep/post_configure 共享同一事实来源）
-            for cmd in ANTI_SLEEP_LOCK_COMMANDS {
-                executor.exec_quiet(cmd);
-            }
+    #[test]
+    fn idle_set_requires_an_explicit_boolean_and_status_is_a_separate_operation() {
+        for invalid in [
+            vec!["wifi7core", "idle-timeout", "set"],
+            vec!["wifi7core", "idle-timeout", "set", "--enabled"],
+            vec!["wifi7core", "idle-timeout", "set", "--enabled", "0"],
+            vec!["wifi7core", "idle-timeout", "set", "--enabled", "yes"],
+            vec!["wifi7core", "idle-timeout", "status", "--enabled", "true"],
+        ] {
+            assert!(Cli::try_parse_from(invalid).is_err());
         }
-        sleep(interval);
+        for enabled in ["true", "false"] {
+            let cli =
+                Cli::try_parse_from(["wifi7core", "idle-timeout", "set", "--enabled", enabled, "--json"])
+                    .expect("explicit bool");
+            let Commands::IdleTimeout(IdleTimeoutArgs {
+                command: IdleTimeoutCommand::Set(options),
+            }) = cli.command
+            else {
+                panic!("wrong operation")
+            };
+            assert_eq!(options.enabled, enabled == "true");
+            assert!(options.status.json);
+        }
     }
 }

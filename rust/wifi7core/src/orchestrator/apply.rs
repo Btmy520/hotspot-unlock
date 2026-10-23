@@ -123,7 +123,7 @@ impl ApplyRfProfileUseCase {
         let out = executor.exec_checked(&start_cmd)?;
         check_bridge_output(&out)?;
 
-        // 厂商后置补偿逻辑（如防休眠锁定）
+        // 厂商后置补偿不得覆写用户的自动关闭策略。
         adapter.post_configure(executor)?;
 
         adapter.settle_radio(&normalized, executor)?;
@@ -164,12 +164,7 @@ mod tests {
             // Step 3: Oplus pre_configure
             .on("settings put secure wifi_cap_center_debug_routine 101", Output::default())
             // Step 7: Start hotspot via binder bridge
-            .on("app_process -Djava.class.path=/data/local/tmp/binderbridge.dex /data/local/tmp com.btmy.wifi7hotspot.binderbridge.Main '{\"op\":\"apply\"", Output { status: 0, stdout: "[OK] Hotspot started\n".into(), stderr: String::new() })
-            // Step 8: Oplus post_configure (anti-sleep)
-            .on("cmd wifi force-overlay-config-value", Output::default())
-            .on("settings put global soft_ap_timeout_enabled 0", Output::default())
-            .on("settings put system oplus_wifi_ap_auto_disable 0", Output::default())
-            .on("settings put global wifi_hotspot_auto_shutdown 0", Output::default());
+            .on("app_process -Djava.class.path=/data/local/tmp/binderbridge.dex /data/local/tmp com.btmy.wifi7hotspot.binderbridge.Main '{\"op\":\"apply\"", Output { status: 0, stdout: "[OK] Hotspot started\n".into(), stderr: String::new() });
 
         let use_case = ApplyRfProfileUseCase::default();
         let profile = RadioProfile {
@@ -184,6 +179,12 @@ mod tests {
             .execute(&profile, Some("12345678".to_string()), &exec)
             .expect("pipeline execution");
 
+        assert!(exec.commands().iter().all(|command| {
+            !command.contains("ShutDownTimeout")
+                && !command.contains("soft_ap_timeout_enabled")
+                && !command.contains("oplus_wifi_ap_auto_disable")
+                && !command.contains("wifi_hotspot_auto_shutdown")
+        }));
         assert_eq!(summary.device_model, "PHY120");
         assert_eq!(summary.adapter_name, "oplus(coloros)");
         assert_eq!(summary.bandwidth_mhz, 160);

@@ -74,12 +74,13 @@ mkdir -p "$BUILD_DIR/binderbridge_classes" "$BUILD_DIR/binderbridge_out"
 "$JAVAC_BIN" -source 1.8 -target 1.8 \
   -cp "$TOOLS_DIR/android.jar" \
   -d "$BUILD_DIR/binderbridge_classes" \
-  "$PROJECT_DIR/binderbridge/src/com/btmy/wifi7hotspot/binderbridge/Main.java"
+  "$PROJECT_DIR/binderbridge/src/com/btmy/wifi7hotspot/binderbridge/"*.java
+find "$BUILD_DIR/binderbridge_classes" -name "*.class" > "$BUILD_DIR/binderbridge_classes.list"
 "$JAVA_BIN" -cp "$TOOLS_DIR/r8.jar" com.android.tools.r8.D8 \
   --min-api 29 \
   --lib "$TOOLS_DIR/android.jar" \
   --output "$BUILD_DIR/binderbridge_out" \
-  "$BUILD_DIR/binderbridge_classes/com/btmy/wifi7hotspot/binderbridge/Main.class"
+  @"$BUILD_DIR/binderbridge_classes.list"
 cp -f "$BUILD_DIR/binderbridge_out/classes.dex" "$PROJECT_DIR/app/src/main/assets/binderbridge.dex"
 
 echo "-> [5/6] Packaging dex and assets..."

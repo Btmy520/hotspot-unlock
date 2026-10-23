@@ -1,0 +1,55 @@
+Dump of WifiActiveModeWarden
+Dump of SoftApManager id=7653703
+mRole: ROLE_SOFTAP_TETHERED
+mIfaceIsUp: true
+mTimeoutEnabled: true
+mCurrentSoftApInfoMap {wlan2=SoftApInfo{mIdleShutdownTimeoutMillis= 2147483647}}
+Dump of ClientModeManager id=21691
+Dump of ConcreteClientModeManager.Graveyard
+Dump of ActiveModeWarden.Graveyard
+Dump of SoftApManager id=7071214
+mRole: null
+mIfaceIsUp: false
+mTimeoutEnabled: true
+mCurrentSoftApInfoMap {}
+Dump of SoftApManager id=7433832
+mRole: null
+mIfaceIsUp: false
+mTimeoutEnabled: true
+mCurrentSoftApInfoMap {}
+Dump of SoftApManager id=7492512
+mRole: null
+mIfaceIsUp: false
+mTimeoutEnabled: true
+mCurrentSoftApInfoMap {}
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent
+Dump of OtherComponent

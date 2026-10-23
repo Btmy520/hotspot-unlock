@@ -137,33 +137,6 @@ pub trait VendorAdapter: Send + Sync {
     }
 }
 
-/// 防休眠锁定命令组（ColorOS / AOSP 混合体系）。
-///
-/// 单一事实来源，三处消费方共享：
-/// - [`OplusAdapter::post_configure`]（热点启动后自动锁定）
-/// - CLI `antisleep` 子命令（用户手动锁定）
-/// - CLI `watchdog` 守护循环（周期重申锁定）
-///
-/// 命令含义：
-/// 1. 系统软 AP 闲置关断超时锁定为 `2147483647ms`（约 24.8 天）
-/// 2. 关闭 AOSP 闲置关热点总开关
-/// 3. 关闭 `ColorOS` 私有自动断连
-/// 4. 关闭 `ColorOS` 热点自动关闭策略
-pub const ANTI_SLEEP_LOCK_COMMANDS: &[&str] = &[
-    "cmd wifi force-overlay-config-value integer config_wifiFrameworkSoftApShutDownTimeoutMilliseconds enabled 2147483647",
-    "settings put global soft_ap_timeout_enabled 0",
-    "settings put system oplus_wifi_ap_auto_disable 0",
-    "settings put global wifi_hotspot_auto_shutdown 0",
-];
-
-/// 恢复系统默认休眠策略命令组（`antisleep --restore` 使用，与上表逐项互逆）。
-pub const ANTI_SLEEP_UNLOCK_COMMANDS: &[&str] = &[
-    "cmd wifi force-overlay-config-value integer config_wifiFrameworkSoftApShutDownTimeoutMilliseconds enabled 600000",
-    "settings put global soft_ap_timeout_enabled 1",
-    "settings put system oplus_wifi_ap_auto_disable 1",
-    "settings put global wifi_hotspot_auto_shutdown 1",
-];
-
 /// 静态注册表：按优先级排列的全部厂商适配器单例切片。
 ///
 /// **匹配契约**：首个 `detect() == true` 的适配器获胜；

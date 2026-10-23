@@ -104,14 +104,6 @@ pub enum MsgKey {
     Locked80MChannels,
     /// 6GHz 频段强制启用 WPA3-SAE
     Wpa3ForcedOn6G,
-    /// 成功应用防休眠锁定
-    AntiSleepLocked,
-    /// 正在恢复默认休眠策略
-    AntiSleepUnlocked,
-    /// 守护进程运行中
-    WatchdogRunning,
-    /// 守护进程已退出
-    WatchdogExited,
     /// 未知子命令
     UnknownCommand,
     /// 操作失败
@@ -149,10 +141,6 @@ impl MsgKey {
             }
             Self::Locked80MChannels => "    -> 已通过 ACS 约束锁定 80MHz 信道集",
             Self::Wpa3ForcedOn6G => "    -> 6 GHz 频段强制启用 WPA3-SAE 安全认证",
-            Self::AntiSleepLocked => "[OK] 已成功锁定防休眠常开与最大超时 (2147483647ms)。",
-            Self::AntiSleepUnlocked => "[OK] 已恢复默认休眠与超时策略。",
-            Self::WatchdogRunning => "[*] Wi-Fi 7 状态监控与防灭屏守护进程运行中...",
-            Self::WatchdogExited => "[*] 守护进程已安全退出。",
             Self::UnknownCommand => "[!] 未知操作指令。",
             Self::OperationFailed => "[!] 操作执行失败: ",
             Self::StatusRunning => "运行中",
@@ -174,10 +162,6 @@ impl MsgKey {
             }
             Self::Locked80MChannels => "    -> Locked 80MHz channel set via ACS",
             Self::Wpa3ForcedOn6G => "    -> 6 GHz band strictly requires WPA3-SAE security",
-            Self::AntiSleepLocked => "[OK] Anti-sleep locks applied successfully (timeout=2147483647ms).",
-            Self::AntiSleepUnlocked => "[OK] Restored default sleep and timeout policies.",
-            Self::WatchdogRunning => "[*] Wi-Fi 7 status monitor and screen watchdog active...",
-            Self::WatchdogExited => "[*] Watchdog exited safely.",
             Self::UnknownCommand => "[!] Unknown operation command.",
             Self::OperationFailed => "[!] Operation failed: ",
             Self::StatusRunning => "Running",
@@ -202,10 +186,6 @@ mod tests {
             MsgKey::Locked160MChannels,
             MsgKey::Locked80MChannels,
             MsgKey::Wpa3ForcedOn6G,
-            MsgKey::AntiSleepLocked,
-            MsgKey::AntiSleepUnlocked,
-            MsgKey::WatchdogRunning,
-            MsgKey::WatchdogExited,
             MsgKey::UnknownCommand,
             MsgKey::OperationFailed,
             MsgKey::StatusRunning,

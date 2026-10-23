@@ -14,6 +14,7 @@ mod channels;
 mod clients;
 mod diagnostics;
 mod error;
+mod idle_timeout;
 mod links;
 mod payload;
 mod stop;
@@ -34,3 +35,6 @@ pub use capabilities::query_capabilities;
 
 /// Observe AP-role interfaces without changing radio or hotspot configuration.
 pub use links::query_links;
+
+/// Read or change only saved idle-shutdown policy, with independent active evidence.
+pub use idle_timeout::execute_idle_timeout;

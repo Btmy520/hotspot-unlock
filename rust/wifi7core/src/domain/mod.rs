@@ -38,3 +38,6 @@ pub mod capabilities;
 
 /// Observed AP interfaces, kept separate from MLO/HBS runtime claims.
 pub mod links;
+
+/// Saved and independently observed hotspot idle-shutdown policy.
+pub mod idle_timeout;

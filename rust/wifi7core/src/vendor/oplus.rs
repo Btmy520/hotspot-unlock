@@ -1,7 +1,7 @@
 //! 【第 4 层扩展点】OPPO / `OnePlus` / realme（`ColorOS`）专属射频适配器。
 //!
 //! 负责接管 `ColorOS` 底层 `wifi_cap_center` 的 160MHz 射频功率放大器放行例程
-//! 与热点防休眠超时锁定逻辑（现网业务逻辑平移与解耦封装）。
+//! 自动关闭策略由用户明确设置，本适配器不覆写该策略。
 
 use crate::domain::{Band, Bandwidth, RadioProfile};
 use crate::exec::PrivilegeExecutor;
@@ -67,12 +67,8 @@ impl VendorAdapter for OplusAdapter {
         super::oplus_channel::settle(*profile, executor)
     }
 
-    fn post_configure(&self, e: &dyn PrivilegeExecutor) -> Result<(), VendorError> {
-        // 热点启动后执行 ColorOS 防休眠锁闭（锁死 24.8 天防自动关闭热点），
-        // 命令组统一维护于 vendor::ANTI_SLEEP_LOCK_COMMANDS 单一事实来源。
-        for cmd in crate::vendor::ANTI_SLEEP_LOCK_COMMANDS {
-            e.exec_quiet(cmd);
-        }
+    fn post_configure(&self, _e: &dyn PrivilegeExecutor) -> Result<(), VendorError> {
+        // Applying a radio profile must preserve the user's idle-shutdown policy.
         Ok(())
     }
 }
@@ -163,16 +159,12 @@ mod tests {
     }
 
     #[test]
-    fn post_configure_executes_anti_sleep_suite() {
+    fn post_configure_preserves_user_idle_policy() {
         let adapter = OplusAdapter;
         let exec = MockExecutor::new();
 
         assert!(adapter.post_configure(&exec).is_ok());
         let cmds = exec.commands();
-        assert_eq!(cmds.len(), 4);
-        assert!(cmds
-            .iter()
-            .any(|c| c.contains("config_wifiFrameworkSoftApShutDownTimeoutMilliseconds")));
-        assert!(cmds.iter().any(|c| c.contains("oplus_wifi_ap_auto_disable 0")));
+        assert_eq!(cmds, [] as [String; 0]);
     }
 }
