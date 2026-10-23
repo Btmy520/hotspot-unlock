@@ -2,6 +2,8 @@
 
 原项目名 wifi7hotspot；应用显示名称统一为 `hotspot unlock`。目录、Android 包名和 `wifi7core` 命令保持兼容。当前开发基线与历史文档差异见 [项目接手说明](docs/PROJECT-STATUS.md)。
 
+1.5.0 新增 Root 专用“MLO / 热点链路诊断”，分别读取系统热点声明、标准 Wi-Fi/hostapd 接口版本和当前 AP 接口快照；部分失败独立显示，未取得的运行证据保持未知。PHY120 当前标准接口均为 v1，系统未报告热点 MLO。实现与验证范围见 [1.5.0 报告](docs/tasks/REPORT-APP-MLO-DIAGNOSTICS-20261023.md)。
+
 1.4.0 增加闲置自动关闭时长选择（保留当前、系统默认、1 / 10 / 30 / 60 分钟），并同时核对保存的开关和时长；保存配置与活动热点策略分别显示。新增“跟随系统 / 中文 / English”语言按钮，切换保留尚未提交的草稿。PHY120 已验证无人连接时的 1 分钟到期关闭。实现与验证边界见 [1.4.0 报告](docs/tasks/REPORT-APP-IDLE-DURATION-LANGUAGE-20261023.md)。此前功能见 [1.3.0 闲置策略](docs/tasks/REPORT-APP-IDLE-TIMEOUT-20261023.md) 和 [1.2.1 控制反馈](docs/tasks/REPORT-APP-CONTROL-STATUS-20261023.md)。
 
 > **2026-10-12 实机校正**：当前固件未报告 bridged AP / SoftAP MLO，真正 MLO 尚未打通。原文中的 2882 Mbps 为理论估算，不能作为当前连接实测；802.11be 配置意图不等于运行协议。详见 [ADB 连接诊断与修正报告](docs/tasks/REPORT-MLO-ADB-CONNECTION-20261012.md)。
