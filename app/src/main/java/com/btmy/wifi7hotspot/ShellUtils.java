@@ -249,7 +249,7 @@ public final class ShellUtils {
 
     /** Deploys all required assets, failing immediately if any write or rename fails. */
     public static void ensureAssets(Context context, OutputCallback callback) {
-        final Context application = context.getApplicationContext();
+        final Context application = LanguageSettings.wrap(context.getApplicationContext());
         final PrivilegeState expected = getPrivilegeState();
         EXECUTOR.execute(() -> {
             try {

@@ -315,4 +315,16 @@
     <string name="idle_error_request">The request was rejected as invalid.</string>
     <string name="idle_error_response">The system response could not be validated.</string>
     <string name="idle_error_remote">The system call or execution channel failed.</string>
+
+    <!-- Local App language selection. -->
+    <string name="language_title">Language</string>
+    <string name="language_button">Language: %1$s</string>
+    <string name="language_system">Follow system</string>
+    <string name="language_chinese">中文</string>
+    <string name="language_english">English</string>
+    <string name="local_error_timeout">The privileged command timed out.</string>
+    <string name="local_error_permission">The selected execution channel lacks permission.</string>
+    <string name="local_error_channel">The privileged connection is unavailable or was interrupted.</string>
+    <string name="local_error_operation">The operation could not be completed.</string>
+
 </resources>

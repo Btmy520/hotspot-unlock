@@ -3,6 +3,7 @@ package com.btmy.wifi7hotspot;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.Context;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.graphics.Color;
@@ -25,7 +26,6 @@ import org.json.JSONArray;
 
 import java.util.List;
 import java.util.ArrayList;
-import java.util.Locale;
 
 import rikka.shizuku.Shizuku;
 
@@ -38,6 +38,7 @@ public class MainActivity extends Activity {
     private TextView tvDeviceInfo;
     private TextView tvPrivilegeStatus;
     private Button btnPrivilege;
+    private Button btnLanguage;
 
     // Hero Status Card
     private TextView tvHotspotState;
@@ -188,9 +189,37 @@ public class MainActivity extends Activity {
     };
 
     @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(LanguageSettings.wrap(base));
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        Bundle draft = new Bundle();
+        draft.putString("band", currentRadio.selectedBand.key);
+        draft.putInt("width", currentRadio.selectedBandwidth);
+        draft.putInt("channel", currentRadio.selectedChannel);
+        draft.putString("security", currentRadio.selectedSecurity.key);
+        draft.putBoolean("wifi7", currentRadio.wifi7Enabled);
+        outState.putBundle("radio_draft", draft);
+        super.onSaveInstanceState(outState);
+    }
+
+    private void restoreRadioDraft(Bundle saved) {
+        Bundle draft = saved == null ? null : saved.getBundle("radio_draft");
+        if (draft == null) return;
+        for (String key : new String[]{"band", "width", "channel", "security", "wifi7"}) {
+            if (!draft.containsKey(key)) return;
+        }
+        currentRadio.restoreDraft(draft.getString("band"), draft.getInt("width"), draft.getInt("channel"),
+                draft.getString("security"), draft.getBoolean("wifi7"));
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        restoreRadioDraft(savedInstanceState);
 
         initViews();
         idleTimeoutPanel = new IdleTimeoutPanel(this, new IdleTimeoutPanel.Host() {
@@ -277,6 +306,10 @@ public class MainActivity extends Activity {
         tvDeviceInfo = findViewById(R.id.tv_device_info);
         tvPrivilegeStatus = findViewById(R.id.tv_privilege_status);
         btnPrivilege = findViewById(R.id.btn_privilege);
+        btnLanguage = findViewById(R.id.btn_language);
+        btnLanguage.setText(getString(R.string.language_button,
+                getString(LanguageSettings.choiceLabel(LanguageSettings.choice(this)))));
+        btnLanguage.setOnClickListener(view -> showLanguagePicker());
 
         tvHotspotState = findViewById(R.id.tv_hotspot_state);
         btnRefresh = findViewById(R.id.btn_refresh);
@@ -527,7 +560,8 @@ public class MainActivity extends Activity {
                 break;
             }
         }
-        currentRadio.selectedChannel = options.get(selectIdx).channel;
+        // Keep a restored draft while the device's channel list is not yet known.
+        if (hasChannels) currentRadio.selectedChannel = options.get(selectIdx).channel;
         renderLinkDraft();
         spinnerChannel.setSelection(selectIdx);
         spinnerChannel.setEnabled(hasChannels && !availableChannels.isEmpty() && !operationBusy());
@@ -558,8 +592,8 @@ public class MainActivity extends Activity {
         final PrivilegeState expected = ShellUtils.getPrivilegeState();
         final String band = currentRadio.selectedBand.key;
         final StringBuilder output = new StringBuilder();
-        String command = "/data/local/tmp/wifi7core channels --device --json --band "
-                + band + " --width " + currentRadio.selectedBandwidth;
+        String command = LanguageSettings.coreCommand(this, "channels --device --json --band "
+                + band + " --width " + currentRadio.selectedBandwidth);
         ShellUtils.runCommand(command, new ShellUtils.OutputCallback() {
             @Override public void onLine(String line) { output.append(line); }
             @Override public void onFinished(int exitCode) {
@@ -665,7 +699,7 @@ public class MainActivity extends Activity {
         btnStop.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                ensureDeployedAndRun("/data/local/tmp/wifi7core stop", ControlOperationState.Kind.STOP);
+                ensureDeployedAndRun(LanguageSettings.coreCommand(MainActivity.this, "stop"), ControlOperationState.Kind.STOP);
             }
         });
 
@@ -675,6 +709,26 @@ public class MainActivity extends Activity {
                 tvConsole.setText(R.string.console_cleared);
             }
         });
+    }
+
+    private boolean canChangeLanguage() {
+        return isForeground && !operationBusy()
+                && ShellUtils.getPrivilegeState().availability != PrivilegeState.Availability.CHECKING;
+    }
+
+    private void showLanguagePicker() {
+        if (!canChangeLanguage()) return;
+        String[] choices = {getString(R.string.language_system), getString(R.string.language_chinese),
+                getString(R.string.language_english)};
+        new AlertDialog.Builder(this).setTitle(R.string.language_title)
+                .setSingleChoiceItems(choices, LanguageSettings.choice(this).ordinal(), (dialog, position) -> {
+                    dialog.dismiss();
+                    if (!canChangeLanguage()) return;
+                    AppLanguage.Choice selected = AppLanguage.at(position);
+                    if (selected == LanguageSettings.choice(this)) return;
+                    LanguageSettings.save(this, selected);
+                    recreate();
+                }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
     private void showPrivilegePicker() {
@@ -702,7 +756,7 @@ public class MainActivity extends Activity {
                 ShellUtils.requestShizukuPermission(SHIZUKU_REQ_CODE);
             }
         } catch (RuntimeException error) {
-            logConsole(getString(R.string.log_cmd_failed, error.getMessage()));
+            logConsole(getString(R.string.log_cmd_failed, LanguageSettings.errorMessage(MainActivity.this, error)));
         }
     }
 
@@ -748,7 +802,7 @@ public class MainActivity extends Activity {
             operationInProgress = false;
             invalidateRuntimeSnapshot();
             if (!state.detail.isEmpty()) {
-                logConsole(getString(R.string.log_privilege_detail, state.detail));
+                logConsole(getString(R.string.log_privilege_detail, getString(privilegeAvailabilityLabel(state.availability))));
             }
         }
         if (resetSixGhzDraft) updateChannelSpinnerUI();
@@ -800,6 +854,8 @@ public class MainActivity extends Activity {
                 && (currentRadio.selectedBand.key + ":" + currentRadio.selectedBandwidth).equals(channelProfileKey));
         btnStop.setEnabled(canExecute);
         btnRefresh.setEnabled(canExecute && !statusQueryInProgress);
+        btnLanguage.setEnabled(isForeground && !operationBusy()
+                && displayedPrivilege != null && displayedPrivilege.availability != PrivilegeState.Availability.CHECKING);
         btnPrivilege.setEnabled(!operationBusy() && displayedPrivilege != null
                 && displayedPrivilege.availability != PrivilegeState.Availability.CHECKING);
         if (idleTimeoutPanel != null) idleTimeoutPanel.render();
@@ -839,7 +895,7 @@ public class MainActivity extends Activity {
 
     private void runLinks(long operation, long request, PrivilegeState expected) {
         final StringBuilder output = new StringBuilder();
-        ShellUtils.runCommand("/data/local/tmp/wifi7core links --json", new ShellUtils.OutputCallback() {
+        ShellUtils.runCommand(LanguageSettings.coreCommand(this, "links --json"), new ShellUtils.OutputCallback() {
             private boolean tooLarge;
             @Override public void onLine(String line) {
                 if (output.length() + line.length() + 1 > 32768) tooLarge = true;
@@ -983,7 +1039,7 @@ public class MainActivity extends Activity {
 
     private void runCapabilities(long operation, long request, PrivilegeState expected) {
         final StringBuilder output = new StringBuilder();
-        ShellUtils.runCommand("/data/local/tmp/wifi7core capabilities --json", new ShellUtils.OutputCallback() {
+        ShellUtils.runCommand(LanguageSettings.coreCommand(this, "capabilities --json"), new ShellUtils.OutputCallback() {
             private boolean tooLarge;
             @Override public void onLine(String line) {
                 if (output.length() + line.length() + 1 > 32768) tooLarge = true;
@@ -1104,7 +1160,7 @@ public class MainActivity extends Activity {
                     public void onError(Throwable error) {
                         if (isDestroyed() || ShellUtils.getPrivilegeState() != expected) return;
                         isWatchdogStarted = false;
-                        logConsole(getString(R.string.log_cmd_failed, error.getMessage()));
+                        logConsole(getString(R.string.log_cmd_failed, LanguageSettings.errorMessage(MainActivity.this, error)));
                     }
                 });
     }
@@ -1187,7 +1243,7 @@ public class MainActivity extends Activity {
             @Override public void onError(Throwable error) {
                 if (!CONTROL.failed(request, ShellUtils.getPrivilegeState(), controlFailure(error),
                         android.os.SystemClock.elapsedRealtime())) return;
-                if (!isDestroyed()) logConsole(getString(R.string.log_cmd_failed, error.getMessage()));
+                if (!isDestroyed()) logConsole(getString(R.string.log_cmd_failed, LanguageSettings.errorMessage(MainActivity.this, error)));
                 finishControlUi(false);
             }
         });
@@ -1268,7 +1324,7 @@ public class MainActivity extends Activity {
         statusQueryInProgress = true;
         updateActionAvailability();
         final StringBuilder output = new StringBuilder();
-        ShellUtils.runCommand("/data/local/tmp/wifi7core status --json", new ShellUtils.OutputCallback() {
+        ShellUtils.runCommand(LanguageSettings.coreCommand(this, "status --json"), new ShellUtils.OutputCallback() {
             @Override
             public void onLine(String line) {
                 output.append(line).append("\n");
@@ -1400,7 +1456,7 @@ public class MainActivity extends Activity {
         clientQueryInProgress = true;
         final long generation = ++clientQueryGeneration;
         final StringBuilder output = new StringBuilder();
-        ShellUtils.runCommand("/data/local/tmp/wifi7core clients --json", new ShellUtils.OutputCallback() {
+        ShellUtils.runCommand(LanguageSettings.coreCommand(this, "clients --json"), new ShellUtils.OutputCallback() {
             @Override public void onLine(String line) { output.append(line).append('\n'); }
             @Override public void onFinished(int code) {
                 if (!acceptClientResult(generation, expected)) return;
@@ -1525,7 +1581,7 @@ public class MainActivity extends Activity {
     }
 
     private String formatPhyRate(long kbps) {
-        return kbps > 0 ? String.format(Locale.getDefault(), "%.1f", kbps / 1000.0)
+        return kbps > 0 ? String.format(getResources().getConfiguration().getLocales().get(0), "%.1f", kbps / 1000.0)
                 : getString(R.string.placeholder_dash);
     }
 

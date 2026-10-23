@@ -315,4 +315,16 @@
     <string name="idle_error_request">请求格式无效，已被拒绝。</string>
     <string name="idle_error_response">系统响应无法通过校验。</string>
     <string name="idle_error_remote">系统调用或执行通道失败。</string>
+
+    <!-- Local App language selection. -->
+    <string name="language_title">语言 / Language</string>
+    <string name="language_button">语言：%1$s</string>
+    <string name="language_system">跟随系统</string>
+    <string name="language_chinese">中文</string>
+    <string name="language_english">English</string>
+    <string name="local_error_timeout">特权命令执行超时。</string>
+    <string name="local_error_permission">所选执行通道缺少权限。</string>
+    <string name="local_error_channel">特权连接不可用或已中断。</string>
+    <string name="local_error_operation">操作未能完成。</string>
+
 </resources>

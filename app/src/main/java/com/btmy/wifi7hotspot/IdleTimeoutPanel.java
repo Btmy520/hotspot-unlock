@@ -46,7 +46,7 @@ public final class IdleTimeoutPanel {
         read.setOnClickListener(view -> start(false));
         save.setOnClickListener(view -> start(true));
         draftSwitch.setOnCheckedChangeListener((button, enabled) -> {
-            if (!rendering && !STATE.isBusy() && !host.hasOtherOperation()) {
+            if (!rendering && canEdit()) {
                 STATE.selectDraft(enabled);
                 render();
             }
@@ -101,8 +101,8 @@ public final class IdleTimeoutPanel {
     }
 
     private void execute(long request, Boolean requested) {
-        String command = "/data/local/tmp/wifi7core idle-timeout " + (requested == null ? "status --json"
-                : "set --enabled " + requested + " --json");
+        String command = LanguageSettings.coreCommand(activity, "idle-timeout " + (requested == null ? "status --json"
+                : "set --enabled " + requested + " --json"));
         StringBuilder output = new StringBuilder();
         ShellUtils.runCommand(command, new ShellUtils.OutputCallback() {
             private boolean tooLarge;

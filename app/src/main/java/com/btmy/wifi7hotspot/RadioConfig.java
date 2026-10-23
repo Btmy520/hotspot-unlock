@@ -80,6 +80,23 @@ public class RadioConfig {
     public Security selectedSecurity = Security.WPA3_SAE;
     public boolean wifi7Enabled = true;
 
+    /** Restore only a complete, valid UI draft. This does not issue any device command. */
+    public boolean restoreDraft(String bandKey, int width, int channel, String securityKey, boolean enabled) {
+        Band band = null;
+        Security security = null;
+        for (Band item : Band.values()) if (item.key.equals(bandKey)) band = item;
+        for (Security item : Security.values()) if (item.key.equals(securityKey)) security = item;
+        if (band == null || security == null || !getAvailableBandwidths(band).contains(width)
+                || channel < 0 || channel > 233 || (band == Band.BAND_24G && channel > 14)
+                || (band == Band.BAND_6G && security != Security.WPA3_SAE)) return false;
+        selectedBand = band;
+        selectedBandwidth = width;
+        selectedChannel = channel;
+        selectedSecurity = security;
+        wifi7Enabled = enabled;
+        return true;
+    }
+
     public static List<Integer> getAvailableBandwidths(Band band) {
         List<Integer> list = new ArrayList<>();
         list.add(20);
@@ -108,8 +125,8 @@ public class RadioConfig {
     }
 
     public String buildShellCommand(Context context) {
-        String lang = (context != null && context.getResources().getConfiguration().locale.getLanguage().toLowerCase().startsWith("zh")) ? "zh" : "en";
-        return String.format(
+        String lang = context != null && "zh".equals(context.getResources().getConfiguration().getLocales().get(0).getLanguage()) ? "zh" : "en";
+        return String.format(java.util.Locale.ROOT,
                 "/data/local/tmp/wifi7core apply --band %s --width %d --channel %d --sec %s --be %s --lang %s",
                 selectedBand.key,
                 selectedBandwidth,
