@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# All-in-One Wi-Fi 7 Hotspot Shell Wrapper (delegates to wifi7core native engine)
+# hotspot unlock Shell Wrapper (delegates to wifi7core native engine)
 
 CORE="/data/local/tmp/wifi7core"
 

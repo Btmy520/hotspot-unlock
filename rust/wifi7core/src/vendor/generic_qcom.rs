@@ -23,6 +23,10 @@ impl VendorAdapter for GenericQualcommAdapter {
         true
     }
 
+    fn query_clients(&self) -> Result<(bool, Vec<crate::domain::client::ClientLink>), VendorError> {
+        super::qca_station::query().map_err(|error| VendorError::Telemetry(error.to_string()))
+    }
+
     fn pre_configure(&self, _p: &RadioProfile, _e: &dyn PrivilegeExecutor) -> Result<(), VendorError> {
         // 高通公版无 ColorOS 私有 routine，直接放行
         Ok(())

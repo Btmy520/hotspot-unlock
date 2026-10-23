@@ -10,11 +10,17 @@ use crate::domain::{Band, Bandwidth, Security};
 use crate::exec::{ExecError, PrivilegeExecutor};
 
 /// `dumpsys wifi` 中热点状态查询的组合 shell 命令。
-pub const DUMPSYS_STATUS_CMD: &str = "dumpsys wifi | grep -i 'mCurrentSoftApInfoMap' | head -n 1; \
-dumpsys wifi | grep -i 'mCurrentSoftApConfiguration' -A 18 | head -n 19 | grep -E 'ssid|bssid|Channels|Ieee80211|SecurityType'";
+pub const DUMPSYS_STATUS_CMD: &str = r"set -o pipefail; dumpsys wifi | awk '
+/mCurrentSoftApConfiguration/ && !config_seen { config_seen=1; config=1 }
+config && /mCurrentSoftApCapability/ { config=0 }
+config { print }
+/mCurrentSoftApInfoMap/ && !map_seen { print; map_seen=1 }
+'";
 
 /// 当前热点运行状态强类型数据载体。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+// Preserve existing JSON boolean fields while separating request intent and report evidence.
+#[allow(clippy::struct_excessive_bools)]
 pub struct HotspotState {
     /// 热点是否处于运行中
     pub is_running: bool,
@@ -32,7 +38,15 @@ pub struct HotspotState {
     pub channel: u8,
     /// 安全加密模式
     pub security: Option<Security>,
-    /// 是否开启 Wi-Fi 7 (802.11be)
+    /// Framework `SoftApInfo` protocol report; not client negotiation or air capture.
+    pub reported_standard: Option<u8>,
+    /// Configuration intent, kept separate from the runtime protocol report.
+    pub wifi7_requested: bool,
+    /// Number of AP instances observed in the current runtime snapshot.
+    pub ap_instance_count: usize,
+    /// Whether `phy_rate_mbps` is a theoretical 2x2 estimate (never measured throughput).
+    pub phy_rate_is_estimate: bool,
+    /// 是否由 `SoftApInfo` 报告 Wi-Fi 7 (802.11be)
     pub wifi7: bool,
     /// 是否开启 Wi-Fi 6 (802.11ax)
     pub wifi6: bool,
@@ -51,6 +65,10 @@ impl Default for HotspotState {
             frequency: 0,
             channel: 0,
             security: None,
+            reported_standard: None,
+            wifi7_requested: false,
+            ap_instance_count: 0,
+            phy_rate_is_estimate: true,
             wifi7: false,
             wifi6: false,
             phy_rate_mbps: 0,
@@ -64,11 +82,11 @@ impl HotspotState {
     /// # Errors
     /// 进程无法启动或 IO 异常时抛出 [`ExecError`]。
     pub fn query(executor: &dyn PrivilegeExecutor) -> Result<Self, ExecError> {
-        let out = executor.exec(DUMPSYS_STATUS_CMD)?;
+        let out = executor.exec_checked(DUMPSYS_STATUS_CMD)?;
         Ok(Self::parse(&out.stdout))
     }
 
-    /// 纯函数：零堆分配快速扫描 `dumpsys wifi` 文本构建状态对象。
+    /// 纯函数：扫描 `dumpsys wifi` 文本构建状态对象。
     #[must_use]
     pub fn parse(raw: &str) -> Self {
         let is_running = raw.contains("SoftApInfo{") && (raw.contains("frequency=") || raw.contains("wlan"));
@@ -76,13 +94,24 @@ impl HotspotState {
         let mut freq = 0u32;
         let mut bandwidth_id = None;
         let mut ssid = String::from("--");
-        let mut channel = 0u8;
         let mut security = None;
-        let mut wifi7 = false;
-        let mut wifi6 = false;
+        let mut wifi7_requested = false;
+        let mut reported_standard = None;
+        let ap_instance_count = raw.matches("SoftApInfo{").count();
 
         for line in raw.lines() {
             let trimmed = line.trim();
+
+            if trimmed.contains("SoftApInfo{") {
+                if let Some((_, rest)) = trimmed.split_once("wifiStandard=") {
+                    let digits: String = rest
+                        .trim_start()
+                        .chars()
+                        .take_while(char::is_ascii_digit)
+                        .collect();
+                    reported_standard = digits.parse::<u8>().ok();
+                }
+            }
 
             // 1. frequency=5180 或 frequency= 5220
             if let Some(idx) = trimmed.find("frequency=") {
@@ -115,20 +144,6 @@ impl HotspotState {
                 }
             }
 
-            // 4. Channels={BAND_5_GHZ=36} 或 Channels = {BAND_5_GHZ=36}
-            if let Some(idx) = trimmed.find("Channels") {
-                let rest = &trimmed[idx + 8..];
-                if let Some(eq_pos) = rest.find('=') {
-                    let num_str: String = rest[eq_pos + 1..]
-                        .chars()
-                        .take_while(char::is_ascii_digit)
-                        .collect();
-                    if let Ok(val) = num_str.parse::<u8>() {
-                        channel = val;
-                    }
-                }
-            }
-
             // 5. SecurityType = 3
             if let Some(idx) = trimmed.find("SecurityType") {
                 let rest = &trimmed[idx + 12..];
@@ -146,32 +161,33 @@ impl HotspotState {
 
             // 6. Ieee80211beEnabled / Ieee80211axEnabled
             if trimmed.contains("Ieee80211beEnabled = true") || trimmed.contains("Ieee80211beEnabled=true") {
-                wifi7 = true;
-            }
-            if trimmed.contains("Ieee80211axEnabled = true") || trimmed.contains("Ieee80211axEnabled=true") {
-                wifi6 = true;
+                wifi7_requested = true;
             }
         }
+
+        // Do not flatten multiple instances into a fabricated single radio/aggregate rate.
+        if ap_instance_count != 1 {
+            freq = 0;
+            bandwidth_id = None;
+            reported_standard = None;
+        }
+        let wifi7 = is_running && reported_standard == Some(8);
+        let wifi6 = is_running && matches!(reported_standard, Some(6 | 8));
 
         // 统一频段推导
         let band = if freq > 0 {
             Band::from_frequency(freq)
-        } else if channel > 0 {
-            Band::from_channel(channel)
         } else {
             None
         };
 
-        if channel == 0 && freq > 0 {
-            // 严格互逆反解（Band::channel_of），替代旧 UI 各频段手写公式
-            // （含 6GHz `(freq-5950)/5+1` 的非互逆 quirk）。
-            channel = band.and_then(|b| b.channel_of(freq)).unwrap_or(0);
-        }
+        // Derive the primary once from the validated single-instance frequency.
+        let channel = band.and_then(|b| b.channel_of(freq)).unwrap_or(0);
 
         let bandwidth = bandwidth_id.and_then(Bandwidth::from_aosp_id);
         let bandwidth_mhz = bandwidth.map(Bandwidth::mhz);
-        let phy_rate_mbps = if is_running {
-            bandwidth.map_or(1201, |bw| bw.phy_rate_mbps(wifi7))
+        let phy_rate_mbps = if is_running && wifi6 {
+            bandwidth.map_or(0, |bw| bw.phy_rate_mbps(wifi7))
         } else {
             0
         };
@@ -185,6 +201,10 @@ impl HotspotState {
             frequency: freq,
             channel,
             security,
+            reported_standard,
+            wifi7_requested,
+            ap_instance_count,
+            phy_rate_is_estimate: true,
             wifi7,
             wifi6,
             phy_rate_mbps,
@@ -209,7 +229,7 @@ mod tests {
     #[test]
     fn parse_running_wifi7_hotspot_dumpsys() {
         let fixture = r#"
-mCurrentSoftApInfoMap={wlan2=SoftApInfo{band=BAND_5_GHZ, frequency=5180, bandwidth=6, autoShutdownTimeoutMillis=2147483647}}
+mCurrentSoftApInfoMap={wlan2=SoftApInfo{band=BAND_5_GHZ, frequency=5180, bandwidth=6, wifiStandard=8, autoShutdownTimeoutMillis=2147483647}}
 mCurrentSoftApConfiguration:
   ssid = "OPPO Find X7 Ultra SatelliteEdit"
   SecurityType = 3
@@ -271,5 +291,74 @@ mCurrentSoftApConfiguration:
         assert_eq!(state.ssid, "TestAp");
         assert_eq!(state.frequency, 5180);
         assert_eq!(state.channel, 36);
+    }
+    #[test]
+    fn requested_eht_is_not_a_runtime_protocol_or_measured_rate() {
+        let state = HotspotState::parse("mCurrentSoftApInfoMap {wlan2=SoftApInfo{frequency=5220, bandwidth=6, wifiStandard=6}}\nIeee80211beEnabled = true");
+        assert!(state.is_running);
+        assert!(state.wifi7_requested);
+        assert!(!state.wifi7);
+        assert!(state.wifi6);
+        assert_eq!(state.reported_standard, Some(6));
+        assert_eq!(state.phy_rate_mbps, 2402);
+        assert!(state.phy_rate_is_estimate);
+    }
+
+    #[test]
+    fn unknown_protocol_and_multiple_instances_have_no_invented_rate() {
+        for raw in [
+            "SoftApInfo{frequency=5180, bandwidth=6}\nIeee80211beEnabled = true",
+            "mCurrentSoftApInfoMap {wlan2=SoftApInfo{frequency=2412, bandwidth=2, wifiStandard=8}, wlan3=SoftApInfo{frequency=5180, bandwidth=6, wifiStandard=8}}",
+        ] {
+            let state = HotspotState::parse(raw);
+            assert!(state.is_running);
+            assert!(!state.wifi7);
+            assert_eq!(state.phy_rate_mbps, 0);
+            assert_eq!(state.reported_standard, None);
+        }
+    }
+
+    #[test]
+    fn query_failure_is_not_stopped_hotspot() {
+        let exec = MockExecutor::new().on(
+            DUMPSYS_STATUS_CMD,
+            Output {
+                status: 1,
+                stdout: String::new(),
+                stderr: "permission denied".into(),
+            },
+        );
+        assert!(HotspotState::query(&exec).is_err());
+    }
+
+    #[test]
+    fn collector_streams_large_dump_and_ignores_historical_managers() {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        // Android mksh and bash support pipefail; use bash for this host regression.
+        let command = DUMPSYS_STATUS_CMD.replace("dumpsys wifi", "cat");
+        let mut child = Command::new("bash")
+            .arg("-c")
+            .arg(command)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("collector");
+        let mut input = "unrelated dump line\n".repeat(20000);
+        input.push_str("mCurrentSoftApConfiguration: ssid = \"Current\"\nSecurityType = 3\nIeee80211beEnabled = true\nmCurrentSoftApCapability: features\nmCurrentSoftApInfoMap {wlan2=SoftApInfo{frequency=5220, bandwidth=6, wifiStandard=6}}\n");
+        input.push_str("mCurrentSoftApConfiguration: ssid = \"Historical\"\nmCurrentSoftApCapability: features\nmCurrentSoftApInfoMap {wlan2=SoftApInfo{frequency=2412, bandwidth=2, wifiStandard=8}}\n");
+        child
+            .stdin
+            .take()
+            .expect("stdin")
+            .write_all(input.as_bytes())
+            .expect("fixture");
+        let out = child.wait_with_output().expect("capture");
+        assert!(out.status.success());
+        let state = HotspotState::parse(&String::from_utf8(out.stdout).expect("UTF8"));
+        assert_eq!(state.ap_instance_count, 1);
+        assert_eq!(state.ssid, "Current");
+        assert_eq!(state.frequency, 5220);
+        assert_eq!(state.reported_standard, Some(6));
     }
 }

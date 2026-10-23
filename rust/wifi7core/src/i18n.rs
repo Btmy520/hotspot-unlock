@@ -38,6 +38,15 @@ impl Lang {
         key.text(self)
     }
 
+    /// 已核对的实际主信道与带宽，不代表客户端协议或握手速率。
+    #[must_use]
+    pub fn verified_radio_line(self, band: &str, channel: u8, mhz: u16) -> String {
+        match self {
+            Self::Zh => format!("[OK] 实测射频: {band} / 主信道 {channel} / {mhz} MHz"),
+            Self::En => format!("[OK] Verified radio: {band} / primary {channel} / {mhz} MHz"),
+        }
+    }
+
     /// 射频配置参数回显行（含动态参数，模板封装于 i18n 层内部，调用方零分支）。
     #[must_use]
     pub fn rf_config_line(
@@ -131,8 +140,8 @@ impl MsgKey {
         match self {
             Self::StoppingHotspot => "[*] 正在关闭热点并释放射频资源...",
             Self::StoppedSuccess => "[OK] 热点已成功停止。",
-            Self::StartingTethering => "[*] 正在启动全球网络共享服务 (开启 DHCP 与 5G/4G 外网 NAT 转发)...",
-            Self::StartedSuccess => "[OK] Wi-Fi 7 热点已成功启动！外网与局域网路由已就绪！",
+            Self::StartingTethering => "[*] 正在校验能力并提交热点请求...",
+            Self::StartedSuccess => "[OK] 热点射频参数已核对；广播可见性与联网需另行验证。",
             Self::RfConfigReady => "[OK] 射频参数配置已成功保存到系统底层。",
             Self::ColorOsRfReady => "    -> ColorOS 射频功率放大器与控制器已就绪",
             Self::Locked160MChannels => {
@@ -156,8 +165,8 @@ impl MsgKey {
         match self {
             Self::StoppingHotspot => "[*] Stopping hotspot and releasing RF resources...",
             Self::StoppedSuccess => "[OK] Hotspot stopped successfully.",
-            Self::StartingTethering => "[*] Starting global tethering service (DHCP & NAT forwarding)...",
-            Self::StartedSuccess => "[OK] Wi-Fi 7 hotspot started! Internet routing is ready!",
+            Self::StartingTethering => "[*] Checking capabilities and submitting hotspot request...",
+            Self::StartedSuccess => "[OK] Hotspot radio verified; broadcast visibility and connectivity require separate verification.",
             Self::RfConfigReady => "[OK] RF parameters saved to framework.",
             Self::ColorOsRfReady => "    -> ColorOS RF power amplifier and controller ready",
             Self::Locked160MChannels => {

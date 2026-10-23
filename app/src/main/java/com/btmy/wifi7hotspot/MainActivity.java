@@ -1,7 +1,10 @@
 package com.btmy.wifi7hotspot;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -14,25 +17,27 @@ import android.widget.Button;
 import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
+import android.widget.ProgressBar;
 import android.widget.Toast;
 
 import org.json.JSONObject;
+import org.json.JSONArray;
 
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Locale;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import rikka.shizuku.Shizuku;
 
 public class MainActivity extends Activity {
 
     private static final int SHIZUKU_REQ_CODE = 1001;
+    private static android.os.IBinder observedShizukuBinder;
 
-    // Header & Shizuku
+    // Selected privilege channel
     private TextView tvDeviceInfo;
-    private TextView tvShizukuStatus;
-    private Button btnReqShizuku;
+    private TextView tvPrivilegeStatus;
+    private Button btnPrivilege;
 
     // Hero Status Card
     private TextView tvHotspotState;
@@ -46,11 +51,13 @@ public class MainActivity extends Activity {
     private TextView tvMetricQam;
     private TextView tvMetricSecurity;
     private TextView tvMetricSecDesc;
+    private TextView tvRateEvidence;
 
     // Radio Tuning Console Views
     private TextView chipBand24g;
     private TextView chipBand5g;
     private TextView chipBand6g;
+    private View actionBand6g;
 
     private TextView chipBw20m;
     private TextView chipBw40m;
@@ -77,20 +84,70 @@ public class MainActivity extends Activity {
     private TextView tvConsole;
     private ScrollView scrollConsole;
 
+    // Manual capability evidence is separate from live hotspot state.
+    private TextView tvCapabilities;
+    private Button btnCapabilities;
+    private Button btnCopyCapabilities;
+    private final CapabilityQueryState capabilityQuery = new CapabilityQueryState();
+
+    // Root-only AP observations are manual snapshots, distinct from both form intent and client PHY.
+    private TextView tvLinkStatus;
+    private TextView tvLinkObserved;
+    private TextView tvLinkDraft;
+    private Button btnLinks;
+    private Button btnCopyLinks;
+    private final LinkQueryState linkQuery = new LinkQueryState();
+
+    // Process-local facts survive Activity recreation without retaining any Activity reference.
+    private static final ControlOperationState CONTROL = new ControlOperationState();
+    private TextView tvControlStatus;
+    private TextView tvControlDetail;
+    private TextView tvControlElapsed;
+    private ProgressBar progressControl;
+    private final Runnable controlUiRunnable = new Runnable() {
+        @Override public void run() {
+            if (!isForeground || isDestroyed()) return;
+            renderControlOperation();
+            updateActionAvailability();
+            if (!operationBusy() && CONTROL.stopReadback() == ControlOperationState.StopReadback.PENDING) queryStatus();
+            pollHandler.postDelayed(this, 1000);
+        }
+    };
+
     // Radio Config State
     private final RadioConfig currentRadio = new RadioConfig();
 
     private boolean isDeployed = false;
-    private boolean isDeploying = false;
     private boolean isWatchdogStarted = false;
+    private long channelQueryGeneration;
+    private String channelProfileKey;
+    private String pendingChannelProfileKey;
+    private List<Integer> availableChannels = new ArrayList<>();
+    private long statusQueryGeneration = 0;
+    private long operationGeneration = 0;
+    private boolean isForeground = false;
+    private boolean operationInProgress = false;
+    private boolean statusQueryInProgress = false;
+    private PrivilegeState displayedPrivilege;
+
+    private final HotspotCardState clientCards = new HotspotCardState();
+    private boolean clientQueryInProgress;
+    private long clientQueryGeneration;
+    private long lastClientRequestMs;
+    private final Runnable clientPollRunnable = new Runnable() {
+        @Override public void run() {
+            if (!isForeground || isDestroyed()) return;
+            if (clientCards.expire(android.os.SystemClock.elapsedRealtime())) renderClientCards();
+            queryClients();
+            pollHandler.postDelayed(this, 250);
+        }
+    };
 
     private final Handler pollHandler = new Handler(Looper.getMainLooper());
     private final Runnable pollRunnable = new Runnable() {
         @Override
         public void run() {
-            if (ShellUtils.hasShizukuPermission()) {
-                queryStatus();
-            }
+            queryStatus();
             pollHandler.postDelayed(this, 15000);
         }
     };
@@ -98,21 +155,36 @@ public class MainActivity extends Activity {
     private final Shizuku.OnBinderReceivedListener binderReceivedListener = new Shizuku.OnBinderReceivedListener() {
         @Override
         public void onBinderReceived() {
-            checkShizukuStatus();
+            android.os.IBinder currentBinder = Shizuku.getBinder();
+            // Sticky delivery on Activity recreation is not a transport restart.
+            if (currentBinder != observedShizukuBinder) {
+                observedShizukuBinder = currentBinder;
+                ShellUtils.invalidateShizukuSession();
+            }
+            refreshPrivilege();
         }
     };
 
     private final Shizuku.OnBinderDeadListener binderDeadListener = new Shizuku.OnBinderDeadListener() {
         @Override
         public void onBinderDead() {
-            checkShizukuStatus();
+            observedShizukuBinder = null;
+            ShellUtils.invalidateShizukuSession();
+            refreshPrivilege();
         }
     };
 
     private final Shizuku.OnRequestPermissionResultListener permissionResultListener = new Shizuku.OnRequestPermissionResultListener() {
         @Override
         public void onRequestPermissionResult(int requestCode, int grantResult) {
-            checkShizukuStatus();
+            if (requestCode != SHIZUKU_REQ_CODE || isDestroyed()) return;
+            if (ShellUtils.getPrivilegeState().backend != PrivilegeState.Backend.SHIZUKU) return;
+            if (grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                ShellUtils.selectBackend(PrivilegeState.Backend.SHIZUKU, MainActivity.this::onPrivilegeChanged);
+            } else {
+                ShellUtils.recordShizukuDenial();
+                renderPrivilege(ShellUtils.getPrivilegeState());
+            }
         }
     };
 
@@ -129,26 +201,48 @@ public class MainActivity extends Activity {
         Shizuku.addBinderDeadListener(binderDeadListener);
         Shizuku.addRequestPermissionResultListener(permissionResultListener);
 
-        checkShizukuStatus();
+        refreshPrivilege();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        checkShizukuStatus();
+        isForeground = true;
+        pollHandler.removeCallbacks(controlUiRunnable);
+        pollHandler.post(controlUiRunnable);
+        refreshPrivilege();
         pollHandler.post(pollRunnable);
+        pollHandler.removeCallbacks(clientPollRunnable);
+        pollHandler.post(clientPollRunnable);
     }
 
     @Override
     protected void onPause() {
         super.onPause();
+        isForeground = false;
+        CONTROL.backgrounded();
+        pollHandler.removeCallbacks(controlUiRunnable);
+        invalidateRuntimeSnapshot();
+        capabilityQuery.expire();
+        linkQuery.expire();
+        statusQueryGeneration++;
+        statusQueryInProgress = false;
         pollHandler.removeCallbacks(pollRunnable);
+        pollHandler.removeCallbacks(clientPollRunnable);
+        clearClientTelemetry(HotspotCardState.Status.EXPIRED);
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        pollHandler.removeCallbacks(controlUiRunnable);
+        capabilityQuery.reset();
+        linkQuery.reset();
+        operationGeneration++;
+        statusQueryGeneration++;
         pollHandler.removeCallbacks(pollRunnable);
+        pollHandler.removeCallbacks(clientPollRunnable);
+        clearClientTelemetry(HotspotCardState.Status.EXPIRED);
         try {
             Shizuku.removeBinderReceivedListener(binderReceivedListener);
             Shizuku.removeBinderDeadListener(binderDeadListener);
@@ -159,14 +253,16 @@ public class MainActivity extends Activity {
 
     private void initViews() {
         tvDeviceInfo = findViewById(R.id.tv_device_info);
-        tvShizukuStatus = findViewById(R.id.tv_shizuku_status);
-        btnReqShizuku = findViewById(R.id.btn_req_shizuku);
+        tvPrivilegeStatus = findViewById(R.id.tv_privilege_status);
+        btnPrivilege = findViewById(R.id.btn_privilege);
 
         tvHotspotState = findViewById(R.id.tv_hotspot_state);
         btnRefresh = findViewById(R.id.btn_refresh);
         tvHotspotSsid = findViewById(R.id.tv_hotspot_ssid);
 
         tvMetricRate = findViewById(R.id.tv_metric_rate);
+        tvRateEvidence = findViewById(R.id.tv_rate_evidence);
+        tvRateEvidence.setOnClickListener(view -> showClientPicker());
         tvMetricWidth = findViewById(R.id.tv_metric_width);
         tvMetricChannel = findViewById(R.id.tv_metric_channel);
         tvMetricBand = findViewById(R.id.tv_metric_band);
@@ -178,6 +274,7 @@ public class MainActivity extends Activity {
         chipBand24g = findViewById(R.id.chip_band_24g);
         chipBand5g = findViewById(R.id.chip_band_5g);
         chipBand6g = findViewById(R.id.chip_band_6g);
+        actionBand6g = findViewById(R.id.action_band_6g);
 
         chipBw20m = findViewById(R.id.chip_bw_20m);
         chipBw40m = findViewById(R.id.chip_bw_40m);
@@ -204,6 +301,19 @@ public class MainActivity extends Activity {
         tvConsole = findViewById(R.id.tv_console);
         scrollConsole = findViewById(R.id.scroll_console);
 
+        tvCapabilities = findViewById(R.id.tv_capabilities);
+        btnCapabilities = findViewById(R.id.btn_capabilities);
+        btnCopyCapabilities = findViewById(R.id.btn_copy_capabilities);
+        tvLinkStatus = findViewById(R.id.tv_link_status);
+        tvLinkObserved = findViewById(R.id.tv_link_observed);
+        tvLinkDraft = findViewById(R.id.tv_link_draft);
+        btnLinks = findViewById(R.id.btn_links);
+        btnCopyLinks = findViewById(R.id.btn_copy_links);
+        tvControlStatus = findViewById(R.id.tv_control_status);
+        tvControlDetail = findViewById(R.id.tv_control_detail);
+        tvControlElapsed = findViewById(R.id.tv_control_elapsed);
+        progressControl = findViewById(R.id.progress_control);
+
         String model = Build.MODEL;
         tvDeviceInfo.setText(getString(R.string.device_info_pattern, model));
     }
@@ -222,15 +332,12 @@ public class MainActivity extends Activity {
                 selectBand(RadioConfig.Band.BAND_5G);
             }
         });
-        // 6 GHz chip: locked and non-selectable per user request
-        chipBand6g.setOnClickListener(new View.OnClickListener() {
+        actionBand6g.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                Toast.makeText(MainActivity.this, R.string.warn_6g_locked, Toast.LENGTH_LONG).show();
-                logConsole("[!] " + getString(R.string.warn_6g_locked));
+                selectBand(RadioConfig.Band.BAND_6G);
             }
         });
-
         // Bandwidth chips
         chipBw20m.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -259,8 +366,7 @@ public class MainActivity extends Activity {
         chipBw320m.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                Toast.makeText(MainActivity.this, R.string.warn_320m_locked, Toast.LENGTH_SHORT).show();
-                logConsole("[!] " + getString(R.string.warn_320m_locked));
+                selectBandwidth(320);
             }
         });
 
@@ -296,8 +402,9 @@ public class MainActivity extends Activity {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 RadioConfig.ChannelOption opt = (RadioConfig.ChannelOption) parent.getItemAtPosition(position);
-                if (opt != null) {
+                if (opt != null && spinnerChannel.isEnabled()) {
                     currentRadio.selectedChannel = opt.channel;
+                    renderLinkDraft();
                 }
             }
 
@@ -315,12 +422,16 @@ public class MainActivity extends Activity {
     }
 
     private void selectBand(RadioConfig.Band band) {
-        if (band == RadioConfig.Band.BAND_6G) {
-            Toast.makeText(this, R.string.warn_6g_locked, Toast.LENGTH_LONG).show();
+        if (band == RadioConfig.Band.BAND_6G && !ShellUtils.getPrivilegeState().canUse6Ghz()) {
+            show6GhzRootRequired();
             return;
         }
-
         currentRadio.selectedBand = band;
+        if (band == RadioConfig.Band.BAND_6G) {
+            // 6 GHz strictly requires WPA3-SAE authentication per 802.11ax/be standards
+            currentRadio.selectedSecurity = RadioConfig.Security.WPA3_SAE;
+        }
+
         List<Integer> bws = RadioConfig.getAvailableBandwidths(band);
         if (!bws.contains(currentRadio.selectedBandwidth)) {
             currentRadio.selectedBandwidth = bws.get(bws.size() - 1);
@@ -330,6 +441,14 @@ public class MainActivity extends Activity {
         updateBandwidthUI();
         updateChannelSpinnerUI();
         updateSecurityUI();
+    }
+
+    private void show6GhzRootRequired() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.title_6g_unavailable)
+                .setMessage(R.string.warn_6g_requires_root)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
     }
 
     private void selectBandwidth(int bw) {
@@ -351,8 +470,12 @@ public class MainActivity extends Activity {
     private void updateBandUI() {
         setChipStyle(chipBand24g, currentRadio.selectedBand == RadioConfig.Band.BAND_24G, true);
         setChipStyle(chipBand5g, currentRadio.selectedBand == RadioConfig.Band.BAND_5G, true);
-        // 6 GHz is permanently disabled in this release
-        setChipStyle(chipBand6g, false, false);
+        boolean allow6Ghz = ShellUtils.getPrivilegeState().canUse6Ghz();
+        setChipStyle(chipBand6g, currentRadio.selectedBand == RadioConfig.Band.BAND_6G, allow6Ghz);
+        // The disabled child cannot select 6 GHz; its parent remains a help action.
+        actionBand6g.setContentDescription(getString(allow6Ghz
+                ? R.string.chip_band_6g : R.string.warn_6g_requires_root));
+        renderLinkDraft();
     }
 
     private void updateBandwidthUI() {
@@ -361,12 +484,19 @@ public class MainActivity extends Activity {
         setChipStyle(chipBw40m, currentRadio.selectedBandwidth == 40, available.contains(40));
         setChipStyle(chipBw80m, currentRadio.selectedBandwidth == 80, available.contains(80));
         setChipStyle(chipBw160m, currentRadio.selectedBandwidth == 160, available.contains(160));
-        // 320 MHz is disabled while 6G is locked
-        setChipStyle(chipBw320m, false, false);
+        setChipStyle(chipBw320m, currentRadio.selectedBandwidth == 320, available.contains(320));
+        renderLinkDraft();
     }
 
     private void updateChannelSpinnerUI() {
-        List<RadioConfig.ChannelOption> options = RadioConfig.getChannelOptions(this, currentRadio.selectedBand, currentRadio.selectedBandwidth);
+        String key = currentRadio.selectedBand.key + ":" + currentRadio.selectedBandwidth;
+        boolean hasChannels = key.equals(channelProfileKey);
+        if (!hasChannels && isDeployed && !operationBusy() && ShellUtils.getPrivilegeState().isReady()) {
+            queryChannelOptions(key);
+            return;
+        }
+        List<RadioConfig.ChannelOption> options = RadioConfig.getChannelOptions(this,
+                currentRadio.selectedBand, hasChannels ? availableChannels : new ArrayList<>());
         ArrayAdapter<RadioConfig.ChannelOption> adapter = new ArrayAdapter<>(this, R.layout.item_channel_spinner, options);
         adapter.setDropDownViewResource(R.layout.item_channel_dropdown);
         spinnerChannel.setAdapter(adapter);
@@ -378,8 +508,16 @@ public class MainActivity extends Activity {
                 break;
             }
         }
+        currentRadio.selectedChannel = options.get(selectIdx).channel;
+        renderLinkDraft();
         spinnerChannel.setSelection(selectIdx);
+        spinnerChannel.setEnabled(hasChannels && !availableChannels.isEmpty() && !operationBusy());
 
+        // An empty current capability is different from a failed query.
+        if (hasChannels && availableChannels.isEmpty()) {
+            tvChannelHint.setText(R.string.hint_channel_empty);
+            return;
+        }
         // Update hint text via string resources
         if (currentRadio.selectedBand == RadioConfig.Band.BAND_5G && currentRadio.selectedBandwidth >= 160) {
             tvChannelHint.setText(R.string.hint_channel_5g_160);
@@ -392,13 +530,66 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void queryChannelOptions(String key) {
+        if (!isForeground || operationBusy() || key.equals(pendingChannelProfileKey)) return;
+        pendingChannelProfileKey = key;
+        spinnerChannel.setEnabled(false);
+        if (!key.equals(channelProfileKey)) tvChannelHint.setText(R.string.hint_channel_loading);
+        final long generation = ++channelQueryGeneration;
+        final PrivilegeState expected = ShellUtils.getPrivilegeState();
+        final String band = currentRadio.selectedBand.key;
+        final StringBuilder output = new StringBuilder();
+        String command = "/data/local/tmp/wifi7core channels --device --json --band "
+                + band + " --width " + currentRadio.selectedBandwidth;
+        ShellUtils.runCommand(command, new ShellUtils.OutputCallback() {
+            @Override public void onLine(String line) { output.append(line); }
+            @Override public void onFinished(int exitCode) {
+                if (!acceptChannels()) return;
+                pendingChannelProfileKey = null;
+                if (exitCode != 0) { failChannels(); return; }
+                try {
+                    JSONArray array = new JSONArray(output.toString().trim());
+                    List<Integer> channels = new ArrayList<>();
+                    for (int i = 0; i < array.length(); i++) channels.add(array.getInt(i));
+                    boolean unchanged = key.equals(channelProfileKey) && availableChannels.equals(channels);
+                    availableChannels = channels;
+                    channelProfileKey = key;
+                    // Periodic capability refresh must not rebuild the focused spinner.
+                    if (!unchanged) updateChannelSpinnerUI();
+                    else spinnerChannel.setEnabled(!operationBusy() && !channels.isEmpty());
+                    if (channels.isEmpty()) tvChannelHint.setText(R.string.hint_channel_empty);
+                } catch (Exception error) { failChannels(); }
+            }
+            @Override public void onError(Throwable error) {
+                if (acceptChannels()) { pendingChannelProfileKey = null; failChannels(); }
+            }
+            private boolean acceptChannels() {
+                return !isDestroyed() && generation == channelQueryGeneration
+                        && expected == ShellUtils.getPrivilegeState()
+                        && key.equals(currentRadio.selectedBand.key + ":" + currentRadio.selectedBandwidth);
+            }
+            private void failChannels() {
+                // Invalidate cached choices too, so later UI refresh cannot re-enable stale data.
+                channelProfileKey = null;
+                availableChannels.clear();
+                currentRadio.selectedChannel = 0;
+                renderLinkDraft();
+                spinnerChannel.setSelection(0);
+                spinnerChannel.setEnabled(false);
+                tvChannelHint.setText(R.string.hint_channel_unavailable);
+            }
+        });
+    }
+
     private void updateSecurityUI() {
         boolean allowWpa2 = currentRadio.selectedBand != RadioConfig.Band.BAND_6G;
         setChipStyle(chipSecWpa3, currentRadio.selectedSecurity == RadioConfig.Security.WPA3_SAE, true);
         setChipStyle(chipSecWpa2, currentRadio.selectedSecurity == RadioConfig.Security.WPA2_PSK, allowWpa2);
+        renderLinkDraft();
     }
 
     private void updateWifi7UI() {
+        renderLinkDraft();
         if (currentRadio.wifi7Enabled) {
             tvWifi7SwitchStatus.setText(R.string.wifi7_status_enabled);
             tvWifi7SwitchStatus.setBackgroundResource(R.drawable.md_badge_green);
@@ -425,21 +616,11 @@ public class MainActivity extends Activity {
     }
 
     private void setupListeners() {
-        btnReqShizuku.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (!ShellUtils.isShizukuAvailable()) {
-                    Intent launchIntent = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
-                    if (launchIntent != null) {
-                        startActivity(launchIntent);
-                    } else {
-                        Toast.makeText(MainActivity.this, R.string.warn_shizuku_not_found, Toast.LENGTH_LONG).show();
-                    }
-                } else {
-                    ShellUtils.requestShizukuPermission(SHIZUKU_REQ_CODE);
-                }
-            }
-        });
+        btnPrivilege.setOnClickListener(v -> showPrivilegePicker());
+        btnCapabilities.setOnClickListener(v -> queryCapabilities());
+        btnCopyCapabilities.setOnClickListener(v -> copyCapabilities());
+        btnLinks.setOnClickListener(v -> queryLinks());
+        btnCopyLinks.setOnClickListener(v -> copyLinks());
 
         btnRefresh.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -451,24 +632,28 @@ public class MainActivity extends Activity {
         btnApplyStart.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                if (currentRadio.selectedBand == RadioConfig.Band.BAND_6G
+                        && !ShellUtils.getPrivilegeState().canUse6Ghz()) {
+                    show6GhzRootRequired();
+                    return;
+                }
                 String cmd = currentRadio.buildShellCommand(MainActivity.this);
                 logConsole(getString(R.string.log_apply_rf, cmd));
-                ensureDeployedAndRun(cmd, true);
+                ensureDeployedAndRun(cmd, ControlOperationState.Kind.APPLY);
             }
         });
 
         btnStop.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                ensureDeployedAndRun("/data/local/tmp/wifi7core stop", true);
+                ensureDeployedAndRun("/data/local/tmp/wifi7core stop", ControlOperationState.Kind.STOP);
             }
         });
 
         View.OnClickListener antiSleepAction = new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                ensureDeployedAndRun("/data/local/tmp/wifi7core antisleep", false);
-                logConsole(getString(R.string.log_anti_sleep_locked));
+                ensureDeployedAndRun("/data/local/tmp/wifi7core antisleep", ControlOperationState.Kind.IDLE_TIMEOUT);
             }
         };
         cardAntiSleep.setOnClickListener(antiSleepAction);
@@ -482,165 +667,654 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void checkShizukuStatus() {
-        if (!ShellUtils.isShizukuAvailable()) {
-            tvShizukuStatus.setText(R.string.shizuku_disconnected);
-            tvShizukuStatus.setBackgroundResource(R.drawable.md_badge_gray);
-            tvShizukuStatus.setTextColor(Color.parseColor("#F2B8B5"));
-            btnReqShizuku.setText(R.string.btn_shizuku_open);
-            btnReqShizuku.setVisibility(View.VISIBLE);
-            return;
-        }
+    private void showPrivilegePicker() {
+        String[] choices = {getString(R.string.privilege_choice_root),
+                getString(R.string.privilege_choice_shizuku)};
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.privilege_picker_title)
+                .setItems(choices, (dialog, position) -> {
+                    PrivilegeState.Backend backend = position == 0
+                            ? PrivilegeState.Backend.ROOT : PrivilegeState.Backend.SHIZUKU;
+                    ShellUtils.selectBackend(backend, this::onPrivilegeChanged);
+                    if (backend == PrivilegeState.Backend.SHIZUKU) requestShizukuAccess();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
 
-        if (!ShellUtils.hasShizukuPermission()) {
-            tvShizukuStatus.setText(R.string.shizuku_unauthorized);
-            tvShizukuStatus.setBackgroundResource(R.drawable.md_badge_gray);
-            tvShizukuStatus.setTextColor(Color.parseColor("#FFD563"));
-            btnReqShizuku.setText(R.string.btn_shizuku_request);
-            btnReqShizuku.setVisibility(View.VISIBLE);
-            return;
-        }
-
-        tvShizukuStatus.setText(R.string.shizuku_uid_2000);
-        tvShizukuStatus.setBackgroundResource(R.drawable.md_badge_green);
-        tvShizukuStatus.setTextColor(Color.parseColor("#6DD58C"));
-        btnReqShizuku.setVisibility(View.GONE);
-
-        if (!isDeployed && !isDeploying) {
-            deployAssets();
-        } else {
-            ensureWatchdogRunning();
-            queryStatus();
+    private void requestShizukuAccess() {
+        try {
+            if (!ShellUtils.isShizukuAvailable()) {
+                Intent intent = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
+                if (intent != null) startActivity(intent);
+                else Toast.makeText(this, R.string.warn_shizuku_not_found, Toast.LENGTH_LONG).show();
+            } else if (!ShellUtils.hasShizukuPermission()) {
+                ShellUtils.requestShizukuPermission(SHIZUKU_REQ_CODE);
+            }
+        } catch (RuntimeException error) {
+            logConsole(getString(R.string.log_cmd_failed, error.getMessage()));
         }
     }
 
-    private void deployAssets() {
-        if (isDeploying) return;
-        isDeploying = true;
-        logConsole(getString(R.string.log_deploying));
+    private void refreshPrivilege() {
+        if (!isDestroyed()) ShellUtils.refreshPrivilege(this::onPrivilegeChanged);
+    }
+
+    private void onPrivilegeChanged(PrivilegeState state) {
+        if (isDestroyed()) return;
+        renderPrivilege(state);
+        if (state.isReady() && isForeground) queryStatus();
+    }
+
+    private void renderPrivilege(PrivilegeState state) {
+        CONTROL.observeIdentity(state);
+        boolean resetSixGhzDraft = !state.canUse6Ghz()
+                && currentRadio.selectedBand == RadioConfig.Band.BAND_6G;
+        if (resetSixGhzDraft) {
+            // This changes only the draft; it does not reconfigure a running hotspot.
+            currentRadio.selectedBand = RadioConfig.Band.BAND_5G;
+            currentRadio.selectedBandwidth = Math.min(currentRadio.selectedBandwidth, 160);
+            currentRadio.selectedChannel = 0;
+            updateBandwidthUI();
+            updateSecurityUI();
+        }
+        updateBandUI();
+        if (displayedPrivilege != state) {
+            capabilityQuery.reset();
+            linkQuery.reset();
+            displayedPrivilege = state;
+            channelQueryGeneration++;
+            channelProfileKey = null;
+            pendingChannelProfileKey = null;
+            availableChannels.clear();
+            spinnerChannel.setEnabled(false);
+            clearClientTelemetry(HotspotCardState.Status.ROOT_REQUIRED);
+            isDeployed = false;
+            isWatchdogStarted = false;
+            statusQueryGeneration++;
+            statusQueryInProgress = false;
+            operationGeneration++;
+            operationInProgress = false;
+            invalidateRuntimeSnapshot();
+            if (!state.detail.isEmpty()) {
+                logConsole(getString(R.string.log_privilege_detail, state.detail));
+            }
+        }
+        if (resetSixGhzDraft) updateChannelSpinnerUI();
+        String channel = getString(state.backend == PrivilegeState.Backend.ROOT
+                ? R.string.privilege_root : R.string.privilege_shizuku);
+        if (state.isReady()) {
+            tvPrivilegeStatus.setText(getString(R.string.privilege_ready, channel, state.uid));
+        } else {
+            tvPrivilegeStatus.setText(getString(R.string.privilege_status, channel,
+                    getString(privilegeAvailabilityLabel(state.availability))));
+        }
+        renderCapabilities();
+        renderLinks();
+        renderControlOperation();
+        tvPrivilegeStatus.setBackgroundResource(state.isReady()
+                ? R.drawable.md_badge_green : R.drawable.md_badge_gray);
+        tvPrivilegeStatus.setTextColor(getColor(state.isReady()
+                ? R.color.md_theme_tertiary : R.color.md_theme_on_surface_variant));
+        updateActionAvailability();
+    }
+
+    private int privilegeAvailabilityLabel(PrivilegeState.Availability availability) {
+        switch (availability) {
+            case UNCHECKED: return R.string.privilege_unchecked;
+            case CHECKING: return R.string.privilege_checking;
+            case NEEDS_PERMISSION: return R.string.privilege_needs_permission;
+            case UNAVAILABLE: return R.string.privilege_unavailable;
+            case DENIED: return R.string.privilege_denied;
+            case TIMED_OUT: return R.string.privilege_timed_out;
+            case DISCONNECTED: return R.string.privilege_disconnected;
+            case FAILED: return R.string.privilege_failed;
+            case READY: return R.string.privilege_verified;
+            default: throw new IllegalArgumentException("Unhandled privilege state");
+        }
+    }
+
+    private void updateActionAvailability() {
+        boolean ready = displayedPrivilege != null && displayedPrivilege.isReady();
+        boolean canExecute = ready && !operationBusy();
+        btnCapabilities.setEnabled(isForeground && canExecute);
+        btnLinks.setEnabled(isForeground && canExecute && displayedPrivilege.uid == PrivilegeState.ROOT_UID);
+        btnCopyLinks.setEnabled(isForeground && canExecute && displayedPrivilege.uid == PrivilegeState.ROOT_UID
+                && linkQuery.status() == LinkQueryState.Status.READY);
+        btnCopyCapabilities.setEnabled(isForeground && !operationBusy()
+                && capabilityQuery.status() == CapabilityQueryState.Status.READY);
+        btnApplyStart.setEnabled(canExecute);
+        spinnerChannel.setEnabled(canExecute && pendingChannelProfileKey == null
+                && !availableChannels.isEmpty()
+                && (currentRadio.selectedBand.key + ":" + currentRadio.selectedBandwidth).equals(channelProfileKey));
+        btnStop.setEnabled(canExecute);
+        cardAntiSleep.setEnabled(canExecute);
+        btnAntiSleep.setEnabled(canExecute);
+        btnRefresh.setEnabled(canExecute && !statusQueryInProgress);
+        btnPrivilege.setEnabled(!operationBusy() && displayedPrivilege != null
+                && displayedPrivilege.availability != PrivilegeState.Availability.CHECKING);
+    }
+
+    private void queryLinks() {
+        if (!isForeground || isDestroyed() || operationBusy()) return;
+        final PrivilegeState expected = ShellUtils.getPrivilegeState();
+        renderPrivilege(expected);
+        if (!expected.isReady() || expected.uid != PrivilegeState.ROOT_UID) return;
+        operationInProgress = true;
+        final long operation = ++operationGeneration;
+        final long request = linkQuery.begin(expected);
+        statusQueryGeneration++;
+        statusQueryInProgress = false;
+        channelQueryGeneration++;
+        pendingChannelProfileKey = null;
+        clearClientTelemetry(HotspotCardState.Status.EXPIRED);
+        renderLinks();
+        updateActionAvailability();
+        // status may have come from an older engine. Stage this APK before using the new read command.
+        isDeployed = false;
         ShellUtils.ensureAssets(this, new ShellUtils.OutputCallback() {
-            @Override
-            public void onLine(String line) {
-                logConsole(line);
-            }
-
-            @Override
-            public void onFinished(int exitCode) {
+            @Override public void onLine(String line) { /* Keep raw output out of exported diagnostics. */ }
+            @Override public void onFinished(int exitCode) {
+                if (!acceptOperation(operation)) return;
+                if (exitCode != 0 || !linkQuery.mayContinue(request, ShellUtils.getPrivilegeState(), isForeground)) {
+                    finishLinks(operation, request, null);
+                    return;
+                }
                 isDeployed = true;
-                isDeploying = false;
-                ensureWatchdogRunning();
-                queryStatus();
+                runLinks(operation, request, expected);
             }
+            @Override public void onError(Throwable error) { finishLinks(operation, request, null); }
+        });
+    }
 
-            @Override
-            public void onError(Throwable t) {
-                isDeploying = false;
-                logConsole(getString(R.string.log_deploy_error, t.getMessage()));
+    private void runLinks(long operation, long request, PrivilegeState expected) {
+        final StringBuilder output = new StringBuilder();
+        ShellUtils.runCommand("/data/local/tmp/wifi7core links --json", new ShellUtils.OutputCallback() {
+            private boolean tooLarge;
+            @Override public void onLine(String line) {
+                if (output.length() + line.length() + 1 > 32768) tooLarge = true;
+                else if (!tooLarge) output.append(line).append('\n');
+            }
+            @Override public void onFinished(int exitCode) {
+                if (!acceptOperation(operation)) return;
+                LinkReport report = null;
+                if (exitCode == 0 && !tooLarge && linkQuery.mayContinue(request,
+                        ShellUtils.getPrivilegeState(), isForeground)) {
+                    try {
+                        LinkReport parsed = LinkJson.parse(output.toString());
+                        if (parsed.matchesRootExecutor(expected.uid)) report = parsed;
+                    } catch (Exception ignored) { /* A malformed snapshot cannot become no_ap. */ }
+                }
+                finishLinks(operation, request, report);
+            }
+            @Override public void onError(Throwable error) { finishLinks(operation, request, null); }
+        });
+    }
+
+    private void finishLinks(long operation, long request, LinkReport report) {
+        if (!acceptOperation(operation)) return;
+        linkQuery.finish(request, ShellUtils.getPrivilegeState(), isForeground, report, System.currentTimeMillis());
+        operationInProgress = false;
+        if (isForeground) renderPrivilege(ShellUtils.getPrivilegeState());
+    }
+
+    private void renderLinkDraft() {
+        String channel = currentRadio.selectedChannel == 0 ? getString(R.string.links_draft_auto)
+                : getString(R.string.links_draft_channel, currentRadio.selectedChannel);
+        tvLinkDraft.setText(getString(R.string.links_draft_pattern, currentRadio.selectedBand.displayName,
+                currentRadio.selectedBandwidth, channel, getString(currentRadio.wifi7Enabled
+                        ? R.string.links_draft_wifi7_on : R.string.links_draft_wifi7_off)));
+    }
+
+    private void renderLinks() {
+        renderLinkDraft();
+        LinkReport report = linkQuery.report();
+        if (report == null) {
+            int message;
+            switch (linkQuery.status()) {
+                case RUNNING: message = R.string.links_loading; break;
+                case FAILED: message = R.string.links_failed; break;
+                case EXPIRED: message = R.string.links_expired; break;
+                default:
+                    message = displayedPrivilege != null && displayedPrivilege.isReady()
+                            && displayedPrivilege.uid == PrivilegeState.ROOT_UID
+                            ? R.string.links_idle : R.string.links_root_required;
+            }
+            tvLinkStatus.setText(message);
+            tvLinkObserved.setText("");
+            return;
+        }
+        String observedAt = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+                .format(new java.util.Date(linkQuery.capturedAtMs()));
+        tvLinkStatus.setText(getString(R.string.links_snapshot_header, observedAt));
+        StringBuilder observation = new StringBuilder();
+        switch (report.state) {
+            case OBSERVED:
+                observation.append(getString(R.string.links_count, report.apInterfaceCount));
+                for (LinkReport.InterfaceObservation item : report.interfaces) {
+                    String band = item.band == null ? getString(R.string.capability_unknown)
+                            : "2.4g".equals(item.band) ? "2.4 GHz" : "5g".equals(item.band) ? "5 GHz" : "6 GHz";
+                    observation.append("\n\n").append(getString(R.string.links_interface_pattern,
+                            item.name, band, linkNumber(item.channel), linkFrequency(item.frequencyMhz),
+                            item.width == null ? getString(R.string.capability_unknown) : getString(R.string.links_mhz, item.width),
+                            linkFrequency(item.center1Mhz), linkFrequency(item.center2Mhz)));
+                    if (item.isPartial()) observation.append("\n").append(getString(R.string.links_partial));
+                }
+                break;
+            case NO_AP: observation.append(getString(R.string.links_no_ap)); break;
+            case ROOT_REQUIRED: observation.append(getString(R.string.links_root_required)); break;
+            default: observation.append(getString(R.string.links_unknown));
+        }
+        observation.append("\n\n").append(getString(R.string.links_runtime_unknown));
+        tvLinkObserved.setText(observation.toString());
+    }
+
+    private String linkNumber(Integer value) {
+        return value == null ? getString(R.string.capability_unknown) : String.valueOf(value);
+    }
+
+    private String linkFrequency(Integer value) {
+        return value == null ? getString(R.string.capability_unknown)
+                : getString(R.string.links_mhz, String.valueOf(value));
+    }
+
+    private void copyLinks() {
+        if (!isForeground || operationBusy()) return;
+        renderPrivilege(ShellUtils.getPrivilegeState());
+        LinkReport report = linkQuery.report();
+        if (report == null || displayedPrivilege == null || !displayedPrivilege.isReady()
+                || displayedPrivilege.uid != PrivilegeState.ROOT_UID) return;
+        try {
+            String diagnostic = LinkJson.export(report, linkQuery.capturedAtMs());
+            ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (clipboard == null) throw new IllegalStateException("Clipboard unavailable");
+            clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.links_title), diagnostic));
+            Toast.makeText(this, R.string.links_copied, Toast.LENGTH_SHORT).show();
+        } catch (Exception ignored) {
+            Toast.makeText(this, R.string.capabilities_copy_failed, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void queryCapabilities() {
+        if (!isForeground || isDestroyed() || operationBusy()) return;
+        final PrivilegeState expected = ShellUtils.getPrivilegeState();
+        renderPrivilege(expected);
+        if (!expected.isReady()) return;
+        operationInProgress = true;
+        final long operation = ++operationGeneration;
+        final long request = capabilityQuery.begin(expected);
+        statusQueryGeneration++;
+        statusQueryInProgress = false;
+        channelQueryGeneration++;
+        pendingChannelProfileKey = null;
+        clearClientTelemetry(HotspotCardState.Status.EXPIRED);
+        renderCapabilities();
+        updateActionAvailability();
+        // A successful status query can come from an older core. Always stage this APK's
+        // assets before the new capability command; this does not start the watchdog.
+        isDeployed = false;
+        ShellUtils.ensureAssets(this, new ShellUtils.OutputCallback() {
+            @Override public void onLine(String line) { /* No raw output in capability reports. */ }
+            @Override public void onFinished(int exitCode) {
+                if (!acceptOperation(operation)) return;
+                if (exitCode != 0 || !capabilityQuery.mayContinue(request,
+                        ShellUtils.getPrivilegeState(), isForeground)) {
+                    finishCapabilities(operation, request, null);
+                    return;
+                }
+                isDeployed = true;
+                runCapabilities(operation, request, expected);
+            }
+            @Override public void onError(Throwable error) {
+                finishCapabilities(operation, request, null);
             }
         });
     }
 
-    private void ensureWatchdogRunning() {
-        if (!ShellUtils.hasShizukuPermission() || isWatchdogStarted) return;
-        isWatchdogStarted = true;
+    private void runCapabilities(long operation, long request, PrivilegeState expected) {
+        final StringBuilder output = new StringBuilder();
+        ShellUtils.runCommand("/data/local/tmp/wifi7core capabilities --json", new ShellUtils.OutputCallback() {
+            private boolean tooLarge;
+            @Override public void onLine(String line) {
+                if (output.length() + line.length() + 1 > 32768) tooLarge = true;
+                else if (!tooLarge) output.append(line).append('\n');
+            }
+            @Override public void onFinished(int exitCode) {
+                if (!acceptOperation(operation)) return;
+                CapabilityReport report = null;
+                if (exitCode == 0 && !tooLarge && capabilityQuery.mayContinue(request,
+                        ShellUtils.getPrivilegeState(), isForeground)) {
+                    try {
+                        CapabilityReport parsed = CapabilityJson.parse(output.toString());
+                        if (parsed.matchesExecutor(expected.uid)) report = parsed;
+                    } catch (Exception ignored) { /* Invalid data stays unknown, never unsupported. */ }
+                }
+                finishCapabilities(operation, request, report);
+            }
+            @Override public void onError(Throwable error) {
+                finishCapabilities(operation, request, null);
+            }
+        });
+    }
+
+    private void finishCapabilities(long operation, long request, CapabilityReport report) {
+        if (!acceptOperation(operation)) return;
+        capabilityQuery.finish(request, ShellUtils.getPrivilegeState(), isForeground,
+                report, System.currentTimeMillis());
+        operationInProgress = false;
+        if (isForeground) {
+            renderPrivilege(ShellUtils.getPrivilegeState());
+            updateActionAvailability();
+        }
+    }
+
+    private void renderCapabilities() {
+        CapabilityReport report = capabilityQuery.report();
+        if (report == null) {
+            int message;
+            switch (capabilityQuery.status()) {
+                case RUNNING: message = R.string.capabilities_loading; break;
+                case FAILED: message = R.string.capabilities_failed; break;
+                case EXPIRED: message = R.string.capabilities_expired; break;
+                default: message = R.string.capabilities_idle;
+            }
+            tvCapabilities.setText(message);
+            return;
+        }
+        String identity = report.executorUid == null ? getString(R.string.capability_unknown)
+                : report.hasRootIdentity() ? getString(R.string.capability_root_verified)
+                : getString(R.string.capability_not_root, report.executorUid);
+        String sixGhz;
+        switch (report.sixGhzState) {
+            case CHANNELS_REPORTED:
+                sixGhz = getString(R.string.capability_channels_reported, report.sixGhzChannels.toString());
+                break;
+            case NO_CHANNELS: sixGhz = getString(R.string.capability_no_channels); break;
+            case ROOT_REQUIRED: sixGhz = getString(R.string.capability_root_required); break;
+            default: sixGhz = getString(R.string.capability_unknown);
+        }
+        String observedAt = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+                .format(new java.util.Date(capabilityQuery.capturedAtMs()));
+        tvCapabilities.setText(getString(R.string.capabilities_result,
+                observedAt, identity, sixGhz, featureLabel(report.softapMlo), featureLabel(report.bridgedAp),
+                featureLabel(report.dbs), featureLabel(report.driverDualAp))
+                + (report.hasUnknownEvidence() ? "\n" + getString(R.string.capabilities_partial) : ""));
+    }
+
+    private String featureLabel(CapabilityReport.Feature feature) {
+        switch (feature) {
+            case REPORTED: return getString(R.string.capability_reported);
+            case NOT_REPORTED: return getString(R.string.capability_not_reported);
+            case ROOT_REQUIRED: return getString(R.string.capability_root_required);
+            default: return getString(R.string.capability_unknown);
+        }
+    }
+
+    private void copyCapabilities() {
+        if (!isForeground || operationBusy()) return;
+        // Recheck identity at click time; a disconnected channel cannot export a current report.
+        renderPrivilege(ShellUtils.getPrivilegeState());
+        CapabilityReport report = capabilityQuery.report();
+        if (report == null) return;
+        try {
+            String diagnostic = CapabilityJson.export(report, capabilityQuery.capturedAtMs());
+            ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (clipboard == null) throw new IllegalStateException("Clipboard unavailable");
+            clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.capabilities_title), diagnostic));
+            Toast.makeText(this, R.string.capabilities_copied, Toast.LENGTH_SHORT).show();
+        } catch (Exception ignored) {
+            Toast.makeText(this, R.string.capabilities_copy_failed, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void ensureWatchdogRunning(PrivilegeState expected) {
+        if (expected.backend != PrivilegeState.Backend.SHIZUKU
+                || expected.uid != PrivilegeState.SHELL_UID || isWatchdogStarted) return;
         ShellUtils.runCommand(
                 "if ! ps -ef | grep -v grep | grep -q 'shizuku_watchdog.sh'; then " +
                 "nohup /data/local/tmp/shizuku_watchdog.sh >/dev/null 2>&1 & echo 'WATCHDOG_SPAWNED'; " +
                 "else echo 'WATCHDOG_ALREADY_RUNNING'; fi",
                 new ShellUtils.OutputCallback() {
+                    private boolean reportedRunning;
+
                     @Override
                     public void onLine(String line) {
-                        if ("WATCHDOG_SPAWNED".equals(line) || "WATCHDOG_ALREADY_RUNNING".equals(line)) {
-                            logConsole(getString(R.string.log_watchdog_active));
-                        }
+                        reportedRunning |= "WATCHDOG_SPAWNED".equals(line)
+                                || "WATCHDOG_ALREADY_RUNNING".equals(line);
                     }
 
                     @Override
-                    public void onFinished(int exitCode) {}
+                    public void onFinished(int exitCode) {
+                        if (isDestroyed() || ShellUtils.getPrivilegeState() != expected) return;
+                        isWatchdogStarted = exitCode == 0 && reportedRunning;
+                        if (isWatchdogStarted) logConsole(getString(R.string.log_watchdog_active));
+                    }
 
                     @Override
-                    public void onError(Throwable t) {
+                    public void onError(Throwable error) {
+                        if (isDestroyed() || ShellUtils.getPrivilegeState() != expected) return;
                         isWatchdogStarted = false;
+                        logConsole(getString(R.string.log_cmd_failed, error.getMessage()));
                     }
                 });
     }
 
-    private void ensureDeployedAndRun(final String cmd, final boolean refreshAfter) {
-        if (!ShellUtils.hasShizukuPermission()) {
-            logConsole("[!] " + getString(R.string.warn_shizuku_permission));
-            checkShizukuStatus();
-            return;
-        }
-
-        if (!isDeployed) {
-            deployAssets();
-        }
-        runCommandInternal(cmd, refreshAfter);
+    private boolean acceptOperation(long generation) {
+        return !isDestroyed() && generation == operationGeneration;
     }
 
-    private void runCommandInternal(String cmd, final boolean refreshAfter) {
-        logConsole("$ " + cmd);
-        ShellUtils.runCommand(cmd, new ShellUtils.OutputCallback() {
-            @Override
-            public void onLine(String line) {
-                logConsole(line);
-            }
+    private boolean operationBusy() {
+        return operationInProgress || CONTROL.isBusy();
+    }
 
-            @Override
-            public void onFinished(int exitCode) {
-                logConsole(getString(R.string.log_cmd_finished, exitCode));
-                if (refreshAfter) {
-                    queryStatus();
+    private void ensureDeployedAndRun(String command, ControlOperationState.Kind kind) {
+        final PrivilegeState expected = ShellUtils.getPrivilegeState();
+        renderPrivilege(expected);
+        if (!expected.isReady()) {
+            logConsole(getString(R.string.warn_privilege_required));
+            return;
+        }
+        if (operationBusy()) return;
+        operationInProgress = true;
+        operationGeneration++;
+        final long request = CONTROL.begin(kind, expected, android.os.SystemClock.elapsedRealtime(), !isDeployed);
+        linkQuery.expire();
+        renderLinks();
+        clearClientTelemetry(HotspotCardState.Status.EXPIRED);
+        invalidateRuntimeSnapshot();
+        renderControlOperation();
+        updateActionAvailability();
+        if (isDeployed) {
+            runControlCommand(command, kind, request, expected);
+            return;
+        }
+        logConsole(getString(R.string.log_deploying));
+        ShellUtils.ensureAssets(this, new ShellUtils.OutputCallback() {
+            @Override public void onLine(String line) {
+                if (!isDestroyed() && CONTROL.owns(request)) logConsole(line);
+            }
+            @Override public void onFinished(int exitCode) {
+                if (!CONTROL.owns(request)) return;
+                boolean prepared = CONTROL.prepared(request, ShellUtils.getPrivilegeState(), exitCode == 0,
+                        ControlOperationState.Failure.OTHER, android.os.SystemClock.elapsedRealtime());
+                if (!prepared) {
+                    finishControlUi(false);
+                    return;
                 }
+                if (!isDestroyed()) {
+                    isDeployed = true;
+                    renderControlOperation();
+                }
+                ensureWatchdogRunning(expected);
+                runControlCommand(command, kind, request, expected);
             }
-
-            @Override
-            public void onError(Throwable t) {
-                logConsole(getString(R.string.log_cmd_failed, t.getMessage()));
+            @Override public void onError(Throwable error) {
+                if (!CONTROL.owns(request)) return;
+                CONTROL.failed(request, ShellUtils.getPrivilegeState(), controlFailure(error),
+                        android.os.SystemClock.elapsedRealtime());
+                if (!isDestroyed()) isDeployed = false;
+                finishControlUi(false);
             }
         });
+    }
+
+    private void runControlCommand(String command, ControlOperationState.Kind kind, long request, PrivilegeState expected) {
+        if (!isDestroyed()) logConsole("$ " + command);
+        ShellUtils.runCommand(command, kind == ControlOperationState.Kind.APPLY
+                ? ShellUtils.HOTSPOT_APPLY_TIMEOUT_MS : ShellUtils.COMMAND_TIMEOUT_MS,
+                new ShellUtils.OutputCallback() {
+            @Override public void onLine(String line) {
+                if (!isDestroyed() && CONTROL.owns(request)) logConsole(line);
+            }
+            @Override public void onFinished(int exitCode) {
+                if (!CONTROL.completed(request, ShellUtils.getPrivilegeState(), exitCode,
+                        android.os.SystemClock.elapsedRealtime())) return;
+                if (!isDestroyed()) logConsole(getString(exitCode == 0 ? R.string.log_cmd_finished
+                        : R.string.log_cmd_exit_failed, exitCode));
+                finishControlUi(kind != ControlOperationState.Kind.IDLE_TIMEOUT);
+            }
+            @Override public void onError(Throwable error) {
+                if (!CONTROL.failed(request, ShellUtils.getPrivilegeState(), controlFailure(error),
+                        android.os.SystemClock.elapsedRealtime())) return;
+                if (!isDestroyed()) logConsole(getString(R.string.log_cmd_failed, error.getMessage()));
+                finishControlUi(false);
+            }
+        });
+    }
+
+    private ControlOperationState.Failure controlFailure(Throwable error) {
+        if (error instanceof ShellSession.CommandTimeoutException) return ControlOperationState.Failure.TIMEOUT;
+        if (!ShellUtils.getPrivilegeState().isReady()) return ControlOperationState.Failure.CHANNEL_CHANGED;
+        return ControlOperationState.Failure.OTHER;
+    }
+
+    private void finishControlUi(boolean refreshAfter) {
+        // Shared facts are already recorded. A destroyed owner must not render or clear another Activity's lock.
+        if (isDestroyed()) return;
+        operationInProgress = false;
+        renderPrivilege(ShellUtils.getPrivilegeState());
+        updateActionAvailability();
+        if (refreshAfter && isForeground) queryStatus();
+    }
+
+    private void renderControlOperation() {
+        progressControl.setVisibility(CONTROL.isBusy() ? View.VISIBLE : View.GONE);
+        tvControlElapsed.setVisibility(CONTROL.kind() == null ? View.GONE : View.VISIBLE);
+        tvControlElapsed.setText(getString(CONTROL.isBusy() ? R.string.control_elapsed : R.string.control_duration,
+                CONTROL.elapsedSeconds(android.os.SystemClock.elapsedRealtime())));
+        int title = R.string.control_idle;
+        int detail = R.string.control_fact_hint;
+        switch (CONTROL.outcome()) {
+            case PREPARATION_FAILED:
+                title = R.string.control_preparation_failed;
+                detail = CONTROL.failure() == ControlOperationState.Failure.TIMEOUT
+                        || CONTROL.failure() == ControlOperationState.Failure.CHANNEL_CHANGED
+                        ? R.string.control_preparation_permission : R.string.control_not_submitted;
+                break;
+            case UNCONFIRMED:
+                title = CONTROL.failure() == ControlOperationState.Failure.TIMEOUT
+                        ? R.string.control_timeout : R.string.control_unconfirmed;
+                detail = R.string.control_verify_again;
+                break;
+            case COMMAND_FAILED:
+                tvControlStatus.setText(getString(R.string.control_exit_failed, CONTROL.exitCode()));
+                tvControlDetail.setText(R.string.control_failure_effects);
+                return;
+            case COMMAND_OK:
+                if (CONTROL.kind() == ControlOperationState.Kind.APPLY) {
+                    title = R.string.control_apply_verified;
+                    detail = R.string.control_discovery_unverified;
+                } else if (CONTROL.kind() == ControlOperationState.Kind.IDLE_TIMEOUT) {
+                    title = R.string.control_timeout_settings_done;
+                    detail = R.string.control_timeout_policy_unverified;
+                } else {
+                    title = R.string.control_stop_command_done;
+                    switch (CONTROL.stopReadback()) {
+                        case SYSTEM_RUNNING: detail = R.string.control_stop_still_running; break;
+                        case SNAPSHOT_NO_ACTIVE: detail = R.string.control_stop_no_active; break;
+                        case PENDING: detail = R.string.control_stop_readback_pending; break;
+                        default: detail = R.string.control_stop_readback_unknown;
+                    }
+                }
+                break;
+            case NONE:
+                if (CONTROL.isBusy()) {
+                    if (CONTROL.phase() == ControlOperationState.Phase.PREPARING) title = R.string.control_preparing;
+                    else if (CONTROL.kind() == ControlOperationState.Kind.APPLY) title = R.string.control_applying;
+                    else if (CONTROL.kind() == ControlOperationState.Kind.STOP) title = R.string.control_stopping;
+                    else title = R.string.control_setting_timeout;
+                    detail = R.string.control_waiting;
+                }
+                break;
+        }
+        tvControlStatus.setText(title);
+        tvControlDetail.setText(detail);
     }
 
     private void queryStatus() {
-        String statusCmd = "/data/local/tmp/wifi7core status --json";
-
-        final StringBuilder sb = new StringBuilder();
-        ShellUtils.runCommand(statusCmd, new ShellUtils.OutputCallback() {
+        if (isDestroyed() || !isForeground || operationBusy() || statusQueryInProgress) return;
+        PrivilegeState expected = ShellUtils.getPrivilegeState();
+        renderPrivilege(expected);
+        if (!expected.isReady()) return;
+        final long generation = ++statusQueryGeneration;
+        final long controlRequest = CONTROL.token();
+        statusQueryInProgress = true;
+        updateActionAvailability();
+        final StringBuilder output = new StringBuilder();
+        ShellUtils.runCommand("/data/local/tmp/wifi7core status --json", new ShellUtils.OutputCallback() {
             @Override
             public void onLine(String line) {
-                sb.append(line).append("\n");
+                output.append(line).append("\n");
             }
 
             @Override
             public void onFinished(int exitCode) {
-                parseAndUpdateStatus(sb.toString());
+                if (!acceptStatusResult(generation, expected)) return;
+                Boolean running = null;
+                if (exitCode == 0) running = parseAndUpdateStatus(output.toString());
+                else showStatusQueryFailure();
+                CONTROL.observedStop(controlRequest, expected, running);
+                renderControlOperation();
             }
 
             @Override
-            public void onError(Throwable t) {
-                tvHotspotState.setText(R.string.state_query_failed);
-                tvHotspotState.setBackgroundResource(R.drawable.md_badge_gray);
-                tvHotspotState.setTextColor(Color.parseColor("#F2B8B5"));
+            public void onError(Throwable error) {
+                if (!acceptStatusResult(generation, expected)) return;
+                showStatusQueryFailure();
+                CONTROL.observedStop(controlRequest, expected, null);
+                renderControlOperation();
             }
         });
     }
 
-    private void parseAndUpdateStatus(String raw) {
-        if (raw == null) return;
+    private boolean acceptStatusResult(long generation, PrivilegeState expected) {
+        if (isDestroyed() || !isForeground || generation != statusQueryGeneration) return false;
+        statusQueryInProgress = false;
+        PrivilegeState current = ShellUtils.getPrivilegeState();
+        renderPrivilege(current);
+        updateActionAvailability();
+        return current == expected && current.isReady();
+    }
+
+    private Boolean parseAndUpdateStatus(String raw) {
+        if (raw == null) { showStatusQueryFailure(); return null; }
         try {
             int start = raw.indexOf('{');
             int end = raw.lastIndexOf('}');
             if (start != -1 && end != -1 && end > start) {
                 String jsonStr = raw.substring(start, end + 1);
                 JSONObject json = new JSONObject(jsonStr);
-                boolean isRunning = json.optBoolean("is_running", false);
+                if (!json.has("is_running") || !(json.get("is_running") instanceof Boolean)) {
+                    showStatusQueryFailure();
+                    return null;
+                }
+                // A working status runtime should be reused, not redeployed on page open.
+                isDeployed = true;
+                queryChannelOptions(currentRadio.selectedBand.key + ":" + currentRadio.selectedBandwidth);
+                boolean isRunning = json.getBoolean("is_running");
                 String ssid = json.optString("ssid", "--");
-                int phyRate = json.optInt("phy_rate_mbps", 0);
-                int widthMhz = json.optInt("bandwidth_mhz", 0);
                 int channel = json.optInt("channel", 0);
                 int freq = json.optInt("frequency", 0);
-                boolean wifi7 = json.optBoolean("wifi7", false);
-                boolean wifi6 = json.optBoolean("wifi6", false);
                 String sec = json.optString("security", "");
 
                 if (isRunning) {
@@ -655,40 +1329,21 @@ public class MainActivity extends Activity {
 
                 tvHotspotSsid.setText(ssid);
 
-                // Metric 1: Rate & Bandwidth
-                if (isRunning && phyRate > 0) {
-                    tvMetricRate.setText(getString(R.string.rate_mbps_pattern, phyRate));
-                    tvMetricWidth.setText(widthMhz > 0 ? (widthMhz + " MHz") : getString(R.string.bw_desc_adaptive));
-                } else {
-                    tvMetricRate.setText(R.string.placeholder_dash);
-                    tvMetricWidth.setText(R.string.placeholder_dash);
-                }
-
                 // Metric 2: Band & Channel
                 if (isRunning && (freq > 0 || channel > 0)) {
-                    String bandTitle = getString(freq >= 5950 ? R.string.band_6g_channel_pattern : (freq >= 5000 ? R.string.band_5g_channel_pattern : R.string.band_24g_channel_pattern), channel);
-                    tvMetricChannel.setText(bandTitle);
-                    tvMetricBand.setText(freq > 0 ? getString(R.string.freq_mhz_pattern, freq) : getString(R.string.channel_prefix_pattern, channel));
+                    int bandLabel;
+                    switch (FrameworkChannelState.bandFromFrequency(freq)) {
+                        case GHZ_24: bandLabel = R.string.band_24g_channel_pattern; break;
+                        case GHZ_5: bandLabel = R.string.band_5g_channel_pattern; break;
+                        case GHZ_6: bandLabel = R.string.band_6g_channel_pattern; break;
+                        default: bandLabel = R.string.channel_prefix_pattern;
+                    }
+                    tvMetricChannel.setText(channel > 0 ? getString(bandLabel, channel) : getString(R.string.placeholder_dash));
+                    tvMetricBand.setText(freq > 0 ? getString(R.string.freq_mhz_pattern, freq)
+                            : getString(R.string.runtime_band_unknown));
                 } else {
                     tvMetricChannel.setText(R.string.placeholder_dash);
                     tvMetricBand.setText(R.string.placeholder_dash);
-                }
-
-                // Metric 3: Protocol
-                if (isRunning) {
-                    if (wifi7) {
-                        tvMetricProto.setText(R.string.proto_wifi_7);
-                        tvMetricQam.setText(R.string.proto_desc_wifi7);
-                    } else if (wifi6) {
-                        tvMetricProto.setText(R.string.proto_wifi_6);
-                        tvMetricQam.setText(R.string.proto_desc_wifi6);
-                    } else {
-                        tvMetricProto.setText(R.string.proto_wifi_5);
-                        tvMetricQam.setText(R.string.proto_desc_wifi5);
-                    }
-                } else {
-                    tvMetricProto.setText(R.string.placeholder_dash);
-                    tvMetricQam.setText(R.string.placeholder_dash);
                 }
 
                 // Metric 4: Security
@@ -710,142 +1365,186 @@ public class MainActivity extends Activity {
                     tvMetricSecurity.setText(R.string.placeholder_dash);
                     tvMetricSecDesc.setText(R.string.placeholder_dash);
                 }
-                return;
+                return isRunning;
             }
         } catch (Throwable ignored) {}
 
-        parseAndUpdateStatusLegacy(raw);
+        showStatusQueryFailure();
+        return null;
     }
 
-    private void parseAndUpdateStatusLegacy(String raw) {
-        boolean isRunning = false;
-        int freq = 0;
-        int bandwidth = 0;
-        String ssid = "--";
-        int channel = 0;
-        int securityType = -1;
-        boolean beEnabled = false;
-        boolean axEnabled = false;
+    private void clearClientTelemetry(HotspotCardState.Status reason) {
+        clientQueryGeneration++;
+        clientQueryInProgress = false;
+        clientCards.clear(reason);
+        renderClientCards();
+    }
 
-        if (raw.contains("SoftApInfo{") && (raw.contains("frequency=") || raw.contains("wlan"))) {
-            isRunning = true;
-            Matcher mFreq = Pattern.compile("frequency=\\s*(\\d+)").matcher(raw);
-            if (mFreq.find()) {
-                freq = Integer.parseInt(mFreq.group(1));
+    private void queryClients() {
+        if (!isForeground || isDestroyed() || operationBusy() || clientQueryInProgress) return;
+        PrivilegeState expected = ShellUtils.getPrivilegeState();
+        if (!expected.isReady() || expected.uid != PrivilegeState.ROOT_UID) {
+            clearClientTelemetry(HotspotCardState.Status.ROOT_REQUIRED);
+            return;
+        }
+        final long startedAt = android.os.SystemClock.elapsedRealtime();
+        if (startedAt - lastClientRequestMs < 1000) return;
+        lastClientRequestMs = startedAt;
+        clientQueryInProgress = true;
+        final long generation = ++clientQueryGeneration;
+        final StringBuilder output = new StringBuilder();
+        ShellUtils.runCommand("/data/local/tmp/wifi7core clients --json", new ShellUtils.OutputCallback() {
+            @Override public void onLine(String line) { output.append(line).append('\n'); }
+            @Override public void onFinished(int code) {
+                if (!acceptClientResult(generation, expected)) return;
+                if (code != 0) {
+                    clearClientTelemetry(HotspotCardState.Status.UNAVAILABLE);
+                    return;
+                }
+                parseClientTelemetry(output.toString(), startedAt);
             }
-            Matcher mBw = Pattern.compile("bandwidth=\\s*(\\d+)").matcher(raw);
-            if (mBw.find()) {
-                bandwidth = Integer.parseInt(mBw.group(1));
+            @Override public void onError(Throwable error) {
+                if (acceptClientResult(generation, expected)) {
+                    clearClientTelemetry(HotspotCardState.Status.UNAVAILABLE);
+                }
             }
+        });
+    }
+
+    private boolean acceptClientResult(long generation, PrivilegeState expected) {
+        if (!isForeground || isDestroyed() || generation != clientQueryGeneration) return false;
+        clientQueryInProgress = false;
+        PrivilegeState current = ShellUtils.getPrivilegeState();
+        if (current != expected || !current.isReady() || current.uid != PrivilegeState.ROOT_UID) {
+            clearClientTelemetry(HotspotCardState.Status.ROOT_REQUIRED);
+            return false;
+        }
+        return true;
+    }
+
+    private void parseClientTelemetry(String raw, long startedAt) {
+        try {
+            JSONObject json = new JSONObject(raw.trim());
+            if (json.getInt("schema_version") != 1) throw new IllegalArgumentException("client schema");
+            String state = json.getString("status");
+            if (!"ready".equals(state)) {
+                HotspotCardState.Status reason = "root_required".equals(state)
+                        ? HotspotCardState.Status.ROOT_REQUIRED : ("no_ap".equals(state)
+                        ? HotspotCardState.Status.NO_AP : HotspotCardState.Status.UNAVAILABLE);
+                clearClientTelemetry(reason);
+                return;
+            }
+            org.json.JSONArray array = json.getJSONArray("clients");
+            java.util.ArrayList<HotspotCardState.Peer> peers = new java.util.ArrayList<>();
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject peer = array.getJSONObject(i);
+                peers.add(new HotspotCardState.Peer(peer.getString("interface"), peer.getString("mac"),
+                        peer.getLong("connected_seconds"), peer.optLong("tx_kbps", 0),
+                        peer.optLong("rx_kbps", 0), peer.optLong("tx_packets", -1),
+                        peer.optLong("rx_packets", -1), peer.optString("protocol", ""),
+                        peer.optString("protocol_evidence", "")));
+            }
+            long now = android.os.SystemClock.elapsedRealtime();
+            long wallAge = System.currentTimeMillis() - json.getLong("sampled_at_ms");
+            // Both clocks must be plausible. Monotonic round-trip also includes shell queue delay.
+            long age = wallAge < -1000 ? HotspotCardState.MAX_AGE_MS
+                    : Math.max(now - startedAt, Math.max(0, wallAge));
+            clientCards.update(peers, now, age);
+            renderClientCards();
+        } catch (org.json.JSONException | IllegalArgumentException error) {
+            clearClientTelemetry(HotspotCardState.Status.UNAVAILABLE);
+        }
+    }
+
+    private void showClientPicker() {
+        List<HotspotCardState.Peer> peers = clientCards.peers();
+        if (peers.size() < 2) return;
+        String[] labels = new String[peers.size()];
+        String[] keys = new String[peers.size()];
+        for (int i = 0; i < peers.size(); i++) {
+            labels[i] = peers.get(i).mac + " · " + peers.get(i).interfaceName;
+            keys[i] = peers.get(i).key;
+        }
+        new AlertDialog.Builder(this).setTitle(R.string.client_choose)
+                .setItems(labels, (dialog, which) -> {
+                    clientCards.select(keys[which]);
+                    renderClientCards();
+                }).show();
+    }
+
+    /** Only this renderer owns the client protocol and PHY cards. AP reports cannot overwrite them. */
+    private void renderClientCards() {
+        HotspotCardState.Peer peer = clientCards.selected();
+        if (peer == null) {
+            for (TextView value : new TextView[]{tvMetricRate, tvMetricWidth, tvMetricProto, tvMetricQam}) {
+                setCardText(value, R.string.placeholder_dash);
+            }
+            int reason;
+            switch (clientCards.status()) {
+                case ROOT_REQUIRED: reason = R.string.client_root_required; break;
+                case NO_AP: reason = R.string.rate_evidence_stopped; break;
+                case NO_CLIENT: reason = R.string.client_none; break;
+                case EXPIRED: reason = R.string.client_expired; break;
+                default: reason = R.string.rate_evidence_unavailable; break;
+            }
+            setCardText(tvRateEvidence, reason);
+            tvRateEvidence.setClickable(false);
+            return;
+        }
+        setCardText(tvMetricRate, getString(R.string.client_rates, formatPhyRate(peer.txKbps), formatPhyRate(peer.rxKbps)));
+        setCardText(tvMetricWidth, getString(R.string.client_directions,
+                rateActivity(peer.txKbps, peer.txUpdated), rateActivity(peer.rxKbps, peer.rxUpdated)));
+        int protocol = R.string.report_protocol_unknown;
+        if ("wifi7".equals(peer.protocol)) protocol = R.string.proto_wifi_7;
+        else if ("wifi6".equals(peer.protocol)) protocol = R.string.proto_wifi_6;
+        else if ("wifi5".equals(peer.protocol)) protocol = R.string.proto_wifi_5;
+        setCardText(tvMetricProto, protocol);
+        setCardText(tvMetricQam, protocol == R.string.report_protocol_unknown
+                ? R.string.client_protocol_unverified
+                : ("kernel_rate".equals(peer.protocolEvidence)
+                ? R.string.client_protocol_kernel : R.string.client_protocol_eht_frames));
+        setCardText(tvRateEvidence, getString(R.string.client_selected, peer.mac, peer.interfaceName)
+                + "\n" + getString(R.string.client_phy_explanation)
+                + (clientCards.peers().size() > 1 ? "\n" + getString(R.string.client_choose_count, clientCards.peers().size()) : ""));
+        tvRateEvidence.setClickable(clientCards.peers().size() > 1);
+    }
+
+    private void setCardText(TextView view, int resourceId) {
+        setCardText(view, getString(resourceId));
+    }
+
+    private void setCardText(TextView view, String text) {
+        if (!text.contentEquals(view.getText())) view.setText(text);
+    }
+
+    private String formatPhyRate(long kbps) {
+        return kbps > 0 ? String.format(Locale.getDefault(), "%.1f", kbps / 1000.0)
+                : getString(R.string.placeholder_dash);
+    }
+
+    private String rateActivity(long kbps, boolean updated) {
+        return getString(kbps <= 0 ? R.string.client_no_sample
+                : (updated ? R.string.client_updated : R.string.client_last_frame));
+    }
+
+    private void showStatusQueryFailure() {
+        invalidateRuntimeSnapshot();
+        tvHotspotState.setText(R.string.state_query_failed);
+        tvHotspotState.setTextColor(Color.parseColor("#F2B8B5"));
+    }
+
+    private void invalidateRuntimeSnapshot() {
+        statusQueryGeneration++;
+        statusQueryInProgress = false;
+        tvHotspotSsid.setText(R.string.placeholder_dash);
+        tvHotspotState.setText(R.string.state_pending);
+        tvHotspotState.setBackgroundResource(R.drawable.md_badge_gray);
+        tvHotspotState.setTextColor(getColor(R.color.md_theme_on_surface_variant));
+        for (TextView value : new TextView[]{tvMetricChannel,
+                tvMetricBand, tvMetricSecurity, tvMetricSecDesc}) {
+            value.setText(R.string.placeholder_dash);
         }
 
-        Matcher mSsid = Pattern.compile("ssid\\s*=\\s*\"([^\"]+)\"").matcher(raw);
-        if (mSsid.find()) {
-            ssid = mSsid.group(1);
-        }
-
-        Matcher mChan = Pattern.compile("Channels\\s*=\\s*\\{[^=]*=(\\d+)\\}").matcher(raw);
-        if (mChan.find()) {
-            channel = Integer.parseInt(mChan.group(1));
-        }
-
-        Matcher mSec = Pattern.compile("SecurityType\\s*=\\s*(\\d+)").matcher(raw);
-        if (mSec.find()) {
-            securityType = Integer.parseInt(mSec.group(1));
-        }
-
-        if (raw.contains("Ieee80211beEnabled = true")) {
-            beEnabled = true;
-        }
-        if (raw.contains("Ieee80211axEnabled = true")) {
-            axEnabled = true;
-        }
-
-        // Update State Header
-        if (isRunning) {
-            tvHotspotState.setText(R.string.state_running);
-            tvHotspotState.setBackgroundResource(R.drawable.md_badge_green);
-            tvHotspotState.setTextColor(Color.parseColor("#6DD58C"));
-        } else {
-            tvHotspotState.setText(R.string.state_stopped);
-            tvHotspotState.setBackgroundResource(R.drawable.md_badge_gray);
-            tvHotspotState.setTextColor(Color.parseColor("#938F99"));
-        }
-
-        tvHotspotSsid.setText(ssid);
-
-        String rateStr = getString(R.string.placeholder_dash);
-        String widthDetail = getString(R.string.placeholder_dash);
-        if (bandwidth == 11) {
-            rateStr = getString(R.string.rate_mbps_pattern, 5764);
-            widthDetail = getString(R.string.bw_desc_320m);
-        } else if (bandwidth == 6) {
-            rateStr = getString(R.string.rate_mbps_pattern, beEnabled ? 2882 : 2402);
-            widthDetail = getString(R.string.bw_desc_160m);
-        } else if (bandwidth == 4) {
-            rateStr = getString(R.string.rate_mbps_pattern, beEnabled ? 1441 : 1201);
-            widthDetail = getString(R.string.bw_desc_80m);
-        } else if (bandwidth == 3) {
-            rateStr = getString(R.string.rate_mbps_pattern, beEnabled ? 688 : 574);
-            widthDetail = getString(R.string.bw_desc_40m);
-        } else if (bandwidth == 2) {
-            rateStr = getString(R.string.rate_mbps_pattern, beEnabled ? 344 : 287);
-            widthDetail = getString(R.string.bw_desc_20m);
-        } else if (isRunning) {
-            rateStr = getString(R.string.rate_mbps_pattern, 1201);
-            widthDetail = getString(R.string.bw_desc_adaptive);
-        }
-        tvMetricRate.setText(rateStr);
-        tvMetricWidth.setText(widthDetail);
-
-        // Metric 2: Band & Channel
-        String bandTitle = getString(R.string.placeholder_dash);
-        String bandDetail = getString(R.string.placeholder_dash);
-        if (freq >= 5950) {
-            int ch = channel > 0 ? channel : (freq - 5950) / 5 + 1;
-            bandTitle = getString(R.string.band_6g_channel_pattern, ch);
-            bandDetail = getString(R.string.band_desc_6g_pattern, freq);
-        } else if (freq >= 5000) {
-            int ch = channel > 0 ? channel : (freq - 5000) / 5;
-            bandTitle = getString(R.string.band_5g_channel_pattern, ch);
-            bandDetail = getString(R.string.freq_mhz_pattern, freq);
-        } else if (freq >= 2400) {
-            int ch = channel > 0 ? channel : (freq - 2407) / 5;
-            bandTitle = getString(R.string.band_24g_channel_pattern, ch);
-            bandDetail = getString(R.string.freq_mhz_pattern, freq);
-        } else if (channel > 0) {
-            bandTitle = getString(channel > 14 ? R.string.band_5g_channel_pattern : R.string.band_24g_channel_pattern, channel);
-            bandDetail = getString(R.string.channel_prefix_pattern, channel);
-        }
-        tvMetricChannel.setText(bandTitle);
-        tvMetricBand.setText(bandDetail);
-
-        // Metric 3: Protocol
-        if (beEnabled) {
-            tvMetricProto.setText(R.string.proto_wifi_7);
-            tvMetricQam.setText(R.string.proto_desc_wifi7);
-        } else if (axEnabled) {
-            tvMetricProto.setText(R.string.proto_wifi_6);
-            tvMetricQam.setText(R.string.proto_desc_wifi6);
-        } else {
-            tvMetricProto.setText(R.string.proto_wifi_5);
-            tvMetricQam.setText(R.string.proto_desc_wifi5);
-        }
-
-        // Metric 4: Security
-        if (securityType == 3) {
-            tvMetricSecurity.setText(R.string.sec_wpa3_sae);
-            tvMetricSecDesc.setText(R.string.metric_sec_desc_wpa3);
-        } else if (securityType == 2) {
-            tvMetricSecurity.setText(R.string.sec_wpa2_psk);
-            tvMetricSecDesc.setText(R.string.metric_sec_desc_wpa2);
-        } else if (securityType == 0) {
-            tvMetricSecurity.setText(R.string.sec_open);
-            tvMetricSecDesc.setText(R.string.metric_sec_desc_open);
-        } else {
-            tvMetricSecurity.setText(R.string.sec_mixed);
-            tvMetricSecDesc.setText(R.string.metric_sec_desc_mixed);
-        }
     }
 
     private void logConsole(String text) {

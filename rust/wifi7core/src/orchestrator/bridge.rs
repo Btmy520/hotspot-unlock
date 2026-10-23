@@ -78,6 +78,19 @@ mod tests {
     }
 
     #[test]
+    fn explicit_primary_reaches_bridge_without_reopening_the_candidate_set() {
+        let profile = crate::domain::RadioProfile {
+            channel: Some(40),
+            ..Default::default()
+        };
+        let payload = ApplyPayload::from_profile(&profile, &[36, 40, 44, 48], None).expect("valid primary");
+        let cmd = bridge_command("/data/local/tmp/binderbridge.dex", &BridgeRequest::Apply(payload))
+            .expect("command");
+        assert!(cmd.contains(r#""allowed_acs_channels":[40]"#));
+        assert!(cmd.contains(r#""channel":0"#));
+    }
+
+    #[test]
     fn output_check_flags_embedded_java_exception() {
         let bad = Output {
             status: 0,
@@ -95,5 +108,18 @@ mod tests {
             stderr: String::new(),
         };
         assert!(check_bridge_output(&good).is_ok());
+    }
+
+    #[test]
+    fn channels_wire_contract_uses_scanner_band_and_explicit_unsupported_response() {
+        // Scanner's 6 GHz mask is 8; SoftApConfiguration's 6 GHz flag is 4.
+        let command = bridge_command("/test.dex", &BridgeRequest::Channels { scanner_band: 8 })
+            .expect("channel query command");
+        assert!(command.ends_with(r#"'{"op":"channels","scanner_band":8}'"#));
+        let unsupported = Output {
+            stdout: r#"{"unsupported":true}"#.into(),
+            ..Output::default()
+        };
+        assert!(check_bridge_output(&unsupported).is_ok());
     }
 }

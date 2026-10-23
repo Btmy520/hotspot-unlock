@@ -1,14 +1,8 @@
 //! 【第 3 层 · 编排层】应用射频配置并拉起热点用例（ApplyRfProfileUseCase）。
 //!
-//! 完整贯穿 8 步类型安全编排流水线：
-//! 1. `detect` 设备识别与适配器选择
-//! 2. `normalize` 强制规则（如 6G 强制 WPA3）与合规校验
-//! 3. `pre_configure` 厂商射频功率放大器解锁例程注入
-//! 4. `plan` 基础连续信道集规划（纯函数）
-//! 5. `refine` 厂商特性信道过滤
-//! 6. `stop` 释放旧热点与射频占用
-//! 7. `commit` 组装强类型 JSON 载荷并调用 Binder 桥接执行
-//! 8. `post_configure` 厂商后置防休眠配置锁定
+//! 流水线：设备识别 → 权限/配置校验 → 信道规划与厂商过滤 → 构建负载 →
+//! 厂商前置配置 → 框架覆盖配置 → Binder 提交并重启 → 厂商后置配置 → 实测射频核对。
+//! 纯配置校验在修改设备前完成；实际信道与频宽核对通过后才返回成功。
 
 use crate::domain::{Band, ChannelPlanner, RadioProfile};
 use crate::exec::PrivilegeExecutor;
@@ -27,7 +21,7 @@ pub struct ApplySummary {
     pub device_model: String,
     /// 匹配的厂商适配器标识
     pub adapter_name: &'static str,
-    /// 最终下发给 hostapd 的信道集合
+    /// Requested ACS candidates; firmware may override them before runtime correction.
     pub planned_channels: Vec<u8>,
     /// 是否保持 ACS 开启
     pub uses_acs: bool,
@@ -35,6 +29,8 @@ pub struct ApplySummary {
     pub single_channel: Option<u8>,
     /// 信道频宽 (MHz)
     pub bandwidth_mhz: u16,
+    /// Radio confirmed by consecutive samples after startup.
+    pub verified_radio: crate::status::HotspotState,
     /// 理论最大 PHY 协商速率 (Mbps)
     pub phy_rate_mbps: u16,
 }
@@ -70,6 +66,15 @@ impl ApplyRfProfileUseCase {
         passphrase: Option<String>,
         executor: &dyn PrivilegeExecutor,
     ) -> Result<ApplySummary, OrchestratorError> {
+        // Check the identity in the selected executor, never the desktop host UID.
+        // A failed or unrecognized response must not reach any configuration write.
+        if profile.band == Band::B6G {
+            let identity = executor.exec("id -u")?;
+            if !identity.success() || identity.stdout.trim() != "0" {
+                return Err(OrchestratorError::RootRequired);
+            }
+        }
+
         // Step 1: 设备特征识别与适配器决策
         let dev = DeviceInfo::from_executor(executor)?;
         let adapter = detect_adapter(&dev);
@@ -78,14 +83,29 @@ impl ApplyRfProfileUseCase {
         let normalized = profile.normalized();
         normalized.validate()?;
 
-        // Step 3: 厂商前置解锁（如 ColorOS routine 101）
-        adapter.pre_configure(&normalized, executor)?;
-
-        // Step 4: 基础信道规划（纯函数）
+        // Plan and validate the payload before touching the running radio.
         let base_channels = ChannelPlanner::plan(&normalized);
-
-        // Step 5: 厂商合规/硬件过滤细化
-        let refined_channels = adapter.refine_channels(base_channels, &normalized);
+        let vendor_channels = adapter.refine_channels(base_channels, &normalized);
+        let available = super::query_channels(&normalized, &self.bridge_path, executor)?;
+        let refined_channels: Vec<u8> = available
+            .into_iter()
+            .filter(|channel| vendor_channels.contains(channel))
+            .collect();
+        if refined_channels.is_empty() {
+            return Err(OrchestratorError::RadioVerification(
+                "No usable SAP channels for this band/width / 当前频段和带宽没有可用热点信道，未修改热点"
+                    .into(),
+            ));
+        }
+        let payload = ApplyPayload::from_profile(&normalized, &refined_channels, passphrase)?;
+        let planned_channels = if payload.allowed_acs_channels.is_empty() {
+            normalized
+                .channel
+                .map_or_else(|| refined_channels.clone(), |ch| vec![ch])
+        } else {
+            payload.allowed_acs_channels.clone()
+        };
+        adapter.pre_configure(&normalized, executor)?;
 
         // 系统框架级覆盖配置注入（开启 Wi-Fi 7、DFS 信道支持及 6GHz 频段）
         executor.exec_quiet(
@@ -94,31 +114,26 @@ impl ApplyRfProfileUseCase {
         executor.exec_quiet(
             "cmd wifi force-overlay-config-value bool config_wifiSoftapAcsIncludeDfs enabled true",
         );
-        if normalized.band == Band::B6G {
-            executor.exec_quiet(
-                "cmd wifi force-overlay-config-value bool config_wifiSoftap6ghzSupported enabled true",
-            );
-        }
+        // The bridge validates/builds the new configuration before stopping the old AP.
+        // Avoid a separate stop here: an unsupported setter must not tear down service.
 
-        // Step 6: 关停旧热点与释放旧射频绑定（best-effort，幂等；
-        // 桥内 handleApply 启动前亦会再 stop 一次并休眠 600ms 等待射频释放）
-        let stop_cmd = bridge_command(&self.bridge_path, &BridgeRequest::Stop)?;
-        executor.exec_quiet(&stop_cmd);
-
-        // Step 7: 组装强类型 JSON 协议载荷并经由 Binder 桥接下发
-        let payload = ApplyPayload::from_profile(&normalized, refined_channels, passphrase);
+        // 经由 Binder 桥接提交已校验的强类型 JSON 负载
         let start_cmd = bridge_command(&self.bridge_path, &BridgeRequest::Apply(payload))?;
 
         let out = executor.exec_checked(&start_cmd)?;
         check_bridge_output(&out)?;
 
-        // Step 8: 厂商后置补偿逻辑（如防休眠锁定）
+        // 厂商后置补偿逻辑（如防休眠锁定）
         adapter.post_configure(executor)?;
 
+        adapter.settle_radio(&normalized, executor)?;
+        let verified_radio = super::verify::verify_radio(normalized, executor)?;
+
         Ok(ApplySummary {
+            verified_radio,
             device_model: dev.model,
             adapter_name: adapter.name(),
-            planned_channels: refined_channels.to_vec(),
+            planned_channels,
             uses_acs: normalized.channel_strategy().uses_acs(),
             single_channel: normalized.channel,
             bandwidth_mhz: normalized.bandwidth.mhz(),
@@ -138,15 +153,16 @@ mod tests {
     fn pipeline_executes_all_steps_in_sequence() {
         let exec = MockExecutor::new()
             // Step 1: DeviceInfo
+            .on_ok(crate::status::DUMPSYS_STATUS_CMD, "mCurrentSoftApInfoMap {wlan2=SoftApInfo{bandwidth= 6, frequency= 5220, wifiStandard= 6}}")
             .on("getprop ro.product.brand", Output { status: 0, stdout: "OPPO\n".into(), stderr: String::new() })
             .on("getprop ro.product.model", Output { status: 0, stdout: "PHY120\n".into(), stderr: String::new() })
             .on("getprop ro.product.manufacturer", Output { status: 0, stdout: "OPPO\n".into(), stderr: String::new() })
             .on("getprop ro.soc.manufacturer", Output { status: 0, stdout: "QTI\n".into(), stderr: String::new() })
             .on("getprop ro.board.platform", Output { status: 0, stdout: "pineapple\n".into(), stderr: String::new() })
+            // Capability query must complete before any mutation.
+            .on_ok("app_process -Djava.class.path=/data/local/tmp/binderbridge.dex /data/local/tmp com.btmy.wifi7hotspot.binderbridge.Main '{\"op\":\"channels\"", "[5180,5200,5220,5240,5260,5280,5300,5320]")
             // Step 3: Oplus pre_configure
             .on("settings put secure wifi_cap_center_debug_routine 101", Output::default())
-            // Step 6: Stop old hotspot
-            .on("app_process -Djava.class.path=/data/local/tmp/binderbridge.dex /data/local/tmp com.btmy.wifi7hotspot.binderbridge.Main '{\"op\":\"stop\"}'", Output::default())
             // Step 7: Start hotspot via binder bridge
             .on("app_process -Djava.class.path=/data/local/tmp/binderbridge.dex /data/local/tmp com.btmy.wifi7hotspot.binderbridge.Main '{\"op\":\"apply\"", Output { status: 0, stdout: "[OK] Hotspot started\n".into(), stderr: String::new() })
             // Step 8: Oplus post_configure (anti-sleep)
@@ -195,5 +211,117 @@ mod tests {
             .expect_err("must fail validation");
 
         assert!(matches!(err, OrchestratorError::ValidationMulti(_)));
+    }
+    #[test]
+    fn unavailable_or_unknown_sap_channels_never_change_radio_configuration() {
+        for response in ["[]", "[5260]", "Permission is required."] {
+            let exec = MockExecutor::new().on_ok("app_process", response);
+            let profile = RadioProfile {
+                channel: Some(40),
+                ..RadioProfile::default()
+            };
+            assert!(ApplyRfProfileUseCase::default()
+                .execute(&profile, None, &exec)
+                .is_err());
+            assert!(exec
+                .commands()
+                .iter()
+                .all(|command| command.starts_with("getprop ") || command.contains(r#""op":"channels""#)));
+        }
+    }
+
+    #[test]
+    fn six_ghz_rejects_nonroot_failed_or_unknown_identity_before_any_other_command() {
+        for (status, identity) in [
+            (0, "2000\n"),
+            (0, "1000\n"),
+            (0, ""),
+            (0, "uid=0(root)"),
+            (1, "0\n"),
+        ] {
+            let exec = MockExecutor::new().on(
+                "id -u",
+                Output {
+                    status,
+                    stdout: identity.into(),
+                    stderr: String::new(),
+                },
+            );
+            let profile = RadioProfile {
+                band: Band::B6G,
+                ..RadioProfile::default()
+            };
+            let error = ApplyRfProfileUseCase::default()
+                .execute(&profile, None, &exec)
+                .expect_err("6 GHz requires a verified root executor");
+            assert!(matches!(error, OrchestratorError::RootRequired));
+            assert_eq!(exec.commands(), vec!["id -u"]);
+        }
+    }
+
+    #[test]
+    fn six_ghz_root_still_requires_usable_channels_before_any_write() {
+        let exec = MockExecutor::new()
+            .on_ok("id -u", "0\n")
+            .on_ok("app_process", "[]");
+        let profile = RadioProfile {
+            band: Band::B6G,
+            ..RadioProfile::default()
+        };
+        let error = ApplyRfProfileUseCase::default()
+            .execute(&profile, None, &exec)
+            .expect_err("root does not manufacture usable SAP channels");
+        assert!(matches!(error, OrchestratorError::RadioVerification(_)));
+        assert!(exec.commands().iter().all(|command| command == "id -u"
+            || command.starts_with("getprop ")
+            || command.contains(r#""op":"channels""#)));
+    }
+
+    #[test]
+    fn six_ghz_root_uses_existing_usable_channels_without_country_override() {
+        let exec = MockExecutor::new().on_ok("id -u", "0\n")
+            .on_ok("app_process -Djava.class.path=/data/local/tmp/binderbridge.dex /data/local/tmp com.btmy.wifi7hotspot.binderbridge.Main '{\"op\":\"channels\"", "[5955,5975,5995,6015]")
+            .on_ok("app_process -Djava.class.path=/data/local/tmp/binderbridge.dex /data/local/tmp com.btmy.wifi7hotspot.binderbridge.Main '{\"op\":\"apply\"", "[OK] Hotspot configuration accepted")
+            .on_ok(crate::status::DUMPSYS_STATUS_CMD,
+                "mCurrentSoftApInfoMap {wlan2=SoftApInfo{bandwidth= 4, frequency= 5975, wifiStandard= 6}}");
+        let profile = RadioProfile {
+            band: Band::B6G,
+            bandwidth: Bandwidth::W80,
+            ..RadioProfile::default()
+        };
+        let summary = ApplyRfProfileUseCase::default()
+            .execute(&profile, None, &exec)
+            .expect("supported root-only single-band path");
+        assert_eq!(summary.verified_radio.frequency, 5975);
+        assert_eq!(summary.planned_channels, vec![1, 5, 9, 13]);
+        let commands = exec.commands();
+        assert_eq!(commands.first().map(String::as_str), Some("id -u"));
+        assert!(!commands.iter().any(|command| command.contains("country")
+            || command.starts_with("setprop ")
+            || command.starts_with("am broadcast ")));
+    }
+
+    #[test]
+    fn unsupported_api_with_empty_current_6g_capability_stops_before_all_writes() {
+        let exec = MockExecutor::new()
+            .on_ok("id -u", "0\n")
+            .on_ok("app_process", r#"{"unsupported":true}"#)
+            .on_ok(
+                "dumpsys wifi",
+                include_str!("../../tests/fixtures/phy120-current-sap-cn.txt"),
+            );
+        let profile = RadioProfile {
+            band: Band::B6G,
+            bandwidth: Bandwidth::W20,
+            ..Default::default()
+        };
+        let error = ApplyRfProfileUseCase::default()
+            .execute(&profile, None, &exec)
+            .expect_err("no device channels");
+        assert!(matches!(error, OrchestratorError::RadioVerification(_)));
+        assert!(exec.commands().iter().all(|command| command == "id -u"
+            || command == "dumpsys wifi"
+            || command.starts_with("getprop ")
+            || command.contains(r#""op":"channels""#)));
     }
 }

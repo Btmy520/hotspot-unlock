@@ -11,6 +11,6 @@ adb shell sh /storage/emulated/0/Android/data/moe.shizuku.privileged.api/start.s
 echo.
 echo ===================================================
 echo [完成] Shizuku 激活成功！
-echo 此时手机上的「Wi-Fi 7 极速热点」App 已具备全部系统权限，可直接在手机上操作。
+echo 此时手机上的「hotspot unlock」App 已具备全部系统权限，可直接在手机上操作。
 echo ===================================================
 pause

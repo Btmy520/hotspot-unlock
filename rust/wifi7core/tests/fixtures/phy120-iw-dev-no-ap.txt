@@ -1,0 +1,17 @@
+phy#0
+	Interface wifi-aware0
+		ifindex 29
+		wdev 0x3
+		addr 02:00:00:00:00:00
+		type NAN
+	Interface p2p0
+		ifindex 28
+		wdev 0x2
+		addr 02:00:00:00:00:00
+		type managed
+	Interface wlan0
+		ifindex 27
+		wdev 0x1
+		addr 02:00:00:00:00:00
+		type managed
+		txpower 0.00 dBm

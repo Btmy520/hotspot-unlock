@@ -1,0 +1,90 @@
+# hotspot unlock 项目接手说明
+
+更新：2026-10-22。本文依据当前工作树和项目内全部 Markdown 文档整理。下表主要记录接手基线；本轮随后完成的 Root 实机只读复核见 [HBS 与 Magisk 可行性报告](tasks/REPORT-HBS-MAGISK-FEASIBILITY-20261022.md)，其中当前运行状态优先于旧报告。
+
+## 名称与兼容边界
+
+- 项目及中英文应用显示名称：`hotspot unlock`。
+- 原目录：`/home/btmy520/RustroverProjects/wifi7hotspot`；Android 包名：`com.btmy.wifi7hotspot`。
+- 保留 Rust crate/CLI `wifi7core`、Binder 类名、设备部署路径与脚本接口。
+- `./build.sh` 输出项目内 `hotspot-unlock.apk`，不再复制至作者固定的 home 路径；历史 APK 和实验文件名保留。
+- 当前存在大量早于本轮的未提交开发修改；本轮为增量改名，不创建提交、不重置工作树。
+
+## 当前可信开发基线
+
+| 项目 | 当前状态 | 依据 |
+|---|---|---|
+| 架构 | 原生 Java UI → Rust domain/orchestrator/vendor/exec → Java Binder JSON 桥 | ARCHITECTURE.md、实际代码 |
+| 5 GHz 指定宽信道 | PHY120 Root 经 ACS + hostapd CSA 已有实测；UID 2000 指定值仍可能被固件覆盖，自动模式可用 | REPORT-CHANNEL-CORRECTION-20261019.md |
+| 应用结果 | 连续两次运行样本核对频段、主信道、频宽；App apply 期限 210 秒 | orchestrator/apply.rs、verify.rs、ShellUtils.java |
+| 客户端 PHY | Root 下 netlink/QCA 实际最近帧速率，独立双向采样；不是吞吐量或理论峰值 | REPORT-LIVE-CLIENT-PHY-20261019.md、fixtures/README.md |
+| 6 GHz | UI 只向直接 Root + READY + UID 0 开放；core/Binder 再核执行 UID 和 SAP 能力 | PrivilegeState.java、TASK-6GHZ-UNLOCK.md |
+| 最近 6 GHz 实测 | 2026-10-19 所有频宽 SAP 列表为空，20 MHz apply 在写入前拒绝，尚无实际发射证据 | REPORT-6GHZ-CHANNELS-STARTUP-20261019.md |
+| 双频/MLO | 2.4+5 GHz 产品入口已移除；双 5 GHz AP MLO 未实现 | REPORT-ROOT-6G-GATE-MLO-REMOVAL-20261019.md |
+| 系统版本 | 后期实测报告为 Android 16；旧交接的 Android 14 不作为当前依据 | REPORT-MLO-ADB-CONNECTION-20261012.md |
+
+报告位于 `docs/tasks/`。历史记录只代表当时设备和固件，不是本轮即时状态。
+
+## 开发约定
+
+以 `CONTRIBUTING.md` 为质量约定：领域枚举和表驱动校验；厂商私有实现仅进 `vendor/`；公共 API 有文档；生产路径禁止 unwrap；类型化错误；新增依赖说明体积影响，ARM64 ELF 预算 800 KB。Binder 协议改动同步 Rust/Java/bridge 测试；解析器附真实脱敏 fixture；中英文文案同步。
+
+Rust 门禁：`cargo fmt --all -- --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`、`cargo build --release --target aarch64-unknown-linux-musl`。Java 回归入口在 `scripts/test-privilege.sh`、`test-status-cards.sh`、`test-radio-config.sh`。
+
+区分配置意图、Framework 报告、实际射频、客户端协商与吞吐证据。查不到或权限失败不能归类为硬件不支持。设备实验依当前用户授权和具体任务执行；历史任务书及其已使用授权不自动恢复暂停的研究。
+
+## 已发现的文档/代码差异与后续候选
+
+1. `context-summary.md`、旧实施报告及 `REWRITE_ANALYSIS.md` 存在已被后续报告纠正的“2882 实测”、MLO 成功、BDF 硬件锁死等说法。BDF/OTP 根因未由现有运行证据证明；读取时优先采用最新报告与实际代码，历史原文保留。
+2. 6 GHz 深层研究已有静态分支定位，缺活跃驱动对象、选表、power type、请求 mask 等关联运行证据。标准信道补全不等于设备解锁；Root 也不自动补齐能力。
+3. 历史独立补丁取消了完整 dumpsys 周期采集，但当前 MainActivity 仍有 15 秒 status 轮询。不能把未合入补丁当当前功能；完整 dumpsys 可能更新诊断队列，后续可单独评估。
+4. `windows/一键开启6GHz热点.bat` 使用兼容别名 `wifi7.sh 6g`，但经普通 adb shell 执行，缺少直接 Root 通道，且未核退出码即打印成功；其成功提示与当前 Root/SAP 门禁不一致；本轮仅记录，未执行。
+5. 当前主分支 HEAD 为 `844ca00`，大量实际功能位于未提交工作树。未来改动应从现有工作树建立快照，不能只取 HEAD 作为完整产品基线。
+6. README 仍含历史性能/兼容性宣传；冷启动、普遍兼容和真实吞吐需要独立测量，不由构建成功推导。
+
+## 已通读的项目文档
+
+以下为接手时项目内全部自有 Markdown 文档（不含构建缓存/第三方工具元数据）。仓库外证据目录由这些报告索引，本轮未全量重读或校验外部原始证据。
+
+- `README.md`
+- `context-summary.md`
+- `docs/ARCHITECTURE.md`
+- `docs/CONTRIBUTING.md`
+- `docs/REWRITE_ANALYSIS.md`
+- `docs/tasks/ANALYSIS-SCHEME-3-COLOROS-6G-BYPASS.md`
+- `docs/tasks/CLOSEOUT-6GHZ-UNLOCK.md`
+- `docs/tasks/DESIGN-MLO-TOPOLOGY-DRAFT.md`
+- `docs/tasks/LOG-6GHZ-UNLOCK.md`
+- `docs/tasks/LOG-MLO-DUALBAND.md`
+- `docs/tasks/PLAN-DUAL-5G-MLO-SCHEME.md`
+- `docs/tasks/PROPOSAL-MLO-CAPABILITY-REQUERY.md`
+- `docs/tasks/PROPOSAL-MLO-ROUND5-EXPERIMENT.md`
+- `docs/tasks/REPORT-6GHZ-CHANNELS-STARTUP-20261019.md`
+- `docs/tasks/REPORT-CHANNEL-CORRECTION-20261019.md`
+- `docs/tasks/REPORT-CHANNEL-SELECTION-20261019.md`
+- `docs/tasks/REPORT-DUAL-5G-MLO-IMPLEMENTATION.md`
+- `docs/tasks/REPORT-LIVE-CLIENT-PHY-20261019.md`
+- `docs/tasks/REPORT-MLO-ADB-CONNECTION-20261012.md`
+- `docs/tasks/REPORT-MLO-NATIVE-GAP.md`
+- `docs/tasks/REPORT-MLO-PHASE1.md`
+- `docs/tasks/REPORT-MLO-ROUND3.md`
+- `docs/tasks/REPORT-MLO-ROUND4.md`
+- `docs/tasks/REPORT-MLO-ROUND5.md`
+- `docs/tasks/REPORT-ROOT-6G-GATE-MLO-REMOVAL-20261019.md`
+- `docs/tasks/TASK-6GHZ-UNLOCK.md`
+- `docs/tasks/TASK-MLO-DUALBAND.md`
+- `rust/wifi7core/tests/fixtures/README.md`
+
+## App 渐进开发
+
+2026-10-22 新增独立 App 能力诊断阶段，开发顺序、难度和验收见 [App 渐进开发计划](tasks/PLAN-APP-CAPABILITIES-20261022.md)。能力诊断与实际射频控制分别验收，HBS/AP MLO 后端仍待实现。
+
+第一阶段版本 1.1.0 已完成并通过 ADB + Root 包管理器安装；core 实机诊断和 Android JSON 37 条断言通过，用户反馈安装后自行验证成功。原 ColorOS 风险提示根因仍待调查，HBS/AP MLO 控制仍未实现。构建、安装及验收范围见 [App第一阶段报告](tasks/REPORT-APP-CAPABILITIES-20261022.md)。
+
+## App 第二阶段
+
+2026-10-23 版本 1.2.0 新增 Root 手动 AP 接口快照、待应用表单与运行值分离、白名单链路诊断复制。HBS/AP MLO 运行仍按未知显示；接口计数不作为多链路或并发证明。第二阶段已构建并安装，详细验证范围及闲置超时调查见 [第二阶段报告](tasks/REPORT-APP-LINKS-20261023.md)，设计见 [第二阶段计划](tasks/PLAN-APP-LINKS-20261023.md)。
+
+## 控制操作反馈增量
+
+2026-10-23 用户明确暂停电脑搜索热点问题的修复，优先推进独立 App。1.2.1 增加最近控制操作状态、不定进度和耗时，进程内保留忙碌记录，避免页面重建后重复提交；控制结果与系统运行快照分开。具体实现、验证结果与限制见 [控制状态报告](tasks/REPORT-APP-CONTROL-STATUS-20261023.md)，范围见 [本轮计划](tasks/PLAN-APP-CONTROL-STATUS-20261023.md)。

@@ -5,14 +5,14 @@
 //! - 6GHz 强制 WPA3：旧 Engine 内静默改写 `secType` 的内联分支
 //! - 信道合法性：旧 UI 层 Spinner 与 Engine 各自为政的判定
 
-use crate::domain::{Band, Bandwidth, ChannelStrategy, Security};
+use crate::domain::{channel, Band, Bandwidth, ChannelStrategy, Security};
 
 /// 频段 × 频宽 合规矩阵。
 ///
 /// 数据来源（逐行对齐旧 `RadioConfig.getAvailableBandwidths`）：
 /// - 2.4G：仅 20/40（硬件 PHY 限制）
 /// - 5G：20/40/80/160（UI 对 320M 置灰）
-/// - 6G：全档位含 320（国行固件监管锁定，仅 CLI 调试开放）
+/// - 6G：全档位含 320（须经 Root 身份及设备热点信道能力校验）
 const WIDTH_MATRIX: &[(Band, &[Bandwidth])] = &[
     (Band::B2G4, &[Bandwidth::W20, Bandwidth::W40]),
     (
@@ -61,6 +61,20 @@ pub enum ValidationError {
         /// 请求频宽
         width: Bandwidth,
     },
+    /// 主信道不在本工具支持的连续 160 MHz 信道块内。
+    #[error("channel {channel} is outside the supported 5 GHz / 160 MHz block (36–64, 100–128) / 主信道不在支持的 160 MHz 块内")]
+    Unsupported160Channel {
+        /// 请求主信道。
+        channel: u8,
+    },
+    /// The primary is valid in the band but has no complete block at this width.
+    #[error("channel {channel} cannot use {width:?} / 指定信道没有对应的完整捆绑频宽")]
+    UnsupportedChannelWidth {
+        /// Requested primary channel.
+        channel: u8,
+        /// Requested bonded width.
+        width: Bandwidth,
+    },
     /// 信道不属于当前频段的支持范围
     #[error("channel {channel} is not valid for band {band:?}")]
     InvalidChannel {
@@ -73,7 +87,7 @@ pub enum ValidationError {
 
 impl Default for RadioProfile {
     /// 默认档案 = CLI 旧默认值：`--band 5g --width 160 --channel 0 --sec wpa3 --be true`。
-    /// （UI 默认锚定信道 36，但 UI 会显式传参，不依赖本默认值。）
+    /// （UI 同样默认自动；明确选择会显式传参。）
     fn default() -> Self {
         Self {
             band: Band::B5G,
@@ -141,6 +155,16 @@ impl RadioProfile {
                 errors.push(ValidationError::InvalidChannel {
                     band: self.band,
                     channel: ch,
+                });
+            } else if self.band == Band::B5G
+                && self.bandwidth == Bandwidth::W160
+                && !channel::BAND5_160M.contains(&ch)
+            {
+                errors.push(ValidationError::Unsupported160Channel { channel: ch });
+            } else if !crate::domain::ChannelPlanner::plan(self).contains(&ch) {
+                errors.push(ValidationError::UnsupportedChannelWidth {
+                    channel: ch,
+                    width: self.bandwidth,
                 });
             }
         }
@@ -248,10 +272,65 @@ mod tests {
     }
 
     #[test]
+    fn rejects_primary_outside_supported_160_block() {
+        let profile = RadioProfile {
+            channel: Some(149),
+            ..RadioProfile::default()
+        };
+        assert_eq!(
+            profile.validate(),
+            Err(vec![ValidationError::Unsupported160Channel { channel: 149 }])
+        );
+        for channel in channel::UNII_1_2A_160M {
+            assert!(RadioProfile {
+                channel: Some(*channel),
+                ..profile
+            }
+            .validate()
+            .is_ok());
+        }
+    }
+
+    #[test]
     fn strategy_forwarding() {
         assert_eq!(
             RadioProfile::default().channel_strategy(),
             ChannelStrategy::Acs160M
         );
+    }
+
+    #[test]
+    fn six_ghz_validates_full_width_blocks_and_non_psc_primaries() {
+        for (width, last, count) in [
+            (Bandwidth::W20, 233, 60),
+            (Bandwidth::W40, 229, 58),
+            (Bandwidth::W80, 221, 56),
+            (Bandwidth::W160, 221, 56),
+            (Bandwidth::W320, 221, 56),
+        ] {
+            let mut profile = RadioProfile {
+                band: Band::B6G,
+                bandwidth: width,
+                ..Default::default()
+            };
+            assert_eq!(crate::domain::ChannelPlanner::plan(&profile).len(), count);
+            for primary in crate::domain::ChannelPlanner::plan(&profile) {
+                profile.channel = Some(*primary);
+                assert!(profile.validate().is_ok(), "{width:?} primary {primary}");
+            }
+            assert_eq!(crate::domain::ChannelPlanner::plan(&profile).last(), Some(&last));
+            profile.channel = Some(3);
+            assert!(profile.validate().is_err());
+        }
+        for (primary, width) in [(2, Bandwidth::W40), (233, Bandwidth::W40), (225, Bandwidth::W80)] {
+            assert!(RadioProfile {
+                band: Band::B6G,
+                bandwidth: width,
+                channel: Some(primary),
+                ..Default::default()
+            }
+            .validate()
+            .is_err());
+        }
     }
 }

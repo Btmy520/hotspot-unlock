@@ -15,5 +15,5 @@ dependencyResolutionManagement {
         }
     }
 }
-rootProject.name = "wifi7hotspot"
+rootProject.name = "hotspot unlock"
 include ':app'

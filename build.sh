@@ -4,9 +4,9 @@ set -e
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOLS_DIR="$PROJECT_DIR/tools"
 BUILD_DIR="$PROJECT_DIR/build"
-OUTPUT_APK="$PROJECT_DIR/wifi7hotspot-oppo.apk"
+OUTPUT_APK="$PROJECT_DIR/hotspot-unlock.apk"
 
-echo "=== Wi-Fi 7 Hotspot (OPPO/OnePlus) Build Pipeline ==="
+echo "=== hotspot unlock (OPPO/OnePlus) Build Pipeline ==="
 
 # Check Java
 JAVA_BIN="/opt/openjdk/jdk-17.0.2/bin/java"
@@ -35,8 +35,8 @@ echo "-> [2/6] Linking APK with AAPT2..."
   --manifest "$PROJECT_DIR/app/src/main/AndroidManifest.xml" \
   --min-sdk-version 29 \
   --target-sdk-version 34 \
-  --version-code 1 \
-  --version-name "1.0.0" \
+  --version-code 4 \
+  --version-name "1.2.1" \
   -o "$BUILD_DIR/unaligned.apk" \
   --java "$PROJECT_DIR/app/src/main/java" \
   --auto-add-overlay \
@@ -97,7 +97,6 @@ echo "-> [6/6] Aligning & Signing APK with uber-apk-signer (v1/v2/v3)..."
   --allowResign > /dev/null
 
 cp "$BUILD_DIR/unaligned-aligned-debugSigned.apk" "$OUTPUT_APK"
-cp "$OUTPUT_APK" /home/btmy520/wifi7hotspot-oppo.apk
 
 echo "SUCCESS: APK created at: $OUTPUT_APK"
 

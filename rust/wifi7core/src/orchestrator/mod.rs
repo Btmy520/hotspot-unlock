@@ -9,11 +9,28 @@
 
 mod apply;
 mod bridge;
+mod capabilities;
+mod channels;
+mod clients;
+mod diagnostics;
 mod error;
+mod links;
 mod payload;
 mod stop;
+mod verify;
 
 pub use apply::{ApplyRfProfileUseCase, ApplySummary, DEFAULT_BRIDGE_PATH};
 pub use error::OrchestratorError;
 pub use payload::{ApplyPayload, BridgeRequest};
 pub use stop::StopHotspotUseCase;
+
+pub use clients::query_clients;
+
+/// Read currently usable SAP channels, filtered by requested channel width.
+pub use channels::query_channels;
+
+/// Collect bounded, read-only capability evidence without configuring the radio.
+pub use capabilities::query_capabilities;
+
+/// Observe AP-role interfaces without changing radio or hotspot configuration.
+pub use links::query_links;

@@ -17,6 +17,8 @@
 
 mod generic_qcom;
 mod oplus;
+mod oplus_channel;
+mod qca_station;
 
 pub use generic_qcom::GenericQualcommAdapter;
 pub use oplus::OplusAdapter;
@@ -68,6 +70,10 @@ pub enum VendorError {
     #[error("vendor RF pre-configuration failed: {0}")]
     RfPreConfigure(String),
 
+    /// Read-only station collection failed.
+    #[error("client telemetry: {0}")]
+    Telemetry(String),
+
     /// 厂商后置补偿操作（如防休眠锁）失败
     #[error("vendor RF post-configuration failed: {0}")]
     RfPostConfigure(String),
@@ -89,6 +95,14 @@ pub trait VendorAdapter: Send + Sync {
     /// 探测当前设备是否匹配本适配器。
     fn detect(&self, dev: &DeviceInfo) -> bool;
 
+    /// Read current local AP peers without changing radio configuration.
+    ///
+    /// # Errors
+    /// Returns an unsupported or telemetry error when the driver cannot provide measurements.
+    fn query_clients(&self) -> Result<(bool, Vec<crate::domain::client::ClientLink>), VendorError> {
+        Err(VendorError::Unsupported("client telemetry".to_string()))
+    }
+
     /// 射频参数写入前的厂商私有解锁逻辑（如 `ColorOS` `wifi_cap_center_debug_routine`）。
     ///
     /// # Errors
@@ -100,6 +114,18 @@ pub trait VendorAdapter: Send + Sync {
     /// 默认原样透传基础规划集。
     fn refine_channels(&self, base: &'static [u8], _p: &RadioProfile) -> &'static [u8] {
         base
+    }
+
+    /// Correct firmware channel selection after asynchronous hotspot startup.
+    ///
+    /// # Errors
+    /// Returns a vendor error when the correction interface is unavailable.
+    fn settle_radio(
+        &self,
+        _profile: &RadioProfile,
+        _executor: &dyn PrivilegeExecutor,
+    ) -> Result<(), VendorError> {
+        Ok(())
     }
 
     /// 热点服务启动成功后的厂商后置补偿逻辑（如防休眠锁定、特定电源策略）。

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- App & Header -->
-    <string name="app_name">Wi-Fi 7 极速热点</string>
+    <string name="app_name">hotspot unlock</string>
     <string name="app_subtitle">旗舰定制版</string>
     <string name="device_info_pattern">%1$s · 定制引擎</string>
     <string name="shizuku_uid_2000">ADB UID 2000</string>
@@ -11,14 +11,14 @@
     <string name="btn_shizuku_request">申请授权</string>
 
     <!-- Hero Card -->
-    <string name="state_running">正在运行</string>
-    <string name="state_stopped">已停止</string>
-    <string name="state_query_failed">查询失败</string>
+    <string name="state_running">系统报告运行</string>
+    <string name="state_stopped">未见运行热点</string>
+    <string name="state_query_failed">系统快照未知</string>
     <string name="btn_refresh">刷新状态</string>
     <string name="label_ssid">SSID: </string>
-    <string name="metric_rate_label">协商上限 / 频宽</string>
+    <string name="metric_rate_label">实时 PHY 速率（Mbps）</string>
     <string name="metric_channel_label">射频信道 / 频段</string>
-    <string name="metric_proto_label">无线协议</string>
+    <string name="metric_proto_label">客户端协议</string>
     <string name="metric_sec_label">安全加密</string>
     <string name="metric_sec_desc_wpa3">高强度认证加密</string>
     <string name="metric_sec_desc_wpa2">标准兼容加密</string>
@@ -26,37 +26,37 @@
     <string name="metric_sec_desc_mixed">自适应混合加密</string>
 
     <!-- RF Tuning Console -->
-    <string name="console_section_title">射频自主调谐控制台</string>
-    <string name="console_section_desc">自主配置无线射频频段、频宽与工作信道</string>
+    <string name="console_section_title">射频表单 · 待应用</string>
+    <string name="console_section_desc">选择待提交的射频参数后，点击应用并开启；表单不代表当前运行值。</string>
     <string name="subheader_band">工作频段 (Band)</string>
     <string name="chip_band_24g">2.4 GHz</string>
-    <string name="chip_band_5g">5 GHz (推荐)</string>
-    <string name="chip_band_6g_disabled">6 GHz (暂不可用)</string>
+    <string name="chip_band_5g">5 GHz</string>
+    <string name="chip_band_6g">6 GHz (Wi-Fi 7)</string>
     <string name="subheader_bandwidth">信道频宽 (Channel Bandwidth)</string>
     <string name="chip_bw_20m">20M</string>
     <string name="chip_bw_40m">40M</string>
     <string name="chip_bw_80m">80M</string>
     <string name="chip_bw_160m">160M (DFS)</string>
-    <string name="chip_bw_320m_disabled">320M (暂不可用)</string>
+    <string name="chip_bw_320m">320M (极限)</string>
     <string name="subheader_channel">工作信道 (RF Channel)</string>
-    <string name="hint_channel_5g_160">信道 36 为 160MHz 连续信道起始锚点 (UNII-1 DFS，协商 2882 Mbps)</string>
-    <string name="hint_channel_5g_80">5GHz 80MHz 高频信道 149~165 稳定性极佳</string>
+    <string name="hint_channel_5g_160">仅显示完整 160 MHz 块内当前允许的热点主信道；DFS 可能延长启动等待。此 ColorOS 固件的指定宽信道修正需要 Root。</string>
+    <string name="hint_channel_5g_80">按当前热点能力和带宽列出信道。149～161 可用 80 MHz；165 仅在 20 MHz 下提供。</string>
     <string name="hint_channel_24g">2.4GHz 推荐信道 1、6、11，互不干扰穿透力最强</string>
-    <string name="hint_channel_6g">6GHz PSC 信道因国行高通驱动固件监管锁定，暂不可用</string>
+    <string name="hint_channel_6g">列出当前频宽下设备可用的 6 GHz 热点主信道；PSC 仅标记首选扫描信道，并非全部信道。</string>
     <string name="subheader_security">安全认证方式 (Security)</string>
     <string name="chip_sec_wpa3">WPA3-SAE (强化推荐)</string>
     <string name="chip_sec_wpa2">WPA2-PSK (标准兼容)</string>
     <string name="wifi7_toggle_title">Wi-Fi 7 协议 (802.11be)</string>
-    <string name="wifi7_toggle_desc">强制激活 4096-QAM 调制与 EHT 极速吞吐</string>
-    <string name="wifi7_status_enabled">已强开</string>
-    <string name="wifi7_status_disabled">标准</string>
+    <string name="wifi7_toggle_desc">请求启用 802.11be；以终端关联结果验证是否生效</string>
+    <string name="wifi7_status_enabled">请求开启</string>
+    <string name="wifi7_status_disabled">请求关闭</string>
     <string name="btn_apply_start">应用射频并启动热点</string>
     <string name="btn_stop">停止热点</string>
 
     <!-- Anti-sleep Card -->
-    <string name="card_anti_sleep_title">防休眠锁已就绪 (24.8 天常驻)</string>
-    <string name="card_anti_sleep_desc">锁死 SoftApTimeout，防止无设备连接时自动关闭</string>
-    <string name="btn_anti_sleep">再次加固</string>
+    <string name="card_anti_sleep_title">热点闲置超时设置</string>
+    <string name="card_anti_sleep_desc">尝试延长无人连接时的超时，实际自动关闭仍受系统策略控制。</string>
+    <string name="btn_anti_sleep">应用</string>
 
     <!-- Console Log -->
     <string name="console_title">实时内核控制台</string>
@@ -77,8 +77,9 @@
     <string name="log_deploying">[*] 初始化：正在同步 Wi-Fi 7 内核引擎到设备...</string>
     <string name="log_deploy_error">[!] 部署异常: %1$s</string>
     <string name="log_cmd_finished">[OK] 指令执行完成 (代码: %1$d)</string>
+    <string name="log_cmd_exit_failed">[!] 指令失败（退出码：%1$d）</string>
     <string name="log_cmd_failed">[!] 执行失败: %1$s</string>
-    <string name="log_anti_sleep_locked">[OK] 热点休眠超时已锁死至 24.8 天，ColorOS 将永不因闲置关闭热点！</string>
+    <string name="log_anti_sleep_locked">[OK] 超时设置命令已执行，实际闲置关闭行为仍需验证。</string>
     <string name="log_watchdog_active">[OK] Shizuku 无线守护进程已激活 (TCP 5555 端口自动保活)</string>
 
     <!-- Placeholders & Metric details -->
@@ -129,9 +130,151 @@
     <string name="channel_opt_auto_acs">自动 ACS 智能选频</string>
     <string name="channel_opt_clean_pattern">信道 %1$d (%2$d MHz · 推荐无干扰)</string>
     <string name="channel_opt_pattern">信道 %1$d (%2$d MHz)</string>
-    <string name="channel_opt_160m_anchor_pattern">信道 %1$d (%2$d MHz · 160M 推荐起始)</string>
-    <string name="channel_opt_dfs_pattern">信道 %1$d (%2$d MHz · UNII-1 DFS)</string>
+    <string name="channel_opt_160m_anchor_pattern">主信道 %1$d (%2$d MHz)</string>
+    <string name="channel_opt_dfs_pattern">主信道 %1$d (%2$d MHz)</string>
     <string name="channel_opt_low_clean_pattern">信道 %1$d (%2$d MHz · 低频纯净)</string>
     <string name="channel_opt_high_penetration_pattern">信道 %1$d (%2$d MHz · 高频穿透)</string>
     <string name="channel_opt_psc_pattern">信道 %1$d (PSC 首选扫描 %2$d MHz)</string>
+
+    <string name="width_mhz_pattern">%1$d MHz</string>
+    <string name="rate_evidence_unavailable">状态读取失败或尚无有效数据，请连接权限通道后刷新。</string>
+
+    <string name="rate_not_observed">未获取</string>
+    <string name="protocol_not_verified">未验证</string>
+    <string name="ap_width_mhz_pattern">热点频宽 %1$d MHz</string>
+    <string name="protocol_request_wifi7">配置：已请求 Wi-Fi 7</string>
+    <string name="protocol_request_no_wifi7">配置：未请求 Wi-Fi 7</string>
+    <string name="protocol_request_unknown">配置请求：未知</string>
+    <string name="report_protocol_wifi4">Wi-Fi 4</string>
+    <string name="report_protocol_unknown">未知</string>
+    <string name="estimated_rate_detail">%1$d MHz · 假设 2×2</string>
+    <string name="client_protocol_unverified">协商协议尚未确认</string>
+    <string name="ap_protocol_detail">%1$s\n终端协议未验证</string>
+    <string name="rate_evidence_stopped">热点已停止，暂无当前 PHY 估算与热点协议报告。</string>
+    <string name="rate_evidence_no_report">暂无当前热点报告，无法显示 PHY 估算与协议。</string>
+    <string name="rate_evidence_multiple_aps">检测到多个热点实例，暂不显示单一协议或合计 PHY 估算。</string>
+    <string name="rate_evidence_ap_report">系统报告：%1$s；暂无支持的 PHY 估算。终端实际速率与协议仍未验证。</string>
+    <string name="rate_evidence_ap_estimate">按系统报告的 %1$s 估算，假设 2×2、最高 MCS、GI 0.8 μs。此为理论参考，终端实际速率与协议仍未验证。</string>
+    <string name="state_pending">等待系统快照</string>
+
+    <!-- Privilege channel state -->
+    <string name="privilege_root">Root</string>
+    <string name="privilege_shizuku">Shizuku</string>
+    <string name="privilege_ready">%1$s · UID %2$d</string>
+    <string name="privilege_status">%1$s · %2$s</string>
+    <string name="privilege_unchecked">待检测</string>
+    <string name="privilege_checking">正在检查授权…</string>
+    <string name="privilege_needs_permission">待授权</string>
+    <string name="privilege_unavailable">不可用</string>
+    <string name="privilege_denied">授权被拒绝</string>
+    <string name="privilege_timed_out">已超时，请手动重试</string>
+    <string name="privilege_disconnected">连接失效，请手动重试</string>
+    <string name="privilege_failed">验证失败</string>
+    <string name="privilege_verified">已验证</string>
+    <string name="privilege_picker_title">选择执行通道</string>
+    <string name="privilege_choice_root">Root：授权或重新连接</string>
+    <string name="privilege_choice_shizuku">Shizuku：授权或重新连接</string>
+    <string name="btn_privilege">权限管理</string>
+    <string name="warn_privilege_required">请先选择并授权 Root 或 Shizuku 通道。</string>
+    <string name="log_privilege_detail">权限详情：%1$s</string>
+    <string name="log_deploy_incomplete">所选通道的部署未完成，已取消后续命令。</string>
+    <string name="client_choose">选择 Wi-Fi 客户端</string>
+    <string name="client_root_required">请连接 Root 通道以读取客户端实时 PHY 速率。</string>
+    <string name="client_none">当前没有已关联的 Wi-Fi 客户端</string>
+    <string name="client_expired">采样已过期 · 等待重新读取</string>
+    <string name="client_rates">TX %1$s\nRX %2$s</string>
+    <string name="client_directions">TX → 客户端 · %1$s\nRX → 手机 · %2$s</string>
+    <string name="client_updated">已更新</string>
+    <string name="client_last_frame">最近帧</string>
+    <string name="client_no_sample">无数据</string>
+    <string name="client_protocol_kernel">已观测 PHY 制式</string>
+    <string name="client_protocol_eht_frames">802.11be · 帧统计佐证</string>
+    <string name="client_selected">客户端 %1$s · %2$s</string>
+    <string name="client_phy_explanation">最近数据帧 PHY · 每秒采样；空闲时速率可能不变。</string>
+    <string name="client_choose_count">共 %1$d 个客户端 · 点按切换</string>
+    <string name="hint_channel_loading">正在读取当前可用热点信道…</string>
+    <string name="hint_channel_unavailable">热点信道能力查询失败，请刷新状态重试；启动前必须成功确认能力。</string>
+    <string name="title_6g_unavailable">6 GHz 不可用</string>
+    <string name="warn_6g_requires_root">6 GHz 测试需要 Root 权限。请切换至 Root 通道并完成授权。</string>
+    <string name="hint_channel_empty">设备在当前频段和频宽下没有可用热点信道，无法启动。</string>
+
+    <!-- 手动能力检测 -->
+    <string name="capabilities_title">功能检测</string>
+    <string name="capabilities_description">读取当前系统报告的能力，不更改热点配置。检测结果不代表射频功能已经运行。</string>
+    <string name="btn_capabilities">检测功能</string>
+    <string name="btn_copy_capabilities">复制诊断</string>
+    <string name="capabilities_idle">尚未检测。选择已授权的权限通道后，点击“检测功能”。</string>
+    <string name="capabilities_loading">正在准备当前版本引擎并读取能力…</string>
+    <string name="capabilities_failed">检测未完成，无法判断能力。请检查授权后重试。</string>
+    <string name="capabilities_expired">上次结果已过期，请点击“检测功能”重新读取。</string>
+    <string name="capabilities_result">%1$s 的检测快照\nRoot 执行权限：%2$s\n6 GHz 热点信道（20 MHz）：%3$s\n标准热点 MLO：%4$s\n桥接热点：%5$s\n双频并发（DBS）：%6$s\n驱动双热点线索：%7$s</string>
+    <string name="capabilities_partial">部分项目未确认；未知不代表不支持。</string>
+    <string name="capability_root_verified">已验证（UID 0）</string>
+    <string name="capability_not_root">无（UID %1$d）</string>
+    <string name="capability_reported">已报告</string>
+    <string name="capability_not_reported">未报告</string>
+    <string name="capability_unknown">未知</string>
+    <string name="capability_root_required">需 Root 才能读取</string>
+    <string name="capability_channels_reported">已报告 %1$s</string>
+    <string name="capability_no_channels">未报告可用信道</string>
+    <string name="capabilities_limits">DBS 或双热点不等于 HBS 或热点 MLO。HBS/MLO 控制尚未实现，未来与现有 6 GHz 控制一样仅向直接 Root 开放；Shizuku 可读取不代表可以控制。信道结果仅对应 20 MHz，且会随系统状态变化。复制内容不含热点名称、密码和 MAC 地址。</string>
+    <string name="capabilities_copied">已复制能力诊断</string>
+    <string name="capabilities_copy_failed">诊断复制失败</string>
+
+    <!-- 仅 Root 手动读取 AP 接口 -->
+    <string name="links_title">链路观察</string>
+    <string name="links_description">使用 Root 读取 AP 接口，不更改热点。采样值与表单中的待应用参数分开显示。</string>
+    <string name="btn_links">读取链路</string>
+    <string name="btn_copy_links">复制链路诊断</string>
+    <string name="links_draft_pattern">当前表单待应用\n%1$s · %2$d MHz · %3$s · %4$s\n这些选择不代表射频当前已采用的设置。</string>
+    <string name="links_draft_auto">自动选择信道</string>
+    <string name="links_draft_channel">信道 %1$d</string>
+    <string name="links_draft_wifi7_on">请求开启 Wi-Fi 7</string>
+    <string name="links_draft_wifi7_off">请求关闭 Wi-Fi 7</string>
+    <string name="links_idle">尚无采样。点击“读取链路”获取驱动快照。</string>
+    <string name="links_root_required">需要已验证 UID 0 的权限通道才能读取链路。</string>
+    <string name="links_loading">正在准备当前版本引擎并读取 AP 接口…</string>
+    <string name="links_failed">读取失败，AP 接口状态未知，不推测射频参数。</string>
+    <string name="links_expired">采样已失效，请重新点击“读取链路”。</string>
+    <string name="links_snapshot_header">%1$s 的采样 · 来源：iw dev 驱动接口快照</string>
+    <string name="links_count">观察到 AP 接口：%1$d 个（不是 MLO 链路数）</string>
+    <string name="links_interface_pattern">%1$s · %2$s\n主信道：%3$s · 频率：%4$s\n带宽：%5$s\n中心频率 1：%6$s\n中心频率 2：%7$s</string>
+    <string name="links_mhz">%1$s MHz</string>
+    <string name="links_partial">部分射频字段未报告，继续保留为未知。</string>
+    <string name="links_no_ap">本次采样未观察到 AP 接口，不能仅凭这一结果判断热点已关闭。</string>
+    <string name="links_unknown">AP 观察结果未知，未取得可靠的接口快照。</string>
+    <string name="links_runtime_unknown">热点 MLO 运行状态：未知\nHBS 运行状态：未知</string>
+    <string name="links_limits">多个 AP 接口不能证明 MLO 或 HBS 同时运行。客户端 PHY 速率和协商协议仍在客户端卡片显示。复制仅包含本次采样，不含热点名称、密码和 MAC 地址。</string>
+    <string name="links_copied">已复制链路诊断</string>
+
+    <!-- 控制命令事实，与当前射频观测分开 -->
+    <string name="control_title">最近一次控制操作</string>
+    <string name="control_idle">尚未执行控制操作</string>
+    <string name="control_fact_hint">最近一次命令结果，当前运行状态另行显示。</string>
+    <string name="control_preparing">正在准备组件…</string>
+    <string name="control_applying">正在应用并核对频段、信道与带宽…</string>
+    <string name="control_stopping">正在提交热点停止命令…</string>
+    <string name="control_setting_timeout">正在提交闲置超时设置…</string>
+    <string name="control_waiting">正在等待结果，切到后台后操作会继续。</string>
+    <string name="control_elapsed">已耗时 %1$d 秒</string>
+    <string name="control_duration">本次操作耗时 %1$d 秒</string>
+    <string name="control_preparation_failed">组件准备未完成</string>
+    <string name="control_not_submitted">本次操作尚未提交热点控制命令。</string>
+    <string name="control_preparation_permission">本次操作尚未提交热点控制命令，请重新验证权限通道后再准备组件。</string>
+    <string name="control_timeout">命令超时 · 结果未确认</string>
+    <string name="control_unconfirmed">命令结果未确认</string>
+    <string name="control_verify_again">系统可能仍在处理请求。请点“权限管理”重新验证，再刷新状态。</string>
+    <string name="control_exit_failed">命令返回失败（退出码 %1$d）</string>
+    <string name="control_failure_effects">部分修改可能已生效，请刷新当前状态。</string>
+    <string name="control_apply_verified">频段、信道、带宽核对通过</string>
+    <string name="control_discovery_unverified">其他设备发现、连接、安全配置与 Wi-Fi 7 协商仍待验证。</string>
+    <string name="control_timeout_settings_done">超时设置命令已完成</string>
+    <string name="control_timeout_policy_unverified">实际自动关闭策略尚未验证。</string>
+    <string name="control_stop_command_done">停止命令已完成</string>
+    <string name="control_stop_readback_pending">正在等待独立系统快照回读，尚未确认停止。</string>
+    <string name="control_stop_no_active">回读时系统快照未见运行热点。</string>
+    <string name="control_stop_still_running">随后系统快照仍报告热点运行。</string>
+    <string name="control_stop_readback_unknown">随后系统状态未确认，请刷新当前系统快照。</string>
+    <string name="runtime_source_hint">来自系统热点快照，广播与连接状态尚未验证。</string>
+    <string name="runtime_band_unknown">频段未知 · 未报告频率</string>
 </resources>

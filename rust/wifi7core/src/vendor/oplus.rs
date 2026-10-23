@@ -34,6 +34,10 @@ impl VendorAdapter for OplusAdapter {
         Self::is_oplus_brand(&dev.brand) || Self::is_oplus_brand(&dev.manufacturer)
     }
 
+    fn query_clients(&self) -> Result<(bool, Vec<crate::domain::client::ClientLink>), VendorError> {
+        super::qca_station::query().map_err(|error| VendorError::Telemetry(error.to_string()))
+    }
+
     fn pre_configure(&self, p: &RadioProfile, e: &dyn PrivilegeExecutor) -> Result<(), VendorError> {
         // 仅在 5GHz 频段下调度 ColorOS 射频功率放大器例程
         if p.band == Band::B5G {
@@ -46,12 +50,21 @@ impl VendorAdapter for OplusAdapter {
             // 对齐旧实现：采用 best-effort 模式（静默执行，不阻断主流程）
             e.exec_quiet(&cmd);
         }
+
         Ok(())
     }
 
     fn refine_channels(&self, base: &'static [u8], _p: &RadioProfile) -> &'static [u8] {
         // ColorOS 完美支持 UNII-1/2A 连续 160MHz 信道簇，直接透传基础规划集
         base
+    }
+
+    fn settle_radio(
+        &self,
+        profile: &RadioProfile,
+        executor: &dyn PrivilegeExecutor,
+    ) -> Result<(), VendorError> {
+        super::oplus_channel::settle(*profile, executor)
     }
 
     fn post_configure(&self, e: &dyn PrivilegeExecutor) -> Result<(), VendorError> {

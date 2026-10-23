@@ -18,19 +18,24 @@ pub struct ChannelPlanner;
 impl ChannelPlanner {
     /// 根据配置档案计算基础推荐/合法信道集。
     ///
-    /// 若策略为 ACS 约束策略（如 160M / 80M 捆绑），优先返回 ACS 连续约束信道切片；
-    /// 若策略为手动或自适应模式，返回当前频段的标准全量合法信道切片。
+    /// Tables depend on band and width, independently of auto/exact selection.
+    /// Platform SAP capabilities narrow this standard plan in the orchestration layer.
     #[must_use]
     pub const fn plan(profile: &RadioProfile) -> &'static [u8] {
-        let strategy_channels = profile.channel_strategy().acs_channels();
-        if !strategy_channels.is_empty() {
-            return strategy_channels;
-        }
-
         match profile.band {
             Band::B2G4 => channel::BAND2G4_ALL,
-            Band::B5G => channel::BAND5_ALL,
-            Band::B6G => channel::BAND6G_PSC,
+            Band::B5G => match profile.bandwidth {
+                crate::domain::Bandwidth::W20 => channel::BAND5_ALL,
+                crate::domain::Bandwidth::W40 | crate::domain::Bandwidth::W80 => channel::BAND5_WIDE,
+                crate::domain::Bandwidth::W160 | crate::domain::Bandwidth::W320 => channel::BAND5_160M,
+            },
+            Band::B6G => match profile.bandwidth {
+                crate::domain::Bandwidth::W20 => channel::BAND6G_ALL,
+                crate::domain::Bandwidth::W40 => channel::BAND6G_40M,
+                crate::domain::Bandwidth::W80
+                | crate::domain::Bandwidth::W160
+                | crate::domain::Bandwidth::W320 => channel::BAND6G_WIDE,
+            },
         }
     }
 }
@@ -49,7 +54,7 @@ mod tests {
             security: Security::Wpa3Sae,
             wifi7: true,
         };
-        assert_eq!(ChannelPlanner::plan(&profile), channel::UNII_1_2A_160M);
+        assert_eq!(ChannelPlanner::plan(&profile), channel::BAND5_160M);
     }
 
     #[test]
@@ -65,7 +70,7 @@ mod tests {
     }
 
     #[test]
-    fn plan_6g_returns_psc_channels() {
+    fn plan_6g_includes_non_psc_primaries() {
         let profile = RadioProfile {
             band: Band::B6G,
             bandwidth: Bandwidth::W320,
@@ -73,6 +78,6 @@ mod tests {
             security: Security::Wpa3Sae,
             wifi7: true,
         };
-        assert_eq!(ChannelPlanner::plan(&profile), channel::BAND6G_PSC);
+        assert_eq!(ChannelPlanner::plan(&profile), channel::BAND6G_WIDE);
     }
 }

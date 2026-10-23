@@ -6,6 +6,7 @@ import org.json.JSONObject;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.InvocationTargetException;
 
 /**
  * Minimal zero-business-logic Java Binder transport bridge.
@@ -14,6 +15,10 @@ import java.lang.reflect.Method;
 public class Main {
 
     private static final String PACKAGE_SHELL = "com.android.shell";
+    // AOSP SoftApConfiguration band flags; this bridge only transports them.
+    private static final int BAND_2GHZ = 1;
+    private static final int BAND_5GHZ = 2;
+    private static final int BAND_6GHZ = 4;
     private static final int TETHERING_WIFI = 0;
     private static final int CONNECTIVITY_SCOPE_GLOBAL = 1;
 
@@ -30,7 +35,9 @@ public class Main {
 
             if ("apply".equalsIgnoreCase(op)) {
                 handleApply(json);
-                System.out.println("[OK] Hotspot applied and started");
+                System.out.println("[OK] Hotspot configuration accepted; tethering start requested");
+            } else if ("channels".equalsIgnoreCase(op)) {
+                handleChannels(json.getInt("scanner_band"));
             } else if ("stop".equalsIgnoreCase(op)) {
                 handleStop();
                 System.out.println("[OK] Hotspot stopped");
@@ -59,6 +66,37 @@ public class Main {
         return stubClass.getMethod("asInterface", Class.forName("android.os.IBinder")).invoke(null, binder);
     }
 
+    private static void handleChannels(int scannerBand) throws Exception {
+        // The system-server shell command supplies its own attribution (UID 1000).
+        // Binder requires attribution belonging to the actual shell/root caller.
+        Class<?> attributionBuilder = Class.forName("android.content.AttributionSource$Builder");
+        Object builder = attributionBuilder.getConstructor(int.class).newInstance(android.os.Process.myUid());
+        attributionBuilder.getMethod("setPackageName", String.class).invoke(builder, PACKAGE_SHELL);
+        android.os.Bundle extras = new android.os.Bundle();
+        extras.putParcelable("EXTRA_PARAM_KEY_ATTRIBUTION_SOURCE",
+                (android.os.Parcelable) attributionBuilder.getMethod("build").invoke(builder));
+        Object service = getWifiService();
+        final int operationModeSap = 2;
+        Object result;
+        try {
+            result = service.getClass().getMethod("getUsableChannels", int.class, int.class,
+                    int.class, String.class, android.os.Bundle.class)
+                    .invoke(service, scannerBand, operationModeSap, 0, PACKAGE_SHELL, extras);
+        } catch (NoSuchMethodException unavailable) {
+            System.out.println("{\"unsupported\":true}");
+            return;
+        } catch (InvocationTargetException failure) {
+            if (!(failure.getCause() instanceof UnsupportedOperationException)) throw failure;
+            System.out.println("{\"unsupported\":true}");
+            return;
+        }
+        JSONArray frequencies = new JSONArray();
+        for (Object channel : (java.util.List<?>) result) {
+            frequencies.put(channel.getClass().getMethod("getFrequencyMhz").invoke(channel));
+        }
+        System.out.println(frequencies.toString());
+    }
+
     private static void handleStop() throws Exception {
         Object iTether = getTetheringService();
         Class<?> listenerClass = Class.forName("android.net.IIntResultListener");
@@ -67,12 +105,20 @@ public class Main {
     }
 
     private static void handleApply(JSONObject json) throws Exception {
-        int band = json.getInt("band");
-        int bandwidth = json.getInt("bandwidth");
+        int band = json.optInt("band", 2);
+        int bandwidth = json.optInt("bandwidth", 6);
         int channel = json.optInt("channel", 0);
-        int security = json.getInt("security");
+        int security = json.optInt("security", 3);
         boolean wifi7 = json.optBoolean("wifi7", true);
         String explicitPass = json.has("passphrase") && !json.isNull("passphrase") ? json.getString("passphrase") : null;
+
+        if (json.has("bands")) {
+            throw new IllegalArgumentException("Multi-band requests have been removed; select one band");
+        }
+        // Guard the transport too, so an older/direct bridge caller cannot bypass the core.
+        if (band == BAND_6GHZ && android.os.Process.myUid() != 0) {
+            throw new SecurityException("6 GHz testing requires Root (UID 0)");
+        }
 
         JSONArray allowedJson = json.optJSONArray("allowed_acs_channels");
         int[] allowedChannels = null;
@@ -97,16 +143,17 @@ public class Main {
         builderClass.getMethod("setIeee80211beEnabled", boolean.class).invoke(builder, wifi7);
 
         // 2. Max channel bandwidth
-        try {
-            builderClass.getMethod("setMaxChannelBandwidth", int.class).invoke(builder, bandwidth);
-        } catch (Throwable ignored) {}
+        builderClass.getMethod("setMaxChannelBandwidth", int.class).invoke(builder, bandwidth);
 
-        // 3. Channels and Band
-        if (allowedChannels != null && allowedChannels.length > 0) {
+        // 3. Replace inherited ACS restrictions, including when returning to auto.
+        // Critical radio setters must fail visibly before committing configuration.
+        Method setAllowedChannels = builderClass.getMethod("setAllowedAcsChannels", int.class, int[].class);
+        for (int supportedBand : new int[] {BAND_2GHZ, BAND_5GHZ, BAND_6GHZ}) {
+            setAllowedChannels.invoke(builder, supportedBand, new int[0]);
+        }
+        if (allowedChannels != null) {
             builderClass.getMethod("setBand", int.class).invoke(builder, band);
-            try {
-                builderClass.getMethod("setAllowedAcsChannels", int.class, int[].class).invoke(builder, band, allowedChannels);
-            } catch (Throwable ignored) {}
+            setAllowedChannels.invoke(builder, band, allowedChannels);
         } else if (channel > 0) {
             builderClass.getMethod("setChannel", int.class, int.class).invoke(builder, channel, band);
         } else {
@@ -128,13 +175,13 @@ public class Main {
         // 5. Commit configuration
         Object newConfig = builderClass.getMethod("build").invoke(builder);
         Method setSoftApConfigMethod = iWifi.getClass().getMethod("setSoftApConfiguration", configClass, String.class);
-        setSoftApConfigMethod.invoke(iWifi, newConfig, PACKAGE_SHELL);
+        if (!Boolean.TRUE.equals(setSoftApConfigMethod.invoke(iWifi, newConfig, PACKAGE_SHELL))) {
+            throw new IllegalStateException("System rejected SoftApConfiguration");
+        }
 
         // 6. Stop existing hotspot
-        try {
-            handleStop();
-            Thread.sleep(600);
-        } catch (Throwable ignored) {}
+        handleStop();
+        Thread.sleep(600);
 
         // 7. Start tethering with TetheringRequestParcel
         Object iTether = getTetheringService();

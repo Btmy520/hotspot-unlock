@@ -15,75 +15,64 @@
         android:paddingTop="12dp"
         android:paddingBottom="36dp">
 
-        <!-- Top App Bar -->
-        <RelativeLayout
+        <!-- Identity and permission actions wrap independently of the title. -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="14dp">
+            android:layout_marginBottom="14dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/app_name"
+                android:textColor="@color/md_theme_on_surface"
+                android:textSize="21sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_device_info"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/app_subtitle"
+                android:textColor="@color/md_theme_on_surface_variant"
+                android:textSize="12sp" />
 
             <LinearLayout
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_alignParentStart="true"
-                android:layout_toStartOf="@+id/shizuku_action_container"
-                android:orientation="vertical">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/app_name"
-                    android:textColor="@color/md_theme_on_surface"
-                    android:textSize="21sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tv_device_info"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="@string/app_subtitle"
-                    android:textColor="@color/md_theme_on_surface_variant"
-                    android:textSize="12sp"
-                    android:singleLine="true"
-                    android:ellipsize="end" />
-            </LinearLayout>
-
-            <!-- Shizuku Status Pill / Action -->
-            <LinearLayout
-                android:id="@+id/shizuku_action_container"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_alignParentEnd="true"
-                android:layout_centerVertical="true"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <TextView
-                    android:id="@+id/tv_shizuku_status"
-                    android:layout_width="wrap_content"
-                    android:layout_height="28dp"
-                    android:background="@drawable/md_badge_green"
-                    android:gravity="center"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
-                    android:text="@string/shizuku_uid_2000"
-                    android:textColor="@color/md_theme_tertiary"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
+                    android:id="@+id/tv_privilege_status"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minHeight="32dp"
+                    android:background="@drawable/md_badge_gray"
+                    android:gravity="center_vertical"
+                    android:padding="8dp"
+                    android:text="@string/privilege_unchecked"
+                    android:textColor="@color/md_theme_on_surface_variant"
+                    android:textSize="12sp" />
 
                 <Button
-                    android:id="@+id/btn_req_shizuku"
+                    android:id="@+id/btn_privilege"
                     android:layout_width="wrap_content"
-                    android:layout_height="32dp"
-                    android:layout_marginStart="6dp"
+                    android:layout_height="wrap_content"
+                    android:minHeight="44dp"
+                    android:layout_marginStart="8dp"
                     android:background="@drawable/md_btn_primary"
                     android:paddingStart="12dp"
                     android:paddingEnd="12dp"
-                    android:text="@string/btn_shizuku_request"
+                    android:text="@string/btn_privilege"
                     android:textColor="@color/md_theme_on_primary"
-                    android:textSize="12sp"
-                    android:visibility="gone" />
+                    android:textSize="12sp" />
             </LinearLayout>
-        </RelativeLayout>
+        </LinearLayout>
 
         <!-- Hero Status Card -->
         <LinearLayout
@@ -100,15 +89,19 @@
 
                 <TextView
                     android:id="@+id/tv_hotspot_state"
-                    android:layout_width="wrap_content"
-                    android:layout_height="26dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="26dp"
                     android:layout_alignParentStart="true"
-                    android:background="@drawable/md_badge_green"
+                    android:layout_toStartOf="@id/btn_refresh"
+                    android:layout_marginEnd="8dp"
+                    android:maxLines="2"
+                    android:background="@drawable/md_badge_gray"
                     android:gravity="center"
                     android:paddingStart="10dp"
                     android:paddingEnd="10dp"
-                    android:text="@string/state_running"
-                    android:textColor="@color/md_theme_tertiary"
+                    android:text="@string/state_pending"
+                    android:textColor="@color/md_theme_on_surface_variant"
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
@@ -140,6 +133,14 @@
                         android:textSize="11sp" />
                 </LinearLayout>
             </RelativeLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/runtime_source_hint"
+                android:textColor="@color/md_theme_on_surface_variant"
+                android:textSize="11sp" />
 
             <!-- SSID Row -->
             <LinearLayout
@@ -184,7 +185,7 @@
                 <!-- Metric 1: Rate & Bandwidth -->
                 <LinearLayout
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:layout_marginEnd="5dp"
                     android:background="@drawable/md_tile_bg"
@@ -192,27 +193,29 @@
                     android:padding="12dp">
 
                     <TextView
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/metric_rate_label"
+                        android:minLines="2"
                         android:textColor="@color/md_theme_on_surface_variant"
                         android:textSize="11sp" />
 
                     <TextView
                         android:id="@+id/tv_metric_rate"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="@string/placeholder_rate"
+                        android:text="@string/placeholder_dash"
                         android:textColor="@color/md_theme_primary"
                         android:textSize="16sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tv_metric_width"
-                        android:layout_width="wrap_content"
+                        android:minLines="2"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="@string/placeholder_rate_sub"
+                        android:text="@string/placeholder_dash"
                         android:textColor="@color/md_theme_on_surface"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -220,7 +223,7 @@
                 <!-- Metric 2: Band & Channel -->
                 <LinearLayout
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:layout_marginStart="5dp"
                     android:background="@drawable/md_tile_bg"
@@ -228,27 +231,29 @@
                     android:padding="12dp">
 
                     <TextView
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/metric_channel_label"
+                        android:minLines="2"
                         android:textColor="@color/md_theme_on_surface_variant"
                         android:textSize="11sp" />
 
                     <TextView
                         android:id="@+id/tv_metric_channel"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="@string/placeholder_channel"
+                        android:text="@string/placeholder_dash"
                         android:textColor="@color/md_theme_on_surface"
                         android:textSize="16sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tv_metric_band"
-                        android:layout_width="wrap_content"
+                        android:minLines="2"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="@string/placeholder_channel_sub"
+                        android:text="@string/placeholder_dash"
                         android:textColor="@color/md_theme_on_surface"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -264,7 +269,7 @@
                 <!-- Metric 3: Protocol -->
                 <LinearLayout
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:layout_marginEnd="5dp"
                     android:background="@drawable/md_tile_bg"
@@ -272,27 +277,29 @@
                     android:padding="12dp">
 
                     <TextView
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/metric_proto_label"
+                        android:minLines="2"
                         android:textColor="@color/md_theme_on_surface_variant"
                         android:textSize="11sp" />
 
                     <TextView
                         android:id="@+id/tv_metric_proto"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="@string/placeholder_proto"
+                        android:text="@string/placeholder_dash"
                         android:textColor="@color/md_theme_tertiary"
                         android:textSize="16sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tv_metric_qam"
-                        android:layout_width="wrap_content"
+                        android:minLines="2"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="@string/placeholder_proto_sub"
+                        android:text="@string/placeholder_dash"
                         android:textColor="@color/md_theme_on_surface"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -300,7 +307,7 @@
                 <!-- Metric 4: Security -->
                 <LinearLayout
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:layout_marginStart="5dp"
                     android:background="@drawable/md_tile_bg"
@@ -308,31 +315,42 @@
                     android:padding="12dp">
 
                     <TextView
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/metric_sec_label"
+                        android:minLines="2"
                         android:textColor="@color/md_theme_on_surface_variant"
                         android:textSize="11sp" />
 
                     <TextView
                         android:id="@+id/tv_metric_security"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="@string/placeholder_sec"
+                        android:text="@string/placeholder_dash"
                         android:textColor="@color/md_theme_on_surface"
                         android:textSize="16sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tv_metric_sec_desc"
-                        android:layout_width="wrap_content"
+                        android:minLines="2"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="@string/metric_sec_desc_wpa3"
+                        android:text="@string/placeholder_dash"
                         android:textColor="@color/md_theme_on_surface"
                         android:textSize="11sp" />
                 </LinearLayout>
             </LinearLayout>
+
+            <TextView
+                android:id="@+id/tv_rate_evidence"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="@string/rate_evidence_unavailable"
+                android:textColor="@color/md_theme_on_surface_variant"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <!-- Section: Dynamic Radio Tuning Console -->
@@ -396,12 +414,12 @@
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
-                    android:layout_marginEnd="4dp"
+                    android:layout_marginEnd="2dp"
                     android:background="@drawable/chip_state_normal"
                     android:gravity="center"
                     android:text="@string/chip_band_24g"
                     android:textColor="@color/md_theme_on_surface"
-                    android:textSize="13sp"
+                    android:textSize="12sp"
                     android:clickable="true"
                     android:focusable="true" />
 
@@ -409,32 +427,42 @@
                     android:id="@+id/chip_band_5g"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:layout_weight="1.3"
+                    android:layout_weight="1"
                     android:layout_marginStart="2dp"
                     android:layout_marginEnd="2dp"
                     android:background="@drawable/chip_state_active"
                     android:gravity="center"
                     android:text="@string/chip_band_5g"
                     android:textColor="@color/md_theme_on_primary_container"
-                    android:textSize="13sp"
+                    android:textSize="12sp"
                     android:textStyle="bold"
                     android:clickable="true"
                     android:focusable="true" />
 
-                <!-- 6G chip: Disabled style by default per user request -->
-                <TextView
-                    android:id="@+id/chip_band_6g"
+                <!-- Disabled 6 GHz content retains a parent help action. -->
+                <FrameLayout
+                    android:id="@+id/action_band_6g"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:layout_weight="1.1"
-                    android:layout_marginStart="4dp"
-                    android:background="@drawable/chip_state_disabled"
-                    android:gravity="center"
-                    android:text="@string/chip_band_6g_disabled"
-                    android:textColor="@color/md_theme_outline"
-                    android:textSize="12sp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="2dp"
                     android:clickable="true"
-                    android:focusable="true" />
+                    android:focusable="true">
+
+                    <TextView
+                        android:id="@+id/chip_band_6g"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/chip_state_disabled"
+                        android:gravity="center"
+                        android:text="@string/chip_band_6g"
+                        android:textColor="@color/md_theme_on_surface"
+                        android:textSize="12sp"
+                        android:enabled="false"
+                        android:clickable="false"
+                        android:focusable="false"
+                        android:importantForAccessibility="no" />
+                </FrameLayout>
             </LinearLayout>
 
             <!-- Subheader 2: Bandwidth Selection -->
@@ -519,10 +547,10 @@
                     android:layout_height="match_parent"
                     android:layout_weight="1.2"
                     android:layout_marginStart="3dp"
-                    android:background="@drawable/chip_state_disabled"
+                    android:background="@drawable/chip_state_normal"
                     android:gravity="center"
-                    android:text="@string/chip_bw_320m_disabled"
-                    android:textColor="@color/md_theme_outline"
+                    android:text="@string/chip_bw_320m"
+                    android:textColor="@color/md_theme_on_surface"
                     android:textSize="11sp"
                     android:clickable="true"
                     android:focusable="true" />
@@ -690,6 +718,235 @@
                     android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
+        </LinearLayout>
+
+        <!-- Recent control facts remain separate from the current runtime snapshot. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/md_card_surface"
+            android:orientation="vertical"
+            android:padding="16dp">
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/control_title"
+                android:textColor="@color/md_theme_primary"
+                android:textStyle="bold"
+                android:textSize="13sp" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <ProgressBar
+                    android:id="@+id/progress_control"
+                    style="?android:attr/progressBarStyleSmall"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_marginEnd="10dp"
+                    android:indeterminate="true"
+                    android:visibility="gone"
+                    android:importantForAccessibility="no" />
+                <TextView
+                    android:id="@+id/tv_control_status"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:accessibilityLiveRegion="polite"
+                    android:text="@string/control_idle"
+                    android:textColor="@color/md_theme_on_surface"
+                    android:textStyle="bold"
+                    android:textSize="14sp" />
+            </LinearLayout>
+            <TextView
+                android:id="@+id/tv_control_detail"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/control_fact_hint"
+                android:textColor="@color/md_theme_on_surface_variant"
+                android:textSize="12sp" />
+            <TextView
+                android:id="@+id/tv_control_elapsed"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:visibility="gone"
+                android:textColor="@color/md_theme_on_surface_variant"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Manual observations are never inferred from the draft form above. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/md_card_surface"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/links_title"
+                android:textColor="@color/md_theme_on_surface"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="@string/links_description"
+                android:textColor="@color/md_theme_on_surface_variant"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tv_link_draft"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/md_tile_bg"
+                android:padding="10dp"
+                android:textColor="@color/md_theme_on_surface_variant"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tv_link_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="@string/links_idle"
+                android:textColor="@color/md_theme_primary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tv_link_observed"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:lineSpacingExtra="3dp"
+                android:textColor="@color/md_theme_on_surface"
+                android:textSize="13sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
+                <Button
+                    android:id="@+id/btn_links"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="8dp"
+                    android:minHeight="48dp"
+                    android:background="@drawable/md_btn_tonal"
+                    android:padding="8dp"
+                    android:text="@string/btn_links"
+                    android:textColor="@color/md_theme_primary"
+                    android:textSize="13sp" />
+                <Button
+                    android:id="@+id/btn_copy_links"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minHeight="48dp"
+                    android:background="@drawable/md_btn_tonal"
+                    android:enabled="false"
+                    android:padding="8dp"
+                    android:text="@string/btn_copy_links"
+                    android:textColor="@color/md_theme_primary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="@string/links_limits"
+                android:textColor="@color/md_theme_on_surface_variant"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Read-only evidence; separate from both radio controls and live telemetry. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/md_card_surface"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/capabilities_title"
+                android:textColor="@color/md_theme_on_surface"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="@string/capabilities_description"
+                android:textColor="@color/md_theme_on_surface_variant"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tv_capabilities"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:lineSpacingExtra="3dp"
+                android:text="@string/capabilities_idle"
+                android:textColor="@color/md_theme_on_surface"
+                android:textSize="13sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btn_capabilities"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="8dp"
+                    android:minHeight="48dp"
+                    android:background="@drawable/md_btn_tonal"
+                    android:padding="8dp"
+                    android:text="@string/btn_capabilities"
+                    android:textColor="@color/md_theme_primary"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/btn_copy_capabilities"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:minHeight="48dp"
+                    android:background="@drawable/md_btn_tonal"
+                    android:enabled="false"
+                    android:padding="8dp"
+                    android:text="@string/btn_copy_capabilities"
+                    android:textColor="@color/md_theme_primary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="@string/capabilities_limits"
+                android:textColor="@color/md_theme_on_surface_variant"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <!-- Keepalive & Anti-sleep Card -->

@@ -17,6 +17,7 @@
 //! 违背文档"零运行时、二进制 ≤800KB"的核心指标）。
 
 mod adb;
+pub(crate) mod netlink;
 mod shell;
 
 #[cfg(test)]
@@ -90,6 +91,15 @@ pub trait PrivilegeExecutor: Send + Sync {
     /// # Errors
     /// 进程启动失败或 IO 错误时返回 [`ExecError::Spawn`]。
     fn exec(&self, cmd: &str) -> Result<Output, ExecError>;
+
+    /// Send one Unix datagram without binding a reply socket.
+    /// A successful send is transport acceptance, not confirmation of radio state.
+    ///
+    /// # Errors
+    /// Returns an unsupported error unless the executor implements local IPC.
+    fn send_datagram(&self, _path: &str, _message: &[u8]) -> Result<(), ExecError> {
+        Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "local Unix IPC unavailable").into())
+    }
 
     /// 执行器标识（日志与诊断输出用）。
     fn name(&self) -> &'static str;

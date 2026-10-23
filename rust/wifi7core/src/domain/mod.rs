@@ -30,3 +30,11 @@ pub use planner::ChannelPlanner;
 pub use profile::{RadioProfile, ValidationError};
 pub use security::Security;
 pub use strategy::ChannelStrategy;
+
+pub mod client;
+
+/// Read-only capability reports and sanitized query results.
+pub mod capabilities;
+
+/// Observed AP interfaces, kept separate from MLO/HBS runtime claims.
+pub mod links;

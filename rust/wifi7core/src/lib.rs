@@ -1,4 +1,4 @@
-//! # wifi7core — Wi-Fi 7 极速热点核心引擎（Rust 重写版）
+//! # wifi7core — hotspot unlock 核心引擎（Rust 重写版）
 //!
 //! 替代旧 Java 实现的 `HotspotEngine.java` / `wifi7.sh` / 多个胶水 dex，
 //! 以单一静态 ELF 交付全部射频编排能力。

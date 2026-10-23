@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- App & Header -->
-    <string name="app_name">Wi-Fi 7 Turbo Hotspot</string>
+    <string name="app_name">hotspot unlock</string>
     <string name="app_subtitle">Flagship Customized Edition</string>
     <string name="device_info_pattern">%1$s · Customized Engine</string>
     <string name="shizuku_uid_2000">ADB UID 2000</string>
@@ -11,52 +11,52 @@
     <string name="btn_shizuku_request">Authorize</string>
 
     <!-- Hero Card -->
-    <string name="state_running">RUNNING</string>
-    <string name="state_stopped">STOPPED</string>
-    <string name="state_query_failed">QUERY FAILED</string>
+    <string name="state_running">System reports active</string>
+    <string name="state_stopped">No active hotspot in snapshot</string>
+    <string name="state_query_failed">System snapshot unknown</string>
     <string name="btn_refresh">Refresh</string>
     <string name="label_ssid">SSID: </string>
-    <string name="metric_rate_label">Max Rate / Bandwidth</string>
+    <string name="metric_rate_label">Client PHY rate (Mbps)</string>
     <string name="metric_channel_label">RF Channel / Band</string>
-    <string name="metric_proto_label">Wireless Protocol</string>
+    <string name="metric_proto_label">Client protocol</string>
     <string name="metric_sec_label">Security Encryption</string>
     <string name="metric_sec_desc_wpa3">High-strength encryption</string>
     <string name="metric_sec_desc_wpa2">Standard compatibility</string>
     <string name="metric_sec_desc_open">Open network</string>
     <string name="metric_sec_desc_mixed">Adaptive mixed</string>
 
-    <!-- RF Tuning Console -->
-    <string name="console_section_title">RF Tuning Console</string>
-    <string name="console_section_desc">Configure RF band, bandwidth and operating channel</string>
+    <!-- Radio form · pending apply -->
+    <string name="console_section_title">Radio form · pending apply</string>
+    <string name="console_section_desc">Choose draft settings, then use Apply &amp; Start to submit them.</string>
     <string name="subheader_band">Operating Band</string>
     <string name="chip_band_24g">2.4 GHz</string>
-    <string name="chip_band_5g">5 GHz (Recommended)</string>
-    <string name="chip_band_6g_disabled">6 GHz (Disabled)</string>
+    <string name="chip_band_5g">5 GHz</string>
+    <string name="chip_band_6g">6 GHz</string>
     <string name="subheader_bandwidth">Channel Bandwidth</string>
     <string name="chip_bw_20m">20M</string>
     <string name="chip_bw_40m">40M</string>
     <string name="chip_bw_80m">80M</string>
     <string name="chip_bw_160m">160M (DFS)</string>
-    <string name="chip_bw_320m_disabled">320M (Disabled)</string>
+    <string name="chip_bw_320m">320M (Ultra)</string>
     <string name="subheader_channel">Operating Channel</string>
-    <string name="hint_channel_5g_160">Channel 36 is UNII-1 DFS start anchor (Max 2882 Mbps)</string>
-    <string name="hint_channel_5g_80">5GHz high channels 149~165 provide excellent stability</string>
+    <string name="hint_channel_5g_160">Only current SAP primaries in a complete 160 MHz block are listed. DFS may delay startup. Fixed wide-channel correction on this ColorOS firmware requires Root.</string>
+    <string name="hint_channel_5g_80">Lists current SAP channels for the selected width. Channels 149–161 support 80 MHz; channel 165 is available only at 20 MHz.</string>
     <string name="hint_channel_24g">2.4GHz channels 1, 6, 11 are non-overlapping with best penetration</string>
-    <string name="hint_channel_6g">6GHz is locked by regional Qualcomm firmware on this device</string>
+    <string name="hint_channel_6g">Lists currently usable 6 GHz hotspot primaries for this width. PSC marks preferred scanning channels, not every channel.</string>
     <string name="subheader_security">Security Mode</string>
     <string name="chip_sec_wpa3">WPA3-SAE (Recommended)</string>
     <string name="chip_sec_wpa2">WPA2-PSK (Compatible)</string>
     <string name="wifi7_toggle_title">Wi-Fi 7 Protocol (802.11be)</string>
-    <string name="wifi7_toggle_desc">Force 4096-QAM modulation and EHT throughput</string>
-    <string name="wifi7_status_enabled">Forced</string>
-    <string name="wifi7_status_disabled">Standard</string>
+    <string name="wifi7_toggle_desc">Request 802.11be; verify the result through client association.</string>
+    <string name="wifi7_status_enabled">Requested</string>
+    <string name="wifi7_status_disabled">Request off</string>
     <string name="btn_apply_start">Apply RF &amp; Start Hotspot</string>
     <string name="btn_stop">Stop Hotspot</string>
 
     <!-- Anti-sleep Card -->
-    <string name="card_anti_sleep_title">Anti-sleep lock active (24.8 days)</string>
-    <string name="card_anti_sleep_desc">Locks SoftApTimeout to prevent idle auto-shutdown</string>
-    <string name="btn_anti_sleep">Re-lock</string>
+    <string name="card_anti_sleep_title">Hotspot idle timeout settings</string>
+    <string name="card_anti_sleep_desc">Request a longer idle timeout. The system may still apply its own shutdown policy.</string>
+    <string name="btn_anti_sleep">Apply</string>
 
     <!-- Console Log -->
     <string name="console_title">Real-time Kernel Console</string>
@@ -77,8 +77,9 @@
     <string name="log_deploying">[*] Initializing: Syncing Wi-Fi 7 kernel engine to device...</string>
     <string name="log_deploy_error">[!] Deployment failed: %1$s</string>
     <string name="log_cmd_finished">[OK] Command executed successfully (code: %1$d)</string>
+    <string name="log_cmd_exit_failed">[!] Command failed (exit code: %1$d)</string>
     <string name="log_cmd_failed">[!] Command execution failed: %1$s</string>
-    <string name="log_anti_sleep_locked">[OK] SoftAP timeout locked to 24.8 days, hotspot will never auto-shutdown.</string>
+    <string name="log_anti_sleep_locked">[OK] Timeout settings command completed. Effective idle shutdown behavior still needs verification.</string>
     <string name="log_watchdog_active">[OK] Shizuku wireless watchdog active (TCP port 5555 keep-alive)</string>
 
     <!-- Placeholders & Metric details -->
@@ -129,9 +130,151 @@
     <string name="channel_opt_auto_acs">Auto ACS Frequency Selection</string>
     <string name="channel_opt_clean_pattern">Channel %1$d (%2$d MHz · Clean)</string>
     <string name="channel_opt_pattern">Channel %1$d (%2$d MHz)</string>
-    <string name="channel_opt_160m_anchor_pattern">Channel %1$d (%2$d MHz · 160M Rec. Anchor)</string>
-    <string name="channel_opt_dfs_pattern">Channel %1$d (%2$d MHz · UNII-1 DFS)</string>
+    <string name="channel_opt_160m_anchor_pattern">Primary %1$d (%2$d MHz)</string>
+    <string name="channel_opt_dfs_pattern">Primary %1$d (%2$d MHz)</string>
     <string name="channel_opt_low_clean_pattern">Channel %1$d (%2$d MHz · Low Band Clean)</string>
     <string name="channel_opt_high_penetration_pattern">Channel %1$d (%2$d MHz · High Band Penetration)</string>
     <string name="channel_opt_psc_pattern">Channel %1$d (PSC Scan %2$d MHz)</string>
+
+    <string name="width_mhz_pattern">%1$d MHz</string>
+    <string name="rate_evidence_unavailable">Status unavailable. Refresh after connecting a permission channel.</string>
+
+    <string name="rate_not_observed">Not available</string>
+    <string name="protocol_not_verified">Not verified</string>
+    <string name="ap_width_mhz_pattern">AP width: %1$d MHz</string>
+    <string name="protocol_request_wifi7">Config: Wi-Fi 7 requested</string>
+    <string name="protocol_request_no_wifi7">Config: Wi-Fi 7 not requested</string>
+    <string name="protocol_request_unknown">Config request: unknown</string>
+    <string name="report_protocol_wifi4">Wi-Fi 4</string>
+    <string name="report_protocol_unknown">Unknown</string>
+    <string name="estimated_rate_detail">%1$d MHz · 2×2 assumed</string>
+    <string name="client_protocol_unverified">Negotiation not confirmed</string>
+    <string name="ap_protocol_detail">%1$s\nClient unverified</string>
+    <string name="rate_evidence_stopped">Hotspot stopped. No current PHY estimate or AP protocol report.</string>
+    <string name="rate_evidence_no_report">No current AP report. PHY estimate and protocol are unavailable.</string>
+    <string name="rate_evidence_multiple_aps">Multiple AP instances. A single protocol or combined PHY estimate is unavailable.</string>
+    <string name="rate_evidence_ap_report">System report: %1$s; no supported PHY estimate. Client rate and protocol remain unverified.</string>
+    <string name="rate_evidence_ap_estimate">Based on the system %1$s report: 2×2, maximum MCS, GI 0.8 μs. This is a theoretical reference; actual client rate and protocol remain unverified.</string>
+    <string name="state_pending">Awaiting system snapshot</string>
+
+    <!-- Privilege channel state -->
+    <string name="privilege_root">Root</string>
+    <string name="privilege_shizuku">Shizuku</string>
+    <string name="privilege_ready">%1$s · UID %2$d</string>
+    <string name="privilege_status">%1$s · %2$s</string>
+    <string name="privilege_unchecked">Not checked</string>
+    <string name="privilege_checking">Checking authorization…</string>
+    <string name="privilege_needs_permission">Authorization required</string>
+    <string name="privilege_unavailable">Unavailable</string>
+    <string name="privilege_denied">Authorization denied</string>
+    <string name="privilege_timed_out">Timed out; retry manually</string>
+    <string name="privilege_disconnected">Disconnected; retry manually</string>
+    <string name="privilege_failed">Verification failed</string>
+    <string name="privilege_verified">Verified</string>
+    <string name="privilege_picker_title">Execution channel</string>
+    <string name="privilege_choice_root">Root — authorize or reconnect</string>
+    <string name="privilege_choice_shizuku">Shizuku — authorize or reconnect</string>
+    <string name="btn_privilege">Permissions</string>
+    <string name="warn_privilege_required">Select and authorize Root or Shizuku first.</string>
+    <string name="log_privilege_detail">Permission details: %1$s</string>
+    <string name="log_deploy_incomplete">Deployment did not complete on the selected channel. Command cancelled.</string>
+    <string name="client_choose">Choose a Wi-Fi client</string>
+    <string name="client_root_required">Select a connected Root channel to read live client PHY rates.</string>
+    <string name="client_none">No associated Wi-Fi clients</string>
+    <string name="client_expired">Sample expired · waiting for a fresh reading</string>
+    <string name="client_rates">TX %1$s\nRX %2$s</string>
+    <string name="client_directions">TX → client · %1$s\nRX → phone · %2$s</string>
+    <string name="client_updated">updated</string>
+    <string name="client_last_frame">last frame</string>
+    <string name="client_no_sample">unavailable</string>
+    <string name="client_protocol_kernel">Observed PHY format</string>
+    <string name="client_protocol_eht_frames">802.11be · frame evidence</string>
+    <string name="client_selected">Client %1$s · %2$s</string>
+    <string name="client_phy_explanation">Latest frame PHY · sampled every second; idle values may stay unchanged.</string>
+    <string name="client_choose_count">%1$d clients · tap to select</string>
+    <string name="hint_channel_loading">Reading usable hotspot channels…</string>
+    <string name="hint_channel_unavailable">Hotspot channel query failed. Refresh status to retry; startup requires a valid capability query.</string>
+    <string name="title_6g_unavailable">6 GHz unavailable</string>
+    <string name="warn_6g_requires_root">6 GHz testing requires Root permission. Switch to the Root channel and grant access.</string>
+    <string name="hint_channel_empty">The device reports no usable hotspot channels at this band and width. Startup is blocked.</string>
+
+    <!-- Manual capability diagnostics -->
+    <string name="capabilities_title">Feature check</string>
+    <string name="capabilities_description">Read the current system capabilities without changing hotspot settings. These results do not show which radio features are running.</string>
+    <string name="btn_capabilities">Check features</string>
+    <string name="btn_copy_capabilities">Copy diagnostics</string>
+    <string name="capabilities_idle">Not checked. Select an authorized privilege channel, then tap Check features.</string>
+    <string name="capabilities_loading">Preparing the current engine and reading capabilities…</string>
+    <string name="capabilities_failed">Check incomplete. No capability verdict is available. Check authorization and try again.</string>
+    <string name="capabilities_expired">The previous result has expired. Tap Check features to read it again.</string>
+    <string name="capabilities_result">Snapshot at %1$s\nRoot execution: %2$s\n6 GHz hotspot channels (20 MHz): %3$s\nStandard hotspot MLO: %4$s\nBridged hotspot: %5$s\nDual-band simultaneous (DBS): %6$s\nDriver dual-AP indication: %7$s</string>
+    <string name="capabilities_partial">Some items could not be confirmed; unknown does not mean unsupported.</string>
+    <string name="capability_root_verified">Verified (UID 0)</string>
+    <string name="capability_not_root">No (UID %1$d)</string>
+    <string name="capability_reported">Reported</string>
+    <string name="capability_not_reported">Not reported</string>
+    <string name="capability_unknown">Unknown</string>
+    <string name="capability_root_required">Root required to read</string>
+    <string name="capability_channels_reported">Reported %1$s</string>
+    <string name="capability_no_channels">No usable channels reported</string>
+    <string name="capabilities_limits">DBS or two APs does not prove HBS or hotspot MLO. HBS/MLO controls are not implemented yet. Future controls require direct Root, as does existing 6 GHz control; read access through Shizuku is not control access. Channel results apply only to 20 MHz and may change with system conditions. Copying excludes SSIDs, passwords and MAC addresses.</string>
+    <string name="capabilities_copied">Capability diagnostics copied</string>
+    <string name="capabilities_copy_failed">Could not copy diagnostics</string>
+
+    <!-- Root-only manual AP-interface observations -->
+    <string name="links_title">Link observation</string>
+    <string name="links_description">Read AP interfaces with Root without changing the hotspot. Observed values are separate from the current form.</string>
+    <string name="btn_links">Read links</string>
+    <string name="btn_copy_links">Copy link diagnostics</string>
+    <string name="links_draft_pattern">Current form · pending apply\n%1$s · %2$d MHz · %3$s · %4$s\nThese selections do not confirm the current radio settings.</string>
+    <string name="links_draft_auto">Automatic channel</string>
+    <string name="links_draft_channel">Channel %1$d</string>
+    <string name="links_draft_wifi7_on">Request Wi-Fi 7 on</string>
+    <string name="links_draft_wifi7_off">Request Wi-Fi 7 off</string>
+    <string name="links_idle">No sample yet. Tap Read links to take a driver snapshot.</string>
+    <string name="links_root_required">A verified UID 0 channel is required to read link observations.</string>
+    <string name="links_loading">Preparing the current engine and reading AP interfaces…</string>
+    <string name="links_failed">Reading failed. The AP interface state is unknown; no radio values are assumed.</string>
+    <string name="links_expired">The sample has expired. Tap Read links again.</string>
+    <string name="links_snapshot_header">Sample at %1$s · source: iw dev driver snapshot</string>
+    <string name="links_count">Observed AP interfaces: %1$d (not an MLO link count)</string>
+    <string name="links_interface_pattern">%1$s · %2$s\nPrimary channel: %3$s · frequency: %4$s\nWidth: %5$s\nCenter frequency 1: %6$s\nCenter frequency 2: %7$s</string>
+    <string name="links_mhz">%1$s MHz</string>
+    <string name="links_partial">Some radio fields were not reported. Unknown values are kept unknown.</string>
+    <string name="links_no_ap">No AP interface was observed in this sample. This alone does not establish that the hotspot is off.</string>
+    <string name="links_unknown">AP observations are unknown. No reliable interface snapshot was obtained.</string>
+    <string name="links_runtime_unknown">Hotspot MLO running: unknown\nHBS running: unknown</string>
+    <string name="links_limits">Multiple AP interfaces do not prove MLO or simultaneous HBS. Client PHY and negotiated protocol remain in the client card. Copying includes only this snapshot, without SSIDs, passwords or MAC addresses.</string>
+    <string name="links_copied">Link diagnostics copied</string>
+
+    <!-- Control operation facts, separate from current radio observations -->
+    <string name="control_title">Most recent control operation</string>
+    <string name="control_idle">No control operation yet</string>
+    <string name="control_fact_hint">Latest command result; current status is shown separately.</string>
+    <string name="control_preparing">Preparing components…</string>
+    <string name="control_applying">Applying and checking band, channel and width…</string>
+    <string name="control_stopping">Submitting hotspot stop…</string>
+    <string name="control_setting_timeout">Submitting idle timeout settings…</string>
+    <string name="control_waiting">Waiting for the result. The operation continues in the background.</string>
+    <string name="control_elapsed">Elapsed: %1$d s</string>
+    <string name="control_duration">Operation duration: %1$d s</string>
+    <string name="control_preparation_failed">Component preparation did not complete</string>
+    <string name="control_not_submitted">The hotspot control command was not submitted by this operation.</string>
+    <string name="control_preparation_permission">The hotspot control command was not submitted. Reverify the privilege channel before retrying preparation.</string>
+    <string name="control_timeout">Command timed out · result unconfirmed</string>
+    <string name="control_unconfirmed">Command result unconfirmed</string>
+    <string name="control_verify_again">The system may still be processing the request. Reverify access with Permissions, then refresh the status.</string>
+    <string name="control_exit_failed">Command returned failure (exit %1$d)</string>
+    <string name="control_failure_effects">Some changes may have taken effect. Refresh the current status.</string>
+    <string name="control_apply_verified">Band, channel and width checks passed</string>
+    <string name="control_discovery_unverified">Discovery, client connection, security and Wi-Fi 7 negotiation remain unverified.</string>
+    <string name="control_timeout_settings_done">Timeout settings command completed</string>
+    <string name="control_timeout_policy_unverified">The effective automatic shutdown policy has not been verified.</string>
+    <string name="control_stop_command_done">Stop command completed</string>
+    <string name="control_stop_readback_pending">Waiting for an independent system snapshot. Stopping is not yet confirmed.</string>
+    <string name="control_stop_no_active">The readback snapshot showed no active hotspot.</string>
+    <string name="control_stop_still_running">The subsequent system snapshot still reported an active hotspot.</string>
+    <string name="control_stop_readback_unknown">The subsequent system state is unconfirmed. Refresh the current system snapshot.</string>
+    <string name="runtime_source_hint">From the system hotspot snapshot. Broadcast and client connection remain unverified.</string>
+    <string name="runtime_band_unknown">Band unknown · frequency not reported</string>
 </resources>

@@ -1,0 +1,2 @@
+wifi_softap_acs_supported
+wifi_softap_wpa3_sae_supported

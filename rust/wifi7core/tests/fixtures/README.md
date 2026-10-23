@@ -1,0 +1,87 @@
+# PHY120 live client telemetry fixtures
+
+Captured on 2026-10-19 from a USB-connected PHY120, KSU UID 0, AP `wlan2`,
+associated Linux WCN785x peer `3a:12:05:a2:ff:3d`, 5220 MHz / 160 MHz.
+Each `.bin` contains a complete generic-netlink **attribute payload** (netlink
+and generic headers excluded), in the device's little-endian encoding.
+
+- `phy120-station.bin`: nl80211 GET_STATION. The accepted association IEs include
+  extension 108 (EHT). Ordinary rate attributes incorrectly contain legacy MCS
+  and low bitrate values; they must not be used as the real EHT PHY rate.
+- `phy120-remote.bin`: QCA vendor command 121, REMOTE attribute 3 (peer MAC).
+  Connected response attributes 15/16: **1,729,400 / 2,402,000 kbps**.
+  Attributes 11/13: 3,803 / 3,503 packets. These are not theoretical estimates.
+- `phy120-extended.bin`: QCA vendor command 186, MAC attribute 1. Per-MCS
+  arrays 51/52 contain current-peer frame counts, including MCS 12/13.
+  The RX array's child attributes also use ID 51 on this driver; position,
+  not the child attribute ID, identifies each MCS index.
+
+The peer's `iw dev wlp4s0 link` independently reported EHT-MCS/EHT-NSS/EHT-GI.
+Capability IEs alone are deliberately insufficient to display Wi-Fi 7. On this
+firmware they must be corroborated by per-peer high-MCS frame statistics. This
+is an evidence-based fallback, not a direct negotiated-standard field from the
+firmware. Unsupported/missing evidence remains unknown; absence of high MCS
+frames is not evidence of Wi-Fi 6. Verification here covers this device/firmware,
+not every Qualcomm firmware or vendor modulation extension.
+
+ABI references (public OPPO driver, validated against the above real samples):
+
+- Repository: `oppo-source/android_kernel_modules_and_devicetree_oppo_sm8650`
+- Branch: `oppo/sm8650_u_14.0.1_oppo_find_x7_ultra`
+- `vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_station_info.c`
+  (`hdd_get_connected_station_info`, extended station MCS serialization)
+- `vendor/qcom/opensource/wlan/qca-wifi-host-cmn/os_if/linux/qca_vendor.h`
+- AOSP `external/wpa_supplicant_8/src/common/qca-vendor.h`
+
+The disconnected cache uses different units and a different response shape;
+regression tests reject it rather than displaying its values as live kbps.
+
+
+## Current SAP capability fallback fixture
+
+`phy120-current-sap-cn.txt` contains only the four current `mCurrentSoftApCapability`
+lines read on 2026-10-19 from PHY120, Root UID 0, driver country CN. All snapshots
+agree: the 6 GHz SAP list is empty. SSID, MAC, credentials and history are omitted.
+It tests current-capability fallback when `getUsableChannels` is unsupported;
+an unsupported API and an authoritative empty fallback are distinct outcomes.
+
+## Read-only capability diagnostics
+
+The three `phy120-*-features.txt` / `phy120-interface-combinations.txt` fixtures
+are sanitized extracts captured on 2026-10-22, Android 16, Root UID 0:
+
+- `phy120-softap-features.txt`: the exact two lines from
+  `cmd wifi get-softap-supported-features`.
+- `phy120-wifi-features.txt`: the bracketed feature list from
+  `cmd wifi get-wifi-supported-features`.
+- `phy120-interface-combinations.txt`: only `iw phy`'s valid interface
+  combinations, with a generic PHY heading. It reports a single combination
+  allowing AP <= 2, total <= 2, channels <= 2. This does not prove HBS, the band
+  pair, MLO, simultaneous transmission or a working dual-AP product backend.
+
+No device serial, MAC address, SSID, credentials or full system dump is included.
+Malformed, denied, empty, multi-PHY and cross-combination cases are synthetic
+negative tests in `orchestrator/capabilities.rs`. The diagnostic uses the existing
+Binder channel query at 20 MHz with no full-dump fallback, and all commands have
+a four-second timeout with one-second kill grace and reject responses larger
+than 64 KiB before parsing. Capture still uses the existing executor interface;
+the size check bounds parsing rather than the process output buffer. A missing
+timeout command fails closed.
+
+## Current AP-interface observations
+
+`phy120-iw-dev-ap-without-channel.txt` and `phy120-iw-dev-no-ap.txt` are separate
+Root `iw dev` snapshots captured on 2026-10-23 during a changing device state.
+The first observes `wlan2` with role AP but no channel line. The second observes
+only NAN/managed interfaces. They are not one atomic snapshot and must not be
+merged. MAC addresses are replaced with a placeholder and SSID is redacted.
+The report serialization drops both fields entirely.
+
+The AP snapshot proves only an AP-role interface was present, not that it had
+an active frequency or transmitted traffic. The no-AP snapshot does not prove
+tethering is disabled. Neither snapshot proves MLO or HBS. Synthetic tests add
+independent multi-interface channel/width records and malformed/partial cases.
+The parser rejects unknown channel formats rather than guessing, including
+narrow 5/10 MHz and unsupported primary-channel plans. Recognized 5 GHz primaries
+include the existing project plan plus 169/173/177; 2.4 GHz channel 14 is observed
+at 2484 MHz without making it a configurable project channel.

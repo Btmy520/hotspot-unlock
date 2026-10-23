@@ -6,7 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::domain::RadioProfile;
+use super::OrchestratorError;
+use crate::domain::{ChannelStrategy, RadioProfile};
 
 /// 传递给 `binderbridge.dex` 的强类型操作请求。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -16,6 +17,12 @@ pub enum BridgeRequest {
     Apply(ApplyPayload),
     /// 停止热点服务并释放射频资源
     Stop,
+    /// Query usable SAP frequencies with the caller identity. The bridge returns
+    /// a frequency array, or `{"unsupported":true}` only for an unavailable API.
+    Channels {
+        /// `WifiScanner` band mask, including DFS when applicable.
+        scanner_band: u8,
+    },
 }
 
 /// 热点启动参数负载。
@@ -25,7 +32,7 @@ pub struct ApplyPayload {
     pub band: u8,
     /// 频宽代号（AOSP `SoftApInfo.CHANNEL_BANDWIDTH_*` 常量，如 160M=6, 80M=4）
     pub bandwidth: u8,
-    /// ACS 允许信道集合（空切片表示不调用 `setAllowedAcsChannels`）
+    /// ACS 允许信道集合（空切片表示清除复制配置中残留的 ACS 限制）
     pub allowed_acs_channels: Vec<u8>,
     /// 手动指定信道（`0` 表示 ACS 自动，非 0 则调用 `setChannel`）
     pub channel: u8,
@@ -39,20 +46,41 @@ pub struct ApplyPayload {
 
 impl ApplyPayload {
     /// 由经过规划与厂商细化的射频配置档案构建负载。
-    #[must_use]
+    ///
+    /// # Errors
+    /// 明确主信道被厂商过滤掉时拒绝请求，不能重新扩展为自动选择。
     pub fn from_profile(
         profile: &RadioProfile,
-        refined_channels: &'static [u8],
+        refined_channels: &[u8],
         passphrase: Option<String>,
-    ) -> Self {
+    ) -> Result<Self, OrchestratorError> {
+        if profile
+            .channel
+            .is_some_and(|channel| !refined_channels.contains(&channel))
+        {
+            return Err(OrchestratorError::RadioVerification(
+                "Requested primary is unavailable for SAP at this width / 当前带宽下指定热点信道不可用，未修改热点".into(),
+            ));
+        }
         let strategy = profile.channel_strategy();
-        let (channel, allowed) = if strategy.uses_acs() {
+        let (channel, allowed) = if let ChannelStrategy::Acs160MPrimary(primary)
+        | ChannelStrategy::Acs80MPrimary(primary) = strategy
+        {
+            if !refined_channels.contains(&primary) {
+                return Err(OrchestratorError::RadioVerification(format!(
+                    "primary channel {primary} excluded by channel planning / 主信道不在可用候选集中，未修改热点"
+                )));
+            }
+            (0, vec![primary])
+        } else if strategy.uses_acs()
+            || (profile.band == crate::domain::Band::B6G && profile.channel.is_none())
+        {
             (0, refined_channels.to_vec())
         } else {
             (profile.channel.unwrap_or(0), Vec::new())
         };
 
-        Self {
+        Ok(Self {
             band: profile.band.aosp_id(),
             bandwidth: profile.bandwidth.aosp_id(),
             allowed_acs_channels: allowed,
@@ -60,7 +88,7 @@ impl ApplyPayload {
             security: profile.security.aosp_id(),
             wifi7: profile.wifi7,
             passphrase,
-        }
+        })
     }
 }
 
@@ -78,7 +106,8 @@ mod tests {
             security: Security::Wpa3Sae,
             wifi7: true,
         };
-        let payload = ApplyPayload::from_profile(&profile, &[36, 40, 44, 48], Some("12345678".to_string()));
+        let payload = ApplyPayload::from_profile(&profile, &[36, 40, 44, 48], Some("12345678".to_string()))
+            .expect("valid payload");
         let req = BridgeRequest::Apply(payload);
 
         let json = serde_json::to_string(&req).expect("serialize json");
@@ -87,6 +116,22 @@ mod tests {
         assert!(json.contains(r#""bandwidth":6"#));
         assert!(json.contains(r#""allowed_acs_channels":[36,40,44,48]"#));
         assert!(json.contains(r#""wifi7":true"#));
+        assert!(!json.contains(r#""bands""#));
+    }
+
+    #[test]
+    fn explicit_160_primary_survives_payload_and_filtering() {
+        for primary in [36, 40, 44, 48] {
+            let profile = RadioProfile {
+                channel: Some(primary),
+                ..RadioProfile::default()
+            };
+            let payload =
+                ApplyPayload::from_profile(&profile, &[36, 40, 44, 48], None).expect("supported primary");
+            assert_eq!(payload.allowed_acs_channels, vec![primary]);
+            assert_eq!(payload.channel, 0); // Preserve ACS for wide-channel center selection.
+            assert!(ApplyPayload::from_profile(&profile, &[149, 153], None).is_err());
+        }
     }
 
     #[test]
@@ -94,5 +139,23 @@ mod tests {
         let req = BridgeRequest::Stop;
         let json = serde_json::to_string(&req).expect("serialize stop");
         assert_eq!(json, r#"{"op":"stop"}"#);
+    }
+
+    #[test]
+    fn six_ghz_auto_and_manual_keep_device_channel_restrictions() {
+        let mut profile = RadioProfile {
+            band: Band::B6G,
+            bandwidth: Bandwidth::W80,
+            ..Default::default()
+        };
+        let payload = ApplyPayload::from_profile(&profile, &[1, 5, 9, 13], None).expect("auto");
+        assert_eq!(payload.allowed_acs_channels, [1, 5, 9, 13]);
+        assert_eq!(payload.channel, 0);
+        profile.channel = Some(1);
+        let payload = ApplyPayload::from_profile(&profile, &[1, 5, 9, 13], None).expect("manual non-PSC");
+        assert_eq!(payload.channel, 1);
+        assert_eq!(payload.allowed_acs_channels, [] as [u8; 0]);
+        profile.channel = Some(17);
+        assert!(ApplyPayload::from_profile(&profile, &[1, 5, 9, 13], None).is_err());
     }
 }

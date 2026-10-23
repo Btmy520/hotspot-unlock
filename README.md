@@ -1,4 +1,10 @@
-# Wi-Fi 7 Turbo Hotspot (OPPO / OnePlus 旗舰定制版)
+# hotspot unlock (OPPO / OnePlus 旗舰定制版)
+
+原项目名 wifi7hotspot；应用显示名称统一为 `hotspot unlock`。目录、Android 包名和 `wifi7core` 命令保持兼容。当前开发基线与历史文档差异见 [项目接手说明](docs/PROJECT-STATUS.md)。
+
+1.2.1 增加独立的控制操作状态与耗时、跨页面忙碌保护，以及失败／超时结果提示。频段、信道和带宽核对结果与系统运行快照分开展示，广播、连接及 HBS/MLO 状态仍按各自证据判断。实现与验证范围见 [控制状态报告](docs/tasks/REPORT-APP-CONTROL-STATUS-20261023.md)。
+
+> **2026-10-12 实机校正**：当前固件未报告 bridged AP / SoftAP MLO，真正 MLO 尚未打通。原文中的 2882 Mbps 为理论估算，不能作为当前连接实测；802.11be 配置意图不等于运行协议。详见 [ADB 连接诊断与修正报告](docs/tasks/REPORT-MLO-ADB-CONNECTION-20261012.md)。
 
 专为 **OPPO (ColorOS)** 与 **OnePlus (一加)** 高通骁龙旗舰芯片（Snapdragon 8 Gen 2 / 8 Gen 3 / 8 至尊版及后续新一代处理器，基于 OPPO Find X7 Ultra、一加 12、一加 Ace 3 等机型）量身打造的高性能特权无线热点调优引擎。
 
@@ -10,7 +16,7 @@
 
 1. **5GHz 160MHz 满血极速（主力推荐）**
    - 击穿 ColorOS 默认 80MHz (UNII-3) 频宽限制，激活 160MHz DFS 满血超大频宽。
-   - 通过 ACS 连续信道集约束，将工作范围精确锚定在 `[36, 40, 44, 48, 52, 56, 60, 64]` 连续物理频段中。
+   - 向系统提交 ACS 候选集约束（实际结果受设备和厂商策略限制），基础 160 MHz 块为 `[36, 40, 44, 48, 52, 56, 60, 64]` 连续物理频段中。
    - 理论物理层握手协商速率达 **2882 Mbps**（Wi-Fi 7 / 2x2 MIMO 160MHz / 4096-QAM）。
    - 完美兼容所有支持 160MHz 的 PC（Intel Wi-Fi 6 AX200/AX210/BE200、Killer 系列网卡等）与手机客户端。
 
@@ -53,24 +59,34 @@
 
 ## 核心射频突破与原理剖析
 
-### 1. 手动锁定信道 36 跌落至 40M/20M 的 Bug 根因
+### 1. 160 MHz 带宽与主信道是两个独立要求
 
-在以往的无线调优工具中，若直接通过 AIDL 接口调用 `setChannel(36, BAND_5GHZ)`，热点虽然能成功在信道 36 启动，但频宽往往会剧烈跌落至 40MHz 甚至 20MHz。其根因如下：
+36、40、44、48 是主信道号，同属覆盖 36～64 的连续 160 MHz 块，中心信道为 50
+（5250 MHz）。36～48 本身不是 DFS 主信道，但整个 160 MHz 块跨越 DFS 范围。
+系统可按监管、驱动与厂商策略调整主信道或带宽；配置接口返回成功不代表运行结果满足请求。
 
-1. **Android hostapd AIDL 参数缺失**：
-   当调用 `setChannel(channel)` 时，Android 框架会在内部自动置位 `enableAcs = false`（禁用自动信道选择）。而 Android 的标准 `SoftApConfiguration` AIDL 接口中**缺失**了配置从信道与捆绑中心频率（`vht_oper_centr_freq_seg0_idx` / `he_oper_centr_freq_seg0_idx`）的字段。
-2. **hostapd 保护性回退**：
-   在禁用 ACS 且缺乏中心频率索引时，底层的 `hostapd` 守护进程无法确定如何向上或向下捆绑相邻信道（例如 36+40+44+48+52+56+60+64），为了保证无线电合规，hostapd 会采取保守降级，安全回落至标准 40MHz（HT40+）或 20MHz。
-3. **ColorOS 底层射频白名单限制**：
-   在 ColorOS 体系内，`OplusWIFICapCenterManager` 默认将热点频段锁定为 `5Gband4`（80MHz 限制）。
+PHY120 当前固件实测：直接调用 `setChannel(40, BAND_5GHZ)` 可得到主信道 40，
+但请求 160 MHz 后运行宽度为 20 MHz；主信道 36 的一次启动样本为 40 MHz。
+早期文档将其归因于 AIDL/中心频率参数，本次确认了降宽现象，未把该推断作为跨固件通用结论。
 
-### 2. 解决方案：ColorOS 射频控制器激活与 ACS 信道集约束
+### 2. 自动 ACS、明确主信道与实测校验
 
-本工程通过双重机制彻底攻克了该问题：
-1. **激活底层 160MHz 射频配置模式**：
-   通过系统配置通道执行 `settings put secure wifi_cap_center_debug_routine 101`，触发 ColorOS 内部 `OplusWIFICapCenterManager.enable5g160MSoftAp(true)`，解除底层 160MHz 限制。
-2. **ACS 约束信道集绑定**：
-   保持 ACS 启用状态（`enableAcs = true`），调用 `setBand(BAND_5GHZ)`，并使用 `setAllowedAcsChannels(BAND_5GHZ, [36, 40, 44, 48, 52, 56, 60, 64])` 将 ACS 的选择空间严格限制在低频 UNII-1 + UNII-2A 的连续连续块中。这样既提供了捆绑拓扑所需的信道连续性，又让 hostapd 能够自动计算出正确的中心频率（5250 MHz，信道 50），成功以满血 160MHz 启动。
+ColorOS 适配器通过 `wifi_cap_center_debug_routine 101` 请求启用 160 MHz 模式。
+核心将标准信道/频宽表与设备当前 SAP 可用信道求交；UI 与 apply 使用同一查询入口，
+不再各自维护不同的候选列表。165 仅在 20 MHz 提供；52～64 等 DFS 主信道仅在设备允许时列出。
+
+明确选择会保留为单候选 ACS。PHY120 的厂商 HAL 仍会覆盖这一范围，因此 Root 模式
+在 ACS 启动后通过 hostapd CSA 指定主频、中心频率和次信道方向，在 DFS 等待期内重试。
+实测 36、40、48 均能保持 160 MHz；149、161 可保持 80 MHz。该修正不修改 SELinux，
+也不是持续锁频守护，后续监管或系统事件仍可能换频。
+
+框架可能在约 60 秒 DFS CAC 完成前报告频率。修正预算 90 秒，最终核对预算 90 秒；
+App 的 apply 命令期限为 210 秒。最终仍要求两次连续样本符合频段、主信道和频宽。
+
+**当前 PHY120 的指定宽信道修正需要 Root。** ADB / Shizuku UID 2000 支持能力查询、
+自动模式和框架配置提交，但固件忽略明确主信道时会返回失败，不能保证锁定，也不会隐式提权。
+本轮双通道可靠指定信道的目标尚未全部完成。
+详情见 [本轮修正与实测报告](docs/tasks/REPORT-CHANNEL-CORRECTION-20261019.md)。
 
 ### 3. 无线物理层协商速率数学公式
 
@@ -128,7 +144,7 @@ wifi7hotspot/
 │   ├── uber-apk-signer.jar            # 自动化 APK 签名工具
 │   └── shizuku-*                      # Shizuku API 依赖库
 ├── build.sh                           # 极简独立构建脚本 (一键编译/打包/签名/安装)
-├── wifi7hotspot-oppo.apk              # 编译输出的高兼容签名 APK
+├── hotspot-unlock.apk              # 编译输出的高兼容签名 APK
 └── README.md                          # 项目说明文档
 ```
 
@@ -140,10 +156,10 @@ wifi7hotspot/
 
 ### 1. 仅编译打包 APK
 ```bash
-cd /home/btmy520/wifi7hotspot
+cd /home/btmy520/RustroverProjects/wifi7hotspot
 ./build.sh
 ```
-编译产物位于 `wifi7hotspot-oppo.apk`。
+编译产物位于 `hotspot-unlock.apk`。
 
 ### 2. 编译并直接安装到手机
 手机开启 USB 调试并连入电脑后运行：
@@ -159,7 +175,7 @@ cd /home/btmy520/wifi7hotspot
 
 ```bash
 # 1. 快速应用 5GHz 160MHz 极速配置并启动热点 (Wi-Fi 7 + WPA3-SAE)
-sh /data/local/tmp/wifi7.sh apply --band 5g --width 160 --channel 36 --sec wpa3 --be true
+sh /data/local/tmp/wifi7.sh apply --band 5g --width 160 --channel 0 --sec wpa3 --be true
 
 # 2. 停止热点并释放射频资源
 sh /data/local/tmp/wifi7.sh stop
@@ -169,7 +185,7 @@ sh /data/local/tmp/wifi7.sh status
 /data/local/tmp/wifi7core status --json
 
 # 4. 直接调用 Rust 原生引擎 (指定语言环境)
-/data/local/tmp/wifi7core apply --band 5g --width 160 --channel 36 --lang zh
+/data/local/tmp/wifi7core apply --band 5g --width 160 --channel 0 --lang zh
 
 # 5. PC 桌面端远程驱动 (wifi7core 交叉编译为桌面二进制后经 adb 执行)
 wifi7core --adb apply --band 5g --width 160 --sec wpa3
@@ -179,7 +195,7 @@ wifi7core --adb apply --band 5g --width 160 --sec wpa3
 
 ## 架构演进与语言重写对比 (Kotlin vs Go vs Rust)
 
-为了支撑长期的模块化演进与潜在的代码重构，工程深入评估了三大技术演进路线（详见完整剖析报告 [REWRITE_ANALYSIS.md](file:///home/btmy520/wifi7hotspot/docs/REWRITE_ANALYSIS.md)）：
+为了支撑长期的模块化演进与潜在的代码重构，工程深入评估了三大技术演进路线（详见完整剖析报告 [REWRITE_ANALYSIS.md](docs/REWRITE_ANALYSIS.md)）：
 
 | 路线方案 | 核心定位 | 核心优势 | 潜在短板 |
 | :--- | :--- | :--- | :--- |
@@ -218,3 +234,17 @@ wifi7core --adb apply --band 5g --width 160 --sec wpa3
      adb connect <手机IP>:5555
      ```
      （手机热点默认网关为 `192.168.43.1:5555`，局域网 Wi-Fi 或 USB 网络共享 IP 亦可直接直连）。
+
+
+### 6 GHz 测试与双频入口（2026-10-19）
+
+2.4+5 GHz 双频/MLO 产品入口已移除。6 GHz 仅在直接 Root 通道验证 UID 0 后开放；
+ADB/Shizuku 中灰显，点击提示需要 Root。Root 仍不代表设备已开放 6 GHz：实际可用
+SAP 信道为空时拒绝提交。产品不自动修改国家码，后续设备实验按
+`docs/tasks/TASK-6GHZ-UNLOCK.md` 当前计划单独确认。
+
+
+6 GHz 标准表已补全常规主信道与特殊信道 2，并按设备完整频宽块过滤；PSC 仅作扫描标记。
+ROM 不支持 `getUsableChannels` 时读取当前热点能力，空能力或查询失败仍拒绝启动，
+不会把理论信道表当作已解锁信道。测试记录见
+[6 GHz 信道与启动报告](docs/tasks/REPORT-6GHZ-CHANNELS-STARTUP-20261019.md)。

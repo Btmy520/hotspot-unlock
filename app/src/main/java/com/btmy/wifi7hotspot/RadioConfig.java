@@ -23,6 +23,18 @@ public class RadioConfig {
             this.key = key;
             this.displayName = displayName;
         }
+
+        /** Display frequency for a primary returned by the core, including 6 GHz channel 2. */
+        public int frequencyMhz(int channel) {
+            if (this == BAND_6G && channel == 2) return 5935;
+            int base = this == BAND_24G ? 2407 : this == BAND_6G ? 5950 : 5000;
+            return base + channel * 5;
+        }
+
+        /** PSC is a scan preference, not the complete set of 6 GHz primaries. */
+        public boolean isPreferredScanningChannel(int channel) {
+            return this == BAND_6G && channel >= 5 && channel <= 229 && (channel - 5) % 16 == 0;
+        }
     }
 
     public enum Security {
@@ -64,7 +76,7 @@ public class RadioConfig {
 
     public Band selectedBand = Band.BAND_5G;
     public int selectedBandwidth = 160; // 20, 40, 80, 160, 320
-    public int selectedChannel = 36;
+    public int selectedChannel = 0;
     public Security selectedSecurity = Security.WPA3_SAE;
     public boolean wifi7Enabled = true;
 
@@ -83,56 +95,16 @@ public class RadioConfig {
         return list;
     }
 
-    public static List<ChannelOption> getChannelOptions(Context context, Band band, int bandwidth) {
-        List<ChannelOption> list = new ArrayList<>();
-        if (context == null) {
-            list.add(new ChannelOption(0, "Auto ACS"));
-            return list;
+    /** Formats the core's device-filtered primaries; no second channel table lives in the UI. */
+    public static List<ChannelOption> getChannelOptions(Context context, Band band, List<Integer> channels) {
+        List<ChannelOption> options = new ArrayList<>();
+        options.add(new ChannelOption(0, context.getString(R.string.channel_opt_auto_acs)));
+        for (int channel : channels) {
+            int format = band.isPreferredScanningChannel(channel) ? R.string.channel_opt_psc_pattern
+                    : R.string.channel_opt_pattern;
+            options.add(new ChannelOption(channel, context.getString(format, channel, band.frequencyMhz(channel))));
         }
-
-        list.add(new ChannelOption(0, context.getString(R.string.channel_opt_auto_acs)));
-
-        if (band == Band.BAND_24G) {
-            list.add(new ChannelOption(1, context.getString(R.string.channel_opt_clean_pattern, 1, 2412)));
-            list.add(new ChannelOption(6, context.getString(R.string.channel_opt_clean_pattern, 6, 2437)));
-            list.add(new ChannelOption(11, context.getString(R.string.channel_opt_clean_pattern, 11, 2462)));
-            for (int i = 2; i <= 5; i++) {
-                list.add(new ChannelOption(i, context.getString(R.string.channel_opt_pattern, i, 2407 + i * 5)));
-            }
-            for (int i = 7; i <= 10; i++) {
-                list.add(new ChannelOption(i, context.getString(R.string.channel_opt_pattern, i, 2407 + i * 5)));
-            }
-            list.add(new ChannelOption(12, context.getString(R.string.channel_opt_pattern, 12, 2467)));
-            list.add(new ChannelOption(13, context.getString(R.string.channel_opt_pattern, 13, 2472)));
-        } else if (band == Band.BAND_5G) {
-            if (bandwidth >= 160) {
-                list.add(new ChannelOption(36, context.getString(R.string.channel_opt_160m_anchor_pattern, 36, 5180)));
-                list.add(new ChannelOption(40, context.getString(R.string.channel_opt_dfs_pattern, 40, 5200)));
-                list.add(new ChannelOption(44, context.getString(R.string.channel_opt_dfs_pattern, 44, 5220)));
-                list.add(new ChannelOption(48, context.getString(R.string.channel_opt_dfs_pattern, 48, 5240)));
-            } else if (bandwidth >= 80) {
-                list.add(new ChannelOption(36, context.getString(R.string.channel_opt_low_clean_pattern, 36, 5180)));
-                list.add(new ChannelOption(40, context.getString(R.string.channel_opt_pattern, 40, 5200)));
-                list.add(new ChannelOption(44, context.getString(R.string.channel_opt_pattern, 44, 5220)));
-                list.add(new ChannelOption(48, context.getString(R.string.channel_opt_pattern, 48, 5240)));
-                list.add(new ChannelOption(149, context.getString(R.string.channel_opt_high_penetration_pattern, 149, 5745)));
-                list.add(new ChannelOption(153, context.getString(R.string.channel_opt_pattern, 153, 5765)));
-                list.add(new ChannelOption(157, context.getString(R.string.channel_opt_pattern, 157, 5785)));
-                list.add(new ChannelOption(161, context.getString(R.string.channel_opt_pattern, 161, 5805)));
-                list.add(new ChannelOption(165, context.getString(R.string.channel_opt_pattern, 165, 5825)));
-            } else {
-                int[] channels = new int[]{36, 40, 44, 48, 52, 56, 60, 64, 149, 153, 157, 161, 165};
-                for (int c : channels) {
-                    list.add(new ChannelOption(c, context.getString(R.string.channel_opt_pattern, c, 5000 + c * 5)));
-                }
-            }
-        } else if (band == Band.BAND_6G) {
-            int[] pscChannels = new int[]{5, 21, 37, 53, 69, 85, 101, 117, 133, 149, 165, 181, 197, 213, 229};
-            for (int c : pscChannels) {
-                list.add(new ChannelOption(c, context.getString(R.string.channel_opt_psc_pattern, c, 5950 + c * 5)));
-            }
-        }
-        return list;
+        return options;
     }
 
     public String buildShellCommand(Context context) {

@@ -1,5 +1,5 @@
 # =============================================================================
-# Wi-Fi 7 Turbo Hotspot — Rust 核心引擎 Workspace
+# hotspot unlock — Rust 核心引擎 Workspace
 #
 # 对应 docs/REWRITE_ANALYSIS.md 第五节 Clean Architecture 蓝图：
 # 本 workspace 覆盖第 2~4 层（领域层 / 编排层 / 特权执行层），

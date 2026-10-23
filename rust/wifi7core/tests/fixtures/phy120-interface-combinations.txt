@@ -1,0 +1,26 @@
+Wiphy phy0
+	valid interface combinations:
+		 * #{ managed } <= 2,
+		   total <= 2, #channels <= 2
+		 * #{ AP } <= 2,
+		   total <= 2, #channels <= 2
+		 * #{ P2P-client } <= 1, #{ P2P-GO } <= 1,
+		   total <= 2, #channels <= 2
+		 * #{ managed } <= 1, #{ P2P-client, P2P-GO } <= 2,
+		   total <= 3, #channels <= 2, STA/AP BI must match
+		 * #{ managed } <= 1, #{ P2P-client, P2P-GO } <= 1, #{ AP } <= 1,
+		   total <= 3, #channels <= 2, STA/AP BI must match
+		 * #{ P2P-client, P2P-GO } <= 1, #{ AP } <= 1,
+		   total <= 2, #channels <= 2, STA/AP BI must match
+		 * #{ P2P-client, P2P-GO } <= 2,
+		   total <= 2, #channels <= 2, STA/AP BI must match
+		 * #{ managed } <= 1, #{ P2P-client, P2P-GO } <= 1,
+		   total <= 2, #channels <= 2, STA/AP BI must match
+		 * #{ managed } <= 1, #{ AP } <= 1,
+		   total <= 2, #channels <= 2, STA/AP BI must match
+		 * #{ monitor } <= 2,
+		   total <= 2, #channels <= 2
+		 * #{ managed } <= 1, #{ NAN } <= 1,
+		   total <= 2, #channels <= 2
+		 * #{ AP } <= 1, #{ NAN } <= 1,
+		   total <= 2, #channels <= 2, STA/AP BI must match

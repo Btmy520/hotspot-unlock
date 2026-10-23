@@ -36,7 +36,41 @@ impl PrivilegeExecutor for ShellExecutor {
         Ok(Output::from(raw))
     }
 
+    #[cfg(unix)]
+    fn send_datagram(&self, path: &str, message: &[u8]) -> Result<(), ExecError> {
+        let socket = std::os::unix::net::UnixDatagram::unbound()?;
+        socket.set_write_timeout(Some(std::time::Duration::from_secs(1)))?;
+        socket.connect(path)?;
+        if socket.send(message)? != message.len() {
+            return Err(std::io::Error::new(std::io::ErrorKind::WriteZero, "short Unix datagram").into());
+        }
+        Ok(())
+    }
+
     fn name(&self) -> &'static str {
         "shell(on-device)"
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::net::UnixDatagram;
+    use std::time::Duration;
+
+    #[test]
+    fn datagram_send_requires_no_reply_or_client_socket_file() {
+        let path = std::env::temp_dir().join(format!("wifi7core-ipc-{}", std::process::id()));
+        let server = UnixDatagram::bind(&path).expect("test socket");
+        server
+            .set_read_timeout(Some(Duration::from_secs(1)))
+            .expect("timeout");
+        ShellExecutor
+            .send_datagram(path.to_str().expect("path"), b"STATUS")
+            .expect("send");
+        let mut buffer = [0; 32];
+        let count = server.recv(&mut buffer).expect("receive");
+        assert_eq!(&buffer[..count], b"STATUS");
+        std::fs::remove_file(path).expect("cleanup");
     }
 }

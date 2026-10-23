@@ -4,148 +4,297 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
+import android.util.Base64;
 
-import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.lang.reflect.Method;
+import java.util.Locale;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import moe.shizuku.server.IRemoteProcess;
+import moe.shizuku.server.IShizukuService;
 import rikka.shizuku.Shizuku;
 
-public class ShellUtils {
-
+/** Owns privilege discovery, session selection and serialized privileged work. */
+public final class ShellUtils {
+    private static final long AUTH_TIMEOUT_MS = 20000;
+    static final long COMMAND_TIMEOUT_MS = 30000;
+    // Vendor startup/correction and final verification each have a 90 s budget.
+    static final long HOTSPOT_APPLY_TIMEOUT_MS = 210000;
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
+    private static PrivilegeState state = new PrivilegeState(PrivilegeState.Backend.SHIZUKU,
+            PrivilegeState.Availability.UNCHECKED, PrivilegeState.UNKNOWN_UID, "");
+    private static ShellSession session;
 
+    private ShellUtils() {}
+
+    /** Command output and exactly one terminal result, delivered on the main thread. */
     public interface OutputCallback {
         void onLine(String line);
         void onFinished(int exitCode);
-        void onError(Throwable t);
+        void onError(Throwable error);
     }
 
+    /** Receives the selected channel's immutable state on the main thread. */
+    public interface PrivilegeCallback {
+        void onState(PrivilegeState state);
+    }
+
+    /** Checks the Shizuku transport without requesting authorization. */
     public static boolean isShizukuAvailable() {
         try {
             return Shizuku.pingBinder();
-        } catch (Throwable t) {
+        } catch (RuntimeException error) {
             return false;
         }
     }
 
+    /** Checks the existing Shizuku grant without showing a permission dialog. */
     public static boolean hasShizukuPermission() {
-        if (!isShizukuAvailable()) return false;
         try {
-            return Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
-        } catch (Throwable t) {
+            return isShizukuAvailable()
+                    && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
+        } catch (RuntimeException error) {
             return false;
         }
     }
 
+    /** Requests Shizuku authorization in response to an explicit user action. */
     public static void requestShizukuPermission(int requestCode) {
-        try {
-            Shizuku.requestPermission(requestCode);
-        } catch (Throwable ignored) {
+        Shizuku.requestPermission(requestCode);
+    }
+
+    /** Returns the current state, invalidating dead or revoked transports. */
+    public static synchronized PrivilegeState getPrivilegeState() {
+        if (state.isReady()) {
+            if (state.backend == PrivilegeState.Backend.SHIZUKU && !hasShizukuPermission()) {
+                replaceState(state.backend, PrivilegeState.Availability.DISCONNECTED, "");
+            } else if (session == null || !session.isOpen()) {
+                replaceState(state.backend, PrivilegeState.Availability.DISCONNECTED, "");
+            }
+        }
+        return state;
+    }
+
+    private static void replaceState(PrivilegeState.Backend backend,
+            PrivilegeState.Availability availability, String detail) {
+        if (session != null) session.close();
+        session = null;
+        state = new PrivilegeState(backend, availability, PrivilegeState.UNKNOWN_UID, detail);
+    }
+
+    /** A Shizuku restart must not keep the identity of the previous service. */
+    public static synchronized void invalidateShizukuSession() {
+        if (state.backend == PrivilegeState.Backend.SHIZUKU) {
+            replaceState(state.backend, PrivilegeState.Availability.DISCONNECTED, "");
         }
     }
 
-    public static Process createProcess(String[] cmd) throws Exception {
-        if (hasShizukuPermission()) {
-            Method m = Shizuku.class.getDeclaredMethod("newProcess", String[].class, String[].class, String.class);
-            m.setAccessible(true);
-            return (Process) m.invoke(null, cmd, null, null);
+    /** Records a denied dialog without immediately replacing it with a new request. */
+    public static synchronized void recordShizukuDenial() {
+        if (state.backend == PrivilegeState.Backend.SHIZUKU) {
+            replaceState(state.backend, PrivilegeState.Availability.DENIED, "");
+        }
+    }
+
+    /** Refreshes existing permission only; root authorization is never retried here. */
+    public static void refreshPrivilege(PrivilegeCallback callback) {
+        PrivilegeState current = getPrivilegeState();
+        if (current.backend == PrivilegeState.Backend.SHIZUKU
+                && !current.isReady()
+                && current.availability != PrivilegeState.Availability.CHECKING
+                && current.availability != PrivilegeState.Availability.DENIED
+                && current.availability != PrivilegeState.Availability.TIMED_OUT
+                && current.availability != PrivilegeState.Availability.FAILED) {
+            selectBackend(current.backend, callback);
         } else {
-            return Runtime.getRuntime().exec(cmd);
+            MAIN_HANDLER.post(() -> callback.onState(getPrivilegeState()));
         }
     }
 
-    public static void ensureAssets(final Context context, final OutputCallback callback) {
-        EXECUTOR.execute(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    String[] assets = new String[]{"wifi7core", "binderbridge.dex", "wifi7.sh", "shizuku_watchdog.sh"};
-                    for (String asset : assets) {
-                        postLine(callback, context.getString(R.string.log_deploy_asset, asset));
-                        Process p = createProcess(new String[]{"sh", "-c", "cat > /data/local/tmp/" + asset + " && chmod 755 /data/local/tmp/" + asset});
-                        InputStream in = context.getAssets().open(asset);
-                        OutputStream out = p.getOutputStream();
-                        byte[] buf = new byte[8192];
-                        int r;
-                        while ((r = in.read(buf)) != -1) {
-                            out.write(buf, 0, r);
+    /** Selects a channel and verifies a real child process UID before publishing READY. */
+    public static synchronized void selectBackend(PrivilegeState.Backend backend,
+            PrivilegeCallback callback) {
+        replaceState(backend, PrivilegeState.Availability.CHECKING, "");
+        if (backend == PrivilegeState.Backend.SHIZUKU && !hasShizukuPermission()) {
+            replaceState(backend, isShizukuAvailable()
+                    ? PrivilegeState.Availability.NEEDS_PERMISSION
+                    : PrivilegeState.Availability.UNAVAILABLE, "");
+            MAIN_HANDLER.post(() -> callback.onState(getPrivilegeState()));
+            return;
+        }
+        final PrivilegeState request = state;
+        MAIN_HANDLER.post(() -> callback.onState(getPrivilegeState()));
+        EXECUTOR.execute(() -> probePrivilege(request, callback));
+    }
+
+    private static ShellSession startSession(PrivilegeState.Backend backend) throws Exception {
+        if (backend == PrivilegeState.Backend.ROOT) {
+            Process process = new ProcessBuilder("su", "-c", "exec 2>&1; exec sh")
+                    .redirectErrorStream(true).start();
+            return new ShellSession(process.getInputStream(), process.getOutputStream(), process::destroy);
+        }
+        if (!hasShizukuPermission()) throw new SecurityException("Shizuku permission unavailable");
+        // The bundled SDK has no Shizuku.newProcess facade. Its bundled AIDL
+        // still exposes the process service; use that typed interface directly.
+        IShizukuService service = IShizukuService.Stub.asInterface(Shizuku.getBinder());
+        IRemoteProcess process = service.newProcess(
+                new String[]{"sh", "-c", "exec 2>&1; exec sh"}, null, null);
+        try {
+            return new ShellSession(
+                    new ParcelFileDescriptor.AutoCloseInputStream(process.getInputStream()),
+                    new ParcelFileDescriptor.AutoCloseOutputStream(process.getOutputStream()),
+                    () -> {
+                        try {
+                            process.destroy();
+                        } catch (android.os.RemoteException error) {
+                            throw new IllegalStateException("Shizuku process disconnected", error);
                         }
-                        out.flush();
-                        out.close();
-                        in.close();
-                        int code = p.waitFor();
-                        if (code != 0) {
-                            postLine(callback, context.getString(R.string.log_deploy_asset_warn, asset, code));
-                        }
-                    }
-                    postLine(callback, context.getString(R.string.log_deploy_success));
-                    postFinished(callback, 0);
-                } catch (final Throwable t) {
-                    postError(callback, t);
+                    });
+        } catch (Exception error) {
+            try {
+                process.destroy();
+            } catch (android.os.RemoteException cleanupError) {
+                error.addSuppressed(cleanupError);
+            }
+            throw error;
+        }
+    }
+
+    private static void probePrivilege(PrivilegeState request, PrivilegeCallback callback) {
+        ShellSession candidate = null;
+        StringBuilder identity = new StringBuilder();
+        PrivilegeState result;
+        try {
+            synchronized (ShellUtils.class) {
+                if (state != request) return;
+            }
+            candidate = startSession(request.backend);
+            int code = candidate.execute("id -u", AUTH_TIMEOUT_MS, line -> {
+                if (identity.length() < 2048) identity.append(line).append('\n');
+            });
+            int uid = Integer.parseInt(identity.toString().trim());
+            if (code != 0 || !PrivilegeState.acceptsUid(request.backend, uid)) {
+                throw new SecurityException("Unexpected execution UID: " + uid);
+            }
+            result = new PrivilegeState(request.backend, PrivilegeState.Availability.READY, uid, "");
+        } catch (Exception error) {
+            PrivilegeState.Availability availability = PrivilegeState.Availability.FAILED;
+            String detail = identity.toString().trim() + " " + error.getMessage();
+            String lower = detail.toLowerCase(Locale.ROOT);
+            if (error instanceof ShellSession.CommandTimeoutException) {
+                availability = PrivilegeState.Availability.TIMED_OUT;
+            } else if (error instanceof SecurityException || lower.contains("denied")
+                    || lower.contains("not allowed")) {
+                availability = PrivilegeState.Availability.DENIED;
+            } else if (candidate == null && request.backend == PrivilegeState.Backend.ROOT
+                    && error instanceof IOException) {
+                availability = PrivilegeState.Availability.UNAVAILABLE;
+            }
+            if (error instanceof InterruptedException) Thread.currentThread().interrupt();
+            result = new PrivilegeState(request.backend, availability, PrivilegeState.UNKNOWN_UID, detail.trim());
+        }
+        synchronized (ShellUtils.class) {
+            if (state != request) {
+                if (candidate != null) candidate.close();
+                return;
+            }
+            if (result.isReady()) session = candidate;
+            else if (candidate != null) candidate.close();
+            state = result;
+        }
+        MAIN_HANDLER.post(() -> callback.onState(getPrivilegeState()));
+    }
+
+    private static synchronized ShellSession requireSession(PrivilegeState expected) throws IOException {
+        if (getPrivilegeState() != expected || !expected.isReady()) {
+            throw new IOException("Privilege channel changed or is unavailable");
+        }
+        return session;
+    }
+
+    private static synchronized void invalidateFailedSession(PrivilegeState expected, Exception error) {
+        if (state == expected && (session == null || !session.isOpen())) {
+            replaceState(expected.backend, error instanceof ShellSession.CommandTimeoutException
+                    ? PrivilegeState.Availability.TIMED_OUT : PrivilegeState.Availability.DISCONNECTED,
+                    error.getMessage());
+        }
+    }
+
+    /** Executes only on the captured channel; there is no unprivileged fallback. */
+    public static void runCommand(String command, OutputCallback callback) {
+        runCommand(command, COMMAND_TIMEOUT_MS, callback);
+    }
+
+    /** Uses a caller-selected deadline for DFS/CAC hotspot startup. */
+    public static void runCommand(String command, long timeoutMs, OutputCallback callback) {
+        final PrivilegeState expected = getPrivilegeState();
+        EXECUTOR.execute(() -> {
+            try {
+                int code = requireSession(expected).execute("sh -c " + ShellSession.quote(command) + " </dev/null", timeoutMs,
+                        line -> postLine(callback, line));
+                MAIN_HANDLER.post(() -> callback.onFinished(code));
+            } catch (Exception error) {
+                invalidateFailedSession(expected, error);
+                if (error instanceof InterruptedException) Thread.currentThread().interrupt();
+                MAIN_HANDLER.post(() -> callback.onError(error));
+            }
+        });
+    }
+
+    /** Deploys all required assets, failing immediately if any write or rename fails. */
+    public static void ensureAssets(Context context, OutputCallback callback) {
+        final Context application = context.getApplicationContext();
+        final PrivilegeState expected = getPrivilegeState();
+        EXECUTOR.execute(() -> {
+            try {
+                String[] assets = {"wifi7core", "binderbridge.dex", "wifi7.sh", "test_6g_unlock.sh"};
+                for (String asset : assets) deployAsset(application, expected, asset, callback);
+                if (expected.backend == PrivilegeState.Backend.SHIZUKU
+                        && expected.uid == PrivilegeState.SHELL_UID) {
+                    deployAsset(application, expected, "shizuku_watchdog.sh", callback);
                 }
+                postLine(callback, application.getString(R.string.log_deploy_success));
+                MAIN_HANDLER.post(() -> callback.onFinished(0));
+            } catch (Exception error) {
+                invalidateFailedSession(expected, error);
+                if (error instanceof InterruptedException) Thread.currentThread().interrupt();
+                MAIN_HANDLER.post(() -> callback.onError(error));
             }
         });
     }
 
-    public static void runCommand(final String cmd, final OutputCallback callback) {
-        EXECUTOR.execute(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    Process process = createProcess(new String[]{"sh", "-c", cmd});
-                    BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
-                    BufferedReader errorReader = new BufferedReader(new InputStreamReader(process.getErrorStream()));
-
-                    String line;
-                    while ((line = reader.readLine()) != null) {
-                        postLine(callback, line);
-                    }
-                    while ((line = errorReader.readLine()) != null) {
-                        postLine(callback, "[err] " + line);
-                    }
-
-                    int exitCode = process.waitFor();
-                    postFinished(callback, exitCode);
-                } catch (final Throwable t) {
-                    postError(callback, t);
-                }
-            }
-        });
+    private static void deployAsset(Context context, PrivilegeState expected, String asset,
+            OutputCallback callback) throws Exception {
+        postLine(callback, context.getString(R.string.log_deploy_asset, asset));
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (InputStream source = context.getAssets().open(asset)) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = source.read(buffer)) != -1) bytes.write(buffer, 0, count);
+        }
+        String token = UUID.randomUUID().toString().replace("-", "");
+        String destination = "/data/local/tmp/" + asset;
+        String temporary = destination + "." + token + ".tmp";
+        String delimiter = "WIFI7_ASSET_" + token;
+        String encoded = Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP);
+        // Heredoc input stays in the shell script, avoiding argv size limits and
+        // preventing binary bytes from being interpreted as shell commands.
+        String script = "set -e\ntrap " + ShellSession.quote("rm -f " + ShellSession.quote(temporary))
+                + " EXIT\nbase64 -d > " + ShellSession.quote(temporary) + " <<'" + delimiter + "'\n"
+                + encoded + "\n" + delimiter + "\nchmod 755 " + ShellSession.quote(temporary)
+                + "\nmv -f " + ShellSession.quote(temporary) + " " + ShellSession.quote(destination);
+        int code = requireSession(expected).execute(script, COMMAND_TIMEOUT_MS,
+                line -> postLine(callback, line));
+        if (code != 0) throw new IOException(context.getString(R.string.log_deploy_asset_warn, asset, code));
     }
 
-    private static void postLine(final OutputCallback cb, final String line) {
-        if (cb == null) return;
-        MAIN_HANDLER.post(new Runnable() {
-            @Override
-            public void run() {
-                cb.onLine(line);
-            }
-        });
-    }
-
-    private static void postFinished(final OutputCallback cb, final int exitCode) {
-        if (cb == null) return;
-        MAIN_HANDLER.post(new Runnable() {
-            @Override
-            public void run() {
-                cb.onFinished(exitCode);
-            }
-        });
-    }
-
-    private static void postError(final OutputCallback cb, final Throwable t) {
-        if (cb == null) return;
-        MAIN_HANDLER.post(new Runnable() {
-            @Override
-            public void run() {
-                cb.onError(t);
-            }
-        });
+    private static void postLine(OutputCallback callback, String line) {
+        if (!line.isEmpty()) MAIN_HANDLER.post(() -> callback.onLine(line));
     }
 }

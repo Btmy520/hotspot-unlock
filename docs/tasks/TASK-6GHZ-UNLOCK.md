@@ -2,6 +2,28 @@
 
 本文依据历史会话整理，供主智能体和子智能体直接读取。目标是用可复核证据定位限制、评估授权环境中的技术可行性，并将已验证能力落地到现有四层架构；不承诺所有机型都能解锁。
 
+## 当前执行计划：信道补全与启动验证（2026-10-19，用户已确认）
+
+**执行结果**：软件修改、部署与启动请求测试已完成；设备所有 6 GHz 频宽的 SAP 信道均为空，20 MHz 启动前拒绝，未证明发射成功。完整记录见 `REPORT-6GHZ-CHANNELS-STARTUP-20261019.md`。
+
+- 补全 6 GHz 常规主信道及特殊 5935 MHz 信道 2；按完整 40/80/160/320 MHz 块校验，PSC 只是扫描偏好。
+- 首选 Binder `getUsableChannels(SAP)`；仅在接口明确不支持时，回退读取 `dumpsys wifi` 的当前 `mCurrentSoftApCapability`。不使用历史事件或 Scanner 信道冒充热点能力；当前快照缺失、冲突或格式错误均拒绝。
+- 标准信道表仍需与设备能力取交集。Root 权限要求不变，不自动修改国家码、驱动或注入信道。
+- 备份完整热点配置，部署新版，以 Root 提交 6 GHz / 20 MHz / WPA3 启动请求；有可用能力时才允许进入写入，成功后核对运行频率和带宽，再测试更高频宽。能力为空则记录启动前拒绝，不绕过校验。
+- 记录测试结果并恢复测试前配置，保持 USB 网络共享；无法证明空口广播时不宣称发射成功。
+
+## 上轮执行计划：Root 入口与 MLO 移除（已完成）
+
+- 移除产品中的 2.4+5 GHz 双频/MLO 请求路径：UI、CLI、领域字段、JSON 载荷及 Binder `setBands`；历史研究报告保留为历史记录。
+- 6 GHz 测试入口仅在选择直接 Root 通道、权限状态 READY 且 UID 为 0 时开放。ADB/Shizuku 下为禁用样式，通过父级帮助点击弹窗提示需要 Root；不能选中或提交 6 GHz。
+- 从 Root 切换到其他通道或 Root 失效时，仅将 UI 草稿退回 5 GHz，不自动改动正在运行的热点。
+- 核心通过目标执行器 `id -u` 在任何设备配置写入前再次确认 UID 0；查询失败、空输出或非 Root 均拒绝。PC 宿主 UID 不作为手机 Root 证据。
+- Root 仍须通过当前设备 SAP 信道能力校验；空列表不提交，不把资源开关、芯片型号或 Root 身份当作解锁成功。
+- 移除产品自动改 US 国家码、伪造国家广播及未验证的 6 GHz 属性/信道注入；同名旧实验脚本改为 Root 专用只读能力检查。
+- 本轮验证 MLO 移除、Root/ADB 门禁、切换与失效处理，编译并部署 APK；6 GHz 真机仅做 Root 下的只读能力确认。实际发射/驱动解锁另列具体实验计划后确认。
+
+本节是当前范围；下文为历史研究路线，不能据此自动恢复旧实验。Root 不是解锁成功证明。
+
 ## 0. 启动指令与任务边界
 
 向接收任务的 Agent 发送：
@@ -62,7 +84,9 @@
 
 ## 2. 执行前置条件
 
-先阅读 `README.md`、`docs/REWRITE_ANALYSIS.md`、`docs/ARCHITECTURE.md`、`docs/CONTRIBUTING.md` 及实际源码。文档与源码矛盾时记录问题，不盲从文档中的性能或兼容性承诺。
+**通读顺序**：`README.md` → `docs/ARCHITECTURE.md` → `docs/CONTRIBUTING.md` → 本文件。
+
+补充阅读 `docs/REWRITE_ANALYSIS.md` 及实际源码。文档与源码矛盾时记录问题，不盲从文档中的性能或兼容性承诺。
 
 ```bash
 cd /home/btmy520/wifi7hotspot
@@ -75,7 +99,7 @@ adb -s 359a1c59 shell getprop ro.build.fingerprint
 
 其他机器应先获取仓库，并替换路径和序列号。不要自行开启无线 ADB，也不要假定 5555 端口开放。已授权的无线连接使用用户提供的实际地址。
 
-创建独立实验分支前检查已有分支及未提交改动，禁止覆盖他人工作。Root、SELinux、user/userdebug 构建类型、工具可用性均需实际检测；预期权限为 shell UID 2000，不假定具有 root。
+创建独立实验分支前检查已有分支及未提交改动，禁止覆盖他人工作。Root、SELinux、user/userdebug 构建类型、工具可用性均需实际检测；本功能测试要求实际验证 UID 0；UID 2000 仅用于拒绝路径验证，不开放 6 GHz 控制。
 
 Rust 工具链已安装时直接使用，不要重复安装。仅在缺失且获准时配置 rustup、clippy、rustfmt 和 `aarch64-unknown-linux-musl` target。
 

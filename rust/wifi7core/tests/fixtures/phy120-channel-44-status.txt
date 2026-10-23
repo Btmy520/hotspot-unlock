@@ -1,0 +1,1 @@
+mCurrentSoftApInfoMap {wlan2=SoftApInfo{bandwidth= 6, frequency= 5220,bssid=fe:17:0e:94:33:f4, wifiStandard= 6, mApInstanceIdentifier= wlan2, mIdleShutdownTimeoutMillis= 2147483647, mVendorData= []}}

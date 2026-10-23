@@ -27,6 +27,18 @@ pub enum OrchestratorError {
     #[error("bridge payload serialization failed: {0}")]
     Serialization(#[from] serde_json::Error),
 
+    /// 6 GHz configuration is restricted to a verified root execution identity.
+    #[error("6 GHz testing requires Root (UID 0) / 6 GHz 测试需要 Root 权限（UID 0）")]
+    RootRequired,
+
+    /// Running radio did not match the requested channel and bandwidth before the deadline.
+    #[error("radio verification failed: {0}")]
+    RadioVerification(String),
+
+    /// No unambiguous current `SoftAP` capability is available for a fallback query.
+    #[error("SAP channel capability unavailable: {0} / 无法确认当前热点信道能力，未修改热点")]
+    ChannelCapability(String),
+
     /// Java Binder 桥接执行抛出异常
     #[error("binder bridge execution error: {0}")]
     Bridge(String),

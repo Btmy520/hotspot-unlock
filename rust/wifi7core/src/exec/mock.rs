@@ -81,6 +81,11 @@ impl PrivilegeExecutor for MockExecutor {
         Ok(out)
     }
 
+    fn send_datagram(&self, path: &str, message: &[u8]) -> Result<(), ExecError> {
+        self.exec_checked(&format!("unix-dgram {path} {}", String::from_utf8_lossy(message)))?;
+        Ok(())
+    }
+
     fn name(&self) -> &'static str {
         "mock(test)"
     }

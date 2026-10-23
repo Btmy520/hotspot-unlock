@@ -1,0 +1,296 @@
+//! Bounded generic-netlink transport. This module knows no vendor ABI.
+
+use std::io;
+use std::mem;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::time::{Duration, Instant};
+
+const HEADER_LEN: usize = 16;
+const GENERIC_HEADER_LEN: usize = 4;
+const NLM_F_REQUEST: u16 = 1;
+const NLM_F_DUMP: u16 = 0x300;
+const NLM_F_DUMP_INTR: u16 = 0x10;
+const NLMSG_ERROR: u16 = 2;
+const NLMSG_DONE: u16 = 3;
+const GENL_ID_CTRL: u16 = 0x10;
+const CTRL_CMD_GETFAMILY: u8 = 3;
+const CTRL_ATTR_FAMILY_ID: u16 = 1;
+const CTRL_ATTR_FAMILY_NAME: u16 = 2;
+const MAX_RESPONSE_BYTES: usize = 1_048_576;
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum NetlinkError {
+    #[error("netlink I/O: {0}")]
+    Io(#[from] io::Error),
+    #[error("invalid netlink response: {0}")]
+    Malformed(&'static str),
+    #[error("netlink query exceeded its deadline")]
+    Timeout,
+}
+
+pub(crate) fn align(length: usize) -> usize {
+    (length + 3) & !3
+}
+
+pub(crate) fn u32_value(bytes: &[u8]) -> Result<u32, NetlinkError> {
+    let value = bytes
+        .try_into()
+        .map_err(|_| NetlinkError::Malformed("u32 length"))?;
+    Ok(u32::from_ne_bytes(value))
+}
+
+pub(crate) fn attributes(mut bytes: &[u8]) -> Result<Vec<(u16, &[u8])>, NetlinkError> {
+    let mut result = Vec::new();
+    while !bytes.is_empty() {
+        if bytes.len() < 4 {
+            return Err(NetlinkError::Malformed("attribute header"));
+        }
+        let length = usize::from(u16::from_ne_bytes([bytes[0], bytes[1]]));
+        if length < 4 || length > bytes.len() {
+            return Err(NetlinkError::Malformed("attribute length"));
+        }
+        let kind = u16::from_ne_bytes([bytes[2], bytes[3]]) & 0x3fff;
+        result.push((kind, &bytes[4..length]));
+        // The final attribute can omit alignment padding, but cannot be truncated.
+        if length == bytes.len() {
+            break;
+        }
+        bytes = bytes
+            .get(align(length)..)
+            .ok_or(NetlinkError::Malformed("attribute padding"))?;
+    }
+    Ok(result)
+}
+
+pub(crate) fn attribute(kind: u16, bytes: &[u8]) -> Result<Vec<u8>, NetlinkError> {
+    let length =
+        u16::try_from(bytes.len() + 4).map_err(|_| NetlinkError::Malformed("request attribute too large"))?;
+    let mut result = Vec::from(length.to_ne_bytes());
+    result.extend(kind.to_ne_bytes());
+    result.extend(bytes);
+    result.resize(align(result.len()), 0);
+    Ok(result)
+}
+
+pub(crate) fn find<'a>(attrs: &[(u16, &'a [u8])], kind: u16) -> Option<&'a [u8]> {
+    attrs
+        .iter()
+        .find(|(key, _)| *key == kind)
+        .map(|(_, value)| *value)
+}
+
+/// Owns the socket and one absolute deadline for the complete collection.
+pub(crate) struct Netlink {
+    socket: OwnedFd,
+    sequence: u32,
+    deadline: Instant,
+    pub(crate) family: u16,
+}
+
+impl Netlink {
+    pub(crate) fn open(budget: Duration) -> Result<Self, NetlinkError> {
+        // SAFETY: socket has no pointer arguments; successful ownership is transferred once.
+        let raw = unsafe {
+            libc::socket(
+                libc::AF_NETLINK,
+                libc::SOCK_RAW | libc::SOCK_CLOEXEC,
+                libc::NETLINK_GENERIC,
+            )
+        };
+        if raw < 0 {
+            return Err(io::Error::last_os_error().into());
+        }
+        // SAFETY: raw is a new, valid descriptor exclusively owned by this instance.
+        let socket = unsafe { OwnedFd::from_raw_fd(raw) };
+        let mut transport = Self {
+            socket,
+            sequence: 0,
+            deadline: Instant::now() + budget,
+            family: 0,
+        };
+        let request = attribute(CTRL_ATTR_FAMILY_NAME, b"nl80211\0")?;
+        let replies = transport.exchange(GENL_ID_CTRL, CTRL_CMD_GETFAMILY, &request, false)?;
+        let reply = replies
+            .first()
+            .ok_or(NetlinkError::Malformed("missing family response"))?;
+        let attrs = attributes(reply)?;
+        let id = find(&attrs, CTRL_ATTR_FAMILY_ID).ok_or(NetlinkError::Malformed("missing family ID"))?;
+        transport.family = u16::from_ne_bytes(
+            id.try_into()
+                .map_err(|_| NetlinkError::Malformed("family ID length"))?,
+        );
+        Ok(transport)
+    }
+
+    pub(crate) fn request(
+        &mut self,
+        command: u8,
+        attrs: &[u8],
+        dump: bool,
+    ) -> Result<Vec<Vec<u8>>, NetlinkError> {
+        self.exchange(self.family, command, attrs, dump)
+    }
+
+    fn receive(&self) -> Result<Vec<u8>, NetlinkError> {
+        let remaining = self
+            .deadline
+            .checked_duration_since(Instant::now())
+            .ok_or(NetlinkError::Timeout)?;
+        let milliseconds = i32::try_from(remaining.as_millis()).unwrap_or(i32::MAX).max(1);
+        let mut poll = libc::pollfd {
+            fd: self.socket.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: poll points to one initialized pollfd for the duration of the call.
+        let ready = unsafe { libc::poll(&raw mut poll, 1, milliseconds) };
+        if ready == 0 {
+            return Err(NetlinkError::Timeout);
+        }
+        if ready < 0 {
+            return Err(io::Error::last_os_error().into());
+        }
+        let mut buffer = vec![0u8; 65536];
+        // SAFETY: sockaddr_nl accepts zero initialization; recvfrom fills the valid buffer.
+        let mut sender: libc::sockaddr_nl = unsafe { mem::zeroed() };
+        let mut sender_len = libc::socklen_t::try_from(mem::size_of_val(&sender))
+            .map_err(|_| NetlinkError::Malformed("socket address size"))?;
+        // SAFETY: all pointers refer to writable storage with the declared lengths.
+        let received = unsafe {
+            libc::recvfrom(
+                self.socket.as_raw_fd(),
+                buffer.as_mut_ptr().cast(),
+                buffer.len(),
+                libc::MSG_TRUNC | libc::MSG_DONTWAIT,
+                (&raw mut sender).cast(),
+                &raw mut sender_len,
+            )
+        };
+        let received = usize::try_from(received).map_err(|_| io::Error::last_os_error())?;
+        if sender.nl_pid != 0 || received > buffer.len() {
+            return Err(NetlinkError::Malformed("non-kernel or truncated datagram"));
+        }
+        buffer.truncate(received);
+        Ok(buffer)
+    }
+
+    fn exchange(
+        &mut self,
+        family: u16,
+        command: u8,
+        attrs: &[u8],
+        dump: bool,
+    ) -> Result<Vec<Vec<u8>>, NetlinkError> {
+        self.sequence = self.sequence.wrapping_add(1);
+        let length = u32::try_from(HEADER_LEN + GENERIC_HEADER_LEN + attrs.len())
+            .map_err(|_| NetlinkError::Malformed("request too large"))?;
+        let mut message = Vec::from(length.to_ne_bytes());
+        message.extend(family.to_ne_bytes());
+        message.extend((NLM_F_REQUEST | if dump { NLM_F_DUMP } else { 0 }).to_ne_bytes());
+        message.extend(self.sequence.to_ne_bytes());
+        message.extend(0u32.to_ne_bytes());
+        message.extend([command, 1, 0, 0]);
+        message.extend(attrs);
+        // SAFETY: sockaddr_nl is fully initialized before use; kernel destination PID is 0.
+        let mut address: libc::sockaddr_nl = unsafe { mem::zeroed() };
+        address.nl_family =
+            u16::try_from(libc::AF_NETLINK).map_err(|_| NetlinkError::Malformed("address family"))?;
+        let address_length = libc::socklen_t::try_from(mem::size_of_val(&address))
+            .map_err(|_| NetlinkError::Malformed("socket address size"))?;
+        // SAFETY: read-only pointers and lengths describe valid live storage.
+        let sent = unsafe {
+            libc::sendto(
+                self.socket.as_raw_fd(),
+                message.as_ptr().cast(),
+                message.len(),
+                libc::MSG_DONTWAIT,
+                (&raw const address).cast(),
+                address_length,
+            )
+        };
+        if usize::try_from(sent).ok() != Some(message.len()) {
+            return Err(io::Error::last_os_error().into());
+        }
+        let mut result = Vec::new();
+        let mut total = 0;
+        loop {
+            let buffer = self.receive()?;
+            total += buffer.len();
+            if total > MAX_RESPONSE_BYTES {
+                return Err(NetlinkError::Malformed("response limit"));
+            }
+            let mut offset = 0;
+            while offset < buffer.len() {
+                let header = buffer
+                    .get(offset..offset + HEADER_LEN)
+                    .ok_or(NetlinkError::Malformed("message header"))?;
+                let length = usize::try_from(u32_value(&header[..4])?)
+                    .map_err(|_| NetlinkError::Malformed("message size"))?;
+                if length < HEADER_LEN {
+                    return Err(NetlinkError::Malformed("message size"));
+                }
+                let message = buffer
+                    .get(offset..offset + length)
+                    .ok_or(NetlinkError::Malformed("truncated message"))?;
+                offset += align(length);
+                if u32_value(&header[8..12])? != self.sequence {
+                    continue;
+                }
+                let kind = u16::from_ne_bytes([header[4], header[5]]);
+                let flags = u16::from_ne_bytes([header[6], header[7]]);
+                if flags & NLM_F_DUMP_INTR != 0 {
+                    return Err(NetlinkError::Malformed("interrupted dump"));
+                }
+                let payload = &message[HEADER_LEN..];
+                if kind == NLMSG_ERROR || kind == NLMSG_DONE {
+                    if !payload.is_empty() {
+                        let code = payload.get(..4).ok_or(NetlinkError::Malformed("error code"))?;
+                        let code = i32::from_ne_bytes(
+                            code.try_into()
+                                .map_err(|_| NetlinkError::Malformed("error code"))?,
+                        );
+                        if code < 0 {
+                            return Err(io::Error::from_raw_os_error(code.saturating_neg()).into());
+                        }
+                    }
+                    if kind == NLMSG_DONE {
+                        return Ok(result);
+                    }
+                    continue;
+                }
+                if kind != family {
+                    continue;
+                }
+                let data = payload
+                    .get(GENERIC_HEADER_LEN..)
+                    .ok_or(NetlinkError::Malformed("generic header"))?;
+                result.push(data.to_vec());
+                if !dump {
+                    return Ok(result);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_truncated_or_invalid_attributes() {
+        for bytes in [&[1u8][..], &[3, 0, 1, 0][..], &[8, 0, 1, 0, 1][..]] {
+            assert!(attributes(bytes).is_err());
+        }
+    }
+
+    #[test]
+    fn preserves_duplicate_array_entries_and_masks_flags() {
+        let mut bytes = attribute(0x8033, &[1, 2, 3, 4]).expect("fixture");
+        bytes.extend(attribute(0x33, &[5, 6, 7, 8]).expect("fixture"));
+        let parsed = attributes(&bytes).expect("attributes");
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0].0, 51);
+        assert_eq!(parsed[1].1, &[5, 6, 7, 8]);
+    }
+}
