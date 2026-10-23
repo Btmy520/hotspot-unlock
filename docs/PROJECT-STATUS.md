@@ -108,3 +108,10 @@ PHY120 Root 下最终 core/bridge 的 10 分钟保存、只改开关保留时长
 1.5.0 将手动链路卡升级为三层诊断：专用系统热点 MLO 声明与资源、标准 IWifi/IHostapd 版本、一次 AP 接口快照。旧 capabilities/links 命令与协议保留；新 mlo-diagnostics 仅向真实 UID 0 通道开放，部分失败不会抹去其他证据。
 
 PHY120 当前专用热点声明未报告 MLO，maxMLD=0、桥接资源=false，标准 IWifi/IHostapd 均为 v1；当前一次 AP 接口快照未提供频率/频宽，保持未知。新 CLI 前后完整热点配置与闲置策略一致，非 Root 门禁和 Android JSON 回归通过。没有启停热点或修改电脑网络；控制后端、共同 MLD/link IDs 和实际 HBS 并发仍待后续实现。详见 [1.5.0 报告](tasks/REPORT-APP-MLO-DIAGNOSTICS-20261023.md)。
+
+
+## AP MLO native 后端定位
+
+2026-10-23 在保持 App 1.5.0 的基础上完成下一阶段只读研究：五个 native 文件与手机哈希匹配；hostapd 已确认存在 MLD 配置、共同 mld_id 匹配、link ID 分配及 Netlink link-add 路径。当前 Root GET_WIPHY 回包包含该 hostapd 使用的 MLD 能力标志，但未执行 AP link 创建或 HBS 并发验证。
+
+同时确认 V1 IfaceParams 不消费尾部 usesMlo、现有双 channel 分支强制关闭 EHT 参数，OEM v9 的三个虚拟设备方法仅返回成功而不创建接口。已排除这些直接接入方式，保留受控单 channel/native 配置候选；下一步是实验计划及 Root 生命周期原型。详见 [AP MLO 后端定位与开发依据](tasks/REPORT-AP-MLO-BACKEND-20261023.md)。本轮为研究文档提交，没有产品功能、APK或系统模块变更。
