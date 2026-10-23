@@ -53,10 +53,6 @@
     <string name="btn_apply_start">应用射频并启动热点</string>
     <string name="btn_stop">停止热点</string>
 
-    <!-- Anti-sleep Card -->
-    <string name="card_anti_sleep_title">热点闲置超时设置</string>
-    <string name="card_anti_sleep_desc">尝试延长无人连接时的超时，实际自动关闭仍受系统策略控制。</string>
-    <string name="btn_anti_sleep">应用</string>
 
     <!-- Console Log -->
     <string name="console_title">实时内核控制台</string>
@@ -79,7 +75,6 @@
     <string name="log_cmd_finished">[OK] 指令执行完成 (代码: %1$d)</string>
     <string name="log_cmd_exit_failed">[!] 指令失败（退出码：%1$d）</string>
     <string name="log_cmd_failed">[!] 执行失败: %1$s</string>
-    <string name="log_anti_sleep_locked">[OK] 超时设置命令已执行，实际闲置关闭行为仍需验证。</string>
     <string name="log_watchdog_active">[OK] Shizuku 无线守护进程已激活 (TCP 5555 端口自动保活)</string>
 
     <!-- Placeholders & Metric details -->
@@ -254,7 +249,6 @@
     <string name="control_preparing">正在准备组件…</string>
     <string name="control_applying">正在应用并核对频段、信道与带宽…</string>
     <string name="control_stopping">正在提交热点停止命令…</string>
-    <string name="control_setting_timeout">正在提交闲置超时设置…</string>
     <string name="control_waiting">正在等待结果，切到后台后操作会继续。</string>
     <string name="control_elapsed">已耗时 %1$d 秒</string>
     <string name="control_duration">本次操作耗时 %1$d 秒</string>
@@ -268,8 +262,6 @@
     <string name="control_failure_effects">部分修改可能已生效，请刷新当前状态。</string>
     <string name="control_apply_verified">频段、信道、带宽核对通过</string>
     <string name="control_discovery_unverified">其他设备发现、连接、安全配置与 Wi-Fi 7 协商仍待验证。</string>
-    <string name="control_timeout_settings_done">超时设置命令已完成</string>
-    <string name="control_timeout_policy_unverified">实际自动关闭策略尚未验证。</string>
     <string name="control_stop_command_done">停止命令已完成</string>
     <string name="control_stop_readback_pending">正在等待独立系统快照回读，尚未确认停止。</string>
     <string name="control_stop_no_active">回读时系统快照未见运行热点。</string>
@@ -277,4 +269,50 @@
     <string name="control_stop_readback_unknown">随后系统状态未确认，请刷新当前系统快照。</string>
     <string name="runtime_source_hint">来自系统热点快照，广播与连接状态尚未验证。</string>
     <string name="runtime_band_unknown">频段未知 · 未报告频率</string>
+
+    <!-- Explicit idle-shutdown read, draft and save. -->
+    <string name="idle_title">热点闲置自动关闭</string>
+    <string name="idle_description">手动读取已保存设置与运行中热点的策略；选择草稿后，点击保存才会写入。</string>
+    <string name="idle_read">读取设置与运行快照</string>
+    <string name="idle_saved_initial">已保存设置：未知\n配置超时：未知</string>
+    <string name="idle_saved_pattern">已保存设置：%1$s\n配置超时：%2$s</string>
+    <string name="idle_runtime_pattern">运行中热点快照：%1$s\n运行中报告的超时：%2$s</string>
+    <string name="idle_runtime_unknown">运行中热点策略：未知，尚无可靠的当前观测。</string>
+    <string name="idle_runtime_no_active">当前快照未发现运行中的共享热点；闲置自动关闭行为仍未验证。</string>
+    <string name="idle_draft_unknown">尚未选择草稿。可先读取设置或自行选择；未知不代表已关闭。</string>
+    <string name="idle_draft_only">此开关仅修改草稿，点击“保存草稿”才会写入。</string>
+    <string name="idle_draft_label">草稿：启用闲置自动关闭</string>
+    <string name="idle_choose_title">选择自动关闭草稿</string>
+    <string name="idle_save">保存草稿</string>
+    <string name="idle_limits">保留配置超时、其他热点设置及固件或历史超时设置。开启不会恢复为 10 分钟。保存回读与运行策略分别展示；实际闲置自动关闭行为尚未验证。</string>
+    <string name="idle_permission_required">请先验证 Root 或 Shizuku 权限，再读取或保存。</string>
+    <string name="idle_unknown">未知</string>
+    <string name="idle_enabled">已启用</string>
+    <string name="idle_disabled">已关闭</string>
+    <string name="idle_system_default">使用系统默认超时</string>
+    <string name="idle_duration_days">%1$d 毫秒（约 %2$d 天 %3$d 小时）</string>
+    <string name="idle_duration_minutes">%1$d 毫秒（约 %2$d 分钟）</string>
+    <string name="idle_duration_ms">%1$d 毫秒</string>
+    <string name="idle_not_read">尚未发起请求，点击读取获取快照。</string>
+    <string name="idle_preparing">正在准备请求… 尚未提交设置。</string>
+    <string name="idle_reading">正在读取已保存设置与运行策略…</string>
+    <string name="idle_saving">正在提交草稿并回读已保存设置…</string>
+    <string name="idle_preparation_failed">准备失败或权限发生变化，未提交设置。</string>
+    <string name="idle_transport_unconfirmed">保存响应无法核实，可能已发生写入；请重新读取设置。</string>
+    <string name="idle_query_failed">未取得可靠的已保存设置观测，未知不代表已关闭。</string>
+    <string name="idle_expired">读取在提交前已失效，可重新读取。</string>
+    <string name="idle_read_done">已读取保存设置；运行策略见上方独立快照。</string>
+    <string name="idle_save_matched">写入已接受，保存回读与草稿一致；尚不能据此确认运行中已采用或闲置关闭行为。</string>
+    <string name="idle_save_mismatch">写入已接受，但保存回读与草稿不一致，无法确认保存成功。</string>
+    <string name="idle_save_readback_unavailable">写入已接受，但无法回读保存设置；设置可能已改变，请重新读取。</string>
+    <string name="idle_save_rejected">系统拒绝了写入，未进行保存回读。</string>
+    <string name="idle_save_unconfirmed">写入结果未确认，未获得保存回读，请重新读取设置。</string>
+    <string name="idle_save_not_attempted">未尝试写入，未提交设置。</string>
+    <string name="idle_snapshot_expired">上方为历史请求结果，其设置与运行快照已失效；请重新读取当前观测。</string>
+    <string name="idle_error_unsupported">此系统未提供所需的设置接口。</string>
+    <string name="idle_error_permission">执行通道缺少所需权限。</string>
+    <string name="idle_error_service">系统 Wi-Fi 服务不可用。</string>
+    <string name="idle_error_request">请求格式无效，已被拒绝。</string>
+    <string name="idle_error_response">系统响应无法通过校验。</string>
+    <string name="idle_error_remote">系统调用或执行通道失败。</string>
 </resources>

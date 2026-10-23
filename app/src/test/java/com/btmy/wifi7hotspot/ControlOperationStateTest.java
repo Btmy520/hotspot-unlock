@@ -49,7 +49,7 @@ public final class ControlOperationStateTest {
         check(processState.completed(request, identity, 0, 3000), "background completion remains an operation fact");
         check(recreatedActivity.outcome() == ControlOperationState.Outcome.COMMAND_OK, "new Activity sees former owner completion");
         check(recreatedActivity.stopReadback() == ControlOperationState.StopReadback.NONE, "completion alone creates no running state");
-        long prepared = processState.begin(ControlOperationState.Kind.IDLE_TIMEOUT, identity, 4000, true);
+        long prepared = processState.begin(ControlOperationState.Kind.APPLY, identity, 4000, true);
         processState.backgrounded();
         check(processState.prepared(prepared, identity, true, ControlOperationState.Failure.NONE, 4500), "background does not cancel authorized continuation");
         check(processState.completed(prepared, identity, 0, 5000), "background continuation completes exactly once");
@@ -91,7 +91,7 @@ public final class ControlOperationStateTest {
         check(state.outcome() == ControlOperationState.Outcome.COMMAND_FAILED && state.exitCode() == 2, "explicit nonzero stays failed even after channel change");
         for (ControlOperationState.Failure reason : new ControlOperationState.Failure[]{ControlOperationState.Failure.TIMEOUT,
                 ControlOperationState.Failure.CHANNEL_CHANGED, ControlOperationState.Failure.OTHER}) {
-            long token = state.begin(ControlOperationState.Kind.IDLE_TIMEOUT, identity, 4000, false);
+            long token = state.begin(ControlOperationState.Kind.APPLY, identity, 4000, false);
             state.failed(token, identity, reason, 5000);
             check(state.outcome() == ControlOperationState.Outcome.UNCONFIRMED && state.failure() == reason,
                     "missing completion remains unconfirmed: " + reason);

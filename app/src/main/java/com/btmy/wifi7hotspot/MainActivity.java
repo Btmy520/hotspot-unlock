@@ -77,8 +77,7 @@ public class MainActivity extends Activity {
     private Button btnApplyStart;
     private Button btnStop;
 
-    private View cardAntiSleep;
-    private View btnAntiSleep;
+    private IdleTimeoutPanel idleTimeoutPanel;
 
     private TextView btnClearLog;
     private TextView tvConsole;
@@ -194,6 +193,28 @@ public class MainActivity extends Activity {
         setContentView(R.layout.activity_main);
 
         initViews();
+        idleTimeoutPanel = new IdleTimeoutPanel(this, new IdleTimeoutPanel.Host() {
+            @Override public boolean isForeground() { return isForeground; }
+            @Override public boolean hasOtherOperation() {
+                return operationInProgress || CONTROL.isBusy();
+            }
+            @Override public void onIdleRequestStarted(boolean saving) {
+                statusQueryGeneration++;
+                statusQueryInProgress = false;
+                channelQueryGeneration++;
+                pendingChannelProfileKey = null;
+                clearClientTelemetry(HotspotCardState.Status.EXPIRED);
+                if (saving) {
+                    invalidateRuntimeSnapshot();
+                    linkQuery.expire();
+                    renderLinks();
+                }
+                updateActionAvailability();
+            }
+            @Override public void onIdleRequestFinished() {
+                renderPrivilege(ShellUtils.getPrivilegeState());
+            }
+        });
         setupRadioTuningUI();
         setupListeners();
 
@@ -221,6 +242,7 @@ public class MainActivity extends Activity {
         super.onPause();
         isForeground = false;
         CONTROL.backgrounded();
+        idleTimeoutPanel.expireSnapshot();
         pollHandler.removeCallbacks(controlUiRunnable);
         invalidateRuntimeSnapshot();
         capabilityQuery.expire();
@@ -293,9 +315,6 @@ public class MainActivity extends Activity {
 
         btnApplyStart = findViewById(R.id.btn_apply_start);
         btnStop = findViewById(R.id.btn_stop);
-
-        cardAntiSleep = findViewById(R.id.card_anti_sleep);
-        btnAntiSleep = findViewById(R.id.btn_anti_sleep);
 
         btnClearLog = findViewById(R.id.btn_clear_log);
         tvConsole = findViewById(R.id.tv_console);
@@ -650,15 +669,6 @@ public class MainActivity extends Activity {
             }
         });
 
-        View.OnClickListener antiSleepAction = new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                ensureDeployedAndRun("/data/local/tmp/wifi7core antisleep", ControlOperationState.Kind.IDLE_TIMEOUT);
-            }
-        };
-        cardAntiSleep.setOnClickListener(antiSleepAction);
-        btnAntiSleep.setOnClickListener(antiSleepAction);
-
         btnClearLog.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -708,6 +718,7 @@ public class MainActivity extends Activity {
 
     private void renderPrivilege(PrivilegeState state) {
         CONTROL.observeIdentity(state);
+        idleTimeoutPanel.observeIdentity(state);
         boolean resetSixGhzDraft = !state.canUse6Ghz()
                 && currentRadio.selectedBand == RadioConfig.Band.BAND_6G;
         if (resetSixGhzDraft) {
@@ -788,11 +799,10 @@ public class MainActivity extends Activity {
                 && !availableChannels.isEmpty()
                 && (currentRadio.selectedBand.key + ":" + currentRadio.selectedBandwidth).equals(channelProfileKey));
         btnStop.setEnabled(canExecute);
-        cardAntiSleep.setEnabled(canExecute);
-        btnAntiSleep.setEnabled(canExecute);
         btnRefresh.setEnabled(canExecute && !statusQueryInProgress);
         btnPrivilege.setEnabled(!operationBusy() && displayedPrivilege != null
                 && displayedPrivilege.availability != PrivilegeState.Availability.CHECKING);
+        if (idleTimeoutPanel != null) idleTimeoutPanel.render();
     }
 
     private void queryLinks() {
@@ -1104,7 +1114,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean operationBusy() {
-        return operationInProgress || CONTROL.isBusy();
+        return operationInProgress || CONTROL.isBusy() || IdleTimeoutPanel.isBusy();
     }
 
     private void ensureDeployedAndRun(String command, ControlOperationState.Kind kind) {
@@ -1118,6 +1128,7 @@ public class MainActivity extends Activity {
         operationInProgress = true;
         operationGeneration++;
         final long request = CONTROL.begin(kind, expected, android.os.SystemClock.elapsedRealtime(), !isDeployed);
+        idleTimeoutPanel.expireSnapshot();
         linkQuery.expire();
         renderLinks();
         clearClientTelemetry(HotspotCardState.Status.EXPIRED);
@@ -1171,7 +1182,7 @@ public class MainActivity extends Activity {
                         android.os.SystemClock.elapsedRealtime())) return;
                 if (!isDestroyed()) logConsole(getString(exitCode == 0 ? R.string.log_cmd_finished
                         : R.string.log_cmd_exit_failed, exitCode));
-                finishControlUi(kind != ControlOperationState.Kind.IDLE_TIMEOUT);
+                finishControlUi(true);
             }
             @Override public void onError(Throwable error) {
                 if (!CONTROL.failed(request, ShellUtils.getPrivilegeState(), controlFailure(error),
@@ -1224,9 +1235,6 @@ public class MainActivity extends Activity {
                 if (CONTROL.kind() == ControlOperationState.Kind.APPLY) {
                     title = R.string.control_apply_verified;
                     detail = R.string.control_discovery_unverified;
-                } else if (CONTROL.kind() == ControlOperationState.Kind.IDLE_TIMEOUT) {
-                    title = R.string.control_timeout_settings_done;
-                    detail = R.string.control_timeout_policy_unverified;
                 } else {
                     title = R.string.control_stop_command_done;
                     switch (CONTROL.stopReadback()) {
@@ -1241,8 +1249,7 @@ public class MainActivity extends Activity {
                 if (CONTROL.isBusy()) {
                     if (CONTROL.phase() == ControlOperationState.Phase.PREPARING) title = R.string.control_preparing;
                     else if (CONTROL.kind() == ControlOperationState.Kind.APPLY) title = R.string.control_applying;
-                    else if (CONTROL.kind() == ControlOperationState.Kind.STOP) title = R.string.control_stopping;
-                    else title = R.string.control_setting_timeout;
+                    else title = R.string.control_stopping;
                     detail = R.string.control_waiting;
                 }
                 break;

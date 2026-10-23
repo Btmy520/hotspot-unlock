@@ -2,7 +2,7 @@ package com.btmy.wifi7hotspot;
 
 /** Process-local operation facts. This model never claims the current hotspot state. */
 public final class ControlOperationState {
-    public enum Kind { APPLY, STOP, IDLE_TIMEOUT }
+    public enum Kind { APPLY, STOP }
     public enum Phase { PREPARING, EXECUTING, FINISHED }
     public enum Outcome { NONE, COMMAND_OK, COMMAND_FAILED, PREPARATION_FAILED, UNCONFIRMED }
     public enum Failure { NONE, TIMEOUT, CHANNEL_CHANGED, OTHER }

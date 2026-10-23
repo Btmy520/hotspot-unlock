@@ -53,10 +53,6 @@
     <string name="btn_apply_start">Apply RF &amp; Start Hotspot</string>
     <string name="btn_stop">Stop Hotspot</string>
 
-    <!-- Anti-sleep Card -->
-    <string name="card_anti_sleep_title">Hotspot idle timeout settings</string>
-    <string name="card_anti_sleep_desc">Request a longer idle timeout. The system may still apply its own shutdown policy.</string>
-    <string name="btn_anti_sleep">Apply</string>
 
     <!-- Console Log -->
     <string name="console_title">Real-time Kernel Console</string>
@@ -79,7 +75,6 @@
     <string name="log_cmd_finished">[OK] Command executed successfully (code: %1$d)</string>
     <string name="log_cmd_exit_failed">[!] Command failed (exit code: %1$d)</string>
     <string name="log_cmd_failed">[!] Command execution failed: %1$s</string>
-    <string name="log_anti_sleep_locked">[OK] Timeout settings command completed. Effective idle shutdown behavior still needs verification.</string>
     <string name="log_watchdog_active">[OK] Shizuku wireless watchdog active (TCP port 5555 keep-alive)</string>
 
     <!-- Placeholders & Metric details -->
@@ -254,7 +249,6 @@
     <string name="control_preparing">Preparing components…</string>
     <string name="control_applying">Applying and checking band, channel and width…</string>
     <string name="control_stopping">Submitting hotspot stop…</string>
-    <string name="control_setting_timeout">Submitting idle timeout settings…</string>
     <string name="control_waiting">Waiting for the result. The operation continues in the background.</string>
     <string name="control_elapsed">Elapsed: %1$d s</string>
     <string name="control_duration">Operation duration: %1$d s</string>
@@ -268,8 +262,6 @@
     <string name="control_failure_effects">Some changes may have taken effect. Refresh the current status.</string>
     <string name="control_apply_verified">Band, channel and width checks passed</string>
     <string name="control_discovery_unverified">Discovery, client connection, security and Wi-Fi 7 negotiation remain unverified.</string>
-    <string name="control_timeout_settings_done">Timeout settings command completed</string>
-    <string name="control_timeout_policy_unverified">The effective automatic shutdown policy has not been verified.</string>
     <string name="control_stop_command_done">Stop command completed</string>
     <string name="control_stop_readback_pending">Waiting for an independent system snapshot. Stopping is not yet confirmed.</string>
     <string name="control_stop_no_active">The readback snapshot showed no active hotspot.</string>
@@ -277,4 +269,50 @@
     <string name="control_stop_readback_unknown">The subsequent system state is unconfirmed. Refresh the current system snapshot.</string>
     <string name="runtime_source_hint">From the system hotspot snapshot. Broadcast and client connection remain unverified.</string>
     <string name="runtime_band_unknown">Band unknown · frequency not reported</string>
+
+    <!-- Explicit idle-shutdown read, draft and save. -->
+    <string name="idle_title">Hotspot idle shutdown</string>
+    <string name="idle_description">Read the saved setting and active hotspot policy manually. Choose a draft, then save explicitly.</string>
+    <string name="idle_read">Read settings and active snapshot</string>
+    <string name="idle_saved_initial">Saved setting: unknown\nConfigured timeout: unknown</string>
+    <string name="idle_saved_pattern">Saved setting: %1$s\nConfigured timeout: %2$s</string>
+    <string name="idle_runtime_pattern">Active hotspot snapshot: %1$s\nReported active timeout: %2$s</string>
+    <string name="idle_runtime_unknown">Active hotspot policy: unknown. No reliable current observation.</string>
+    <string name="idle_runtime_no_active">This snapshot found no running shared hotspot. Idle shutdown behavior remains unverified.</string>
+    <string name="idle_draft_unknown">Draft not selected. Read settings or choose a value; unknown does not mean disabled.</string>
+    <string name="idle_draft_only">Draft only. Changing this switch does not write until you tap Save.</string>
+    <string name="idle_draft_label">Draft: enable idle shutdown</string>
+    <string name="idle_choose_title">Choose an idle shutdown draft</string>
+    <string name="idle_save">Save draft</string>
+    <string name="idle_limits">Preserves the configured timeout, other hotspot settings, and existing firmware or legacy timeout settings. Enabling does not restore a 10-minute timeout. Saved readback and active policy are separate; actual idle shutdown behavior is not verified.</string>
+    <string name="idle_permission_required">Verify Root or Shizuku access before reading or saving.</string>
+    <string name="idle_unknown">Unknown</string>
+    <string name="idle_enabled">Enabled</string>
+    <string name="idle_disabled">Disabled</string>
+    <string name="idle_system_default">Use the system default timeout</string>
+    <string name="idle_duration_days">%1$d ms (about %2$d days %3$d hours)</string>
+    <string name="idle_duration_minutes">%1$d ms (about %2$d minutes)</string>
+    <string name="idle_duration_ms">%1$d ms</string>
+    <string name="idle_not_read">No request yet. Read settings to obtain a snapshot.</string>
+    <string name="idle_preparing">Preparing the request… No setting submitted yet.</string>
+    <string name="idle_reading">Reading saved settings and active policy…</string>
+    <string name="idle_saving">Submitting the draft and checking saved readback…</string>
+    <string name="idle_preparation_failed">Preparation failed or permission changed. No setting was submitted.</string>
+    <string name="idle_transport_unconfirmed">The save response could not be verified. A write may have occurred; read settings again.</string>
+    <string name="idle_query_failed">Could not obtain a reliable saved-setting observation. Unknown does not mean disabled.</string>
+    <string name="idle_expired">The read expired before submission. Read again when ready.</string>
+    <string name="idle_read_done">Saved setting read. Active policy is shown separately above.</string>
+    <string name="idle_save_matched">Write accepted. Saved readback matches the draft. This does not verify active adoption or idle shutdown behavior.</string>
+    <string name="idle_save_mismatch">Write accepted, but saved readback differs from the draft. The save is not confirmed.</string>
+    <string name="idle_save_readback_unavailable">Write accepted, but saved readback is unavailable. The setting may have changed; read again.</string>
+    <string name="idle_save_rejected">The system rejected the write. No saved readback was performed.</string>
+    <string name="idle_save_unconfirmed">Write result unconfirmed. No saved readback was obtained; read settings again.</string>
+    <string name="idle_save_not_attempted">The write was not attempted. No setting was submitted.</string>
+    <string name="idle_snapshot_expired">The result above is a past request. Its setting and runtime snapshots have expired; read again for a current observation.</string>
+    <string name="idle_error_unsupported">This system does not expose the required setting interface.</string>
+    <string name="idle_error_permission">The execution channel lacks the required permission.</string>
+    <string name="idle_error_service">The system Wi-Fi service is unavailable.</string>
+    <string name="idle_error_request">The request was rejected as invalid.</string>
+    <string name="idle_error_response">The system response could not be validated.</string>
+    <string name="idle_error_remote">The system call or execution channel failed.</string>
 </resources>

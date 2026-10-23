@@ -82,54 +82,61 @@ public final class R {
   }
   public static final class id {
     public static final int action_band_6g=0x7f030000;
-    public static final int btn_anti_sleep=0x7f030001;
-    public static final int btn_apply_start=0x7f030002;
-    public static final int btn_capabilities=0x7f030003;
-    public static final int btn_clear_log=0x7f030004;
-    public static final int btn_copy_capabilities=0x7f030005;
-    public static final int btn_copy_links=0x7f030006;
-    public static final int btn_links=0x7f030007;
-    public static final int btn_privilege=0x7f030008;
-    public static final int btn_refresh=0x7f030009;
-    public static final int btn_stop=0x7f03000a;
-    public static final int card_anti_sleep=0x7f03000b;
-    public static final int chip_band_24g=0x7f03000c;
-    public static final int chip_band_5g=0x7f03000d;
-    public static final int chip_band_6g=0x7f03000e;
-    public static final int chip_bw_160m=0x7f03000f;
-    public static final int chip_bw_20m=0x7f030010;
-    public static final int chip_bw_320m=0x7f030011;
-    public static final int chip_bw_40m=0x7f030012;
-    public static final int chip_bw_80m=0x7f030013;
-    public static final int chip_sec_wpa2=0x7f030014;
-    public static final int chip_sec_wpa3=0x7f030015;
-    public static final int layout_wifi7_toggle=0x7f030016;
-    public static final int progress_control=0x7f030017;
-    public static final int scroll_console=0x7f030018;
-    public static final int spinner_channel=0x7f030019;
-    public static final int tv_capabilities=0x7f03001a;
-    public static final int tv_channel_hint=0x7f03001b;
-    public static final int tv_console=0x7f03001c;
-    public static final int tv_control_detail=0x7f03001d;
-    public static final int tv_control_elapsed=0x7f03001e;
-    public static final int tv_control_status=0x7f03001f;
-    public static final int tv_device_info=0x7f030020;
-    public static final int tv_hotspot_ssid=0x7f030021;
-    public static final int tv_hotspot_state=0x7f030022;
-    public static final int tv_link_draft=0x7f030023;
-    public static final int tv_link_observed=0x7f030024;
-    public static final int tv_link_status=0x7f030025;
-    public static final int tv_metric_band=0x7f030026;
-    public static final int tv_metric_channel=0x7f030027;
-    public static final int tv_metric_proto=0x7f030028;
-    public static final int tv_metric_qam=0x7f030029;
-    public static final int tv_metric_rate=0x7f03002a;
-    public static final int tv_metric_sec_desc=0x7f03002b;
-    public static final int tv_metric_security=0x7f03002c;
-    public static final int tv_metric_width=0x7f03002d;
-    public static final int tv_privilege_status=0x7f03002e;
-    public static final int tv_rate_evidence=0x7f03002f;
-    public static final int tv_wifi7_switch_status=0x7f030030;
+    public static final int btn_apply_start=0x7f030001;
+    public static final int btn_capabilities=0x7f030002;
+    public static final int btn_clear_log=0x7f030003;
+    public static final int btn_copy_capabilities=0x7f030004;
+    public static final int btn_copy_links=0x7f030005;
+    public static final int btn_idle_choose=0x7f030006;
+    public static final int btn_idle_read=0x7f030007;
+    public static final int btn_idle_save=0x7f030008;
+    public static final int btn_links=0x7f030009;
+    public static final int btn_privilege=0x7f03000a;
+    public static final int btn_refresh=0x7f03000b;
+    public static final int btn_stop=0x7f03000c;
+    public static final int chip_band_24g=0x7f03000d;
+    public static final int chip_band_5g=0x7f03000e;
+    public static final int chip_band_6g=0x7f03000f;
+    public static final int chip_bw_160m=0x7f030010;
+    public static final int chip_bw_20m=0x7f030011;
+    public static final int chip_bw_320m=0x7f030012;
+    public static final int chip_bw_40m=0x7f030013;
+    public static final int chip_bw_80m=0x7f030014;
+    public static final int chip_sec_wpa2=0x7f030015;
+    public static final int chip_sec_wpa3=0x7f030016;
+    public static final int layout_wifi7_toggle=0x7f030017;
+    public static final int progress_control=0x7f030018;
+    public static final int progress_idle=0x7f030019;
+    public static final int scroll_console=0x7f03001a;
+    public static final int spinner_channel=0x7f03001b;
+    public static final int switch_idle_draft=0x7f03001c;
+    public static final int tv_capabilities=0x7f03001d;
+    public static final int tv_channel_hint=0x7f03001e;
+    public static final int tv_console=0x7f03001f;
+    public static final int tv_control_detail=0x7f030020;
+    public static final int tv_control_elapsed=0x7f030021;
+    public static final int tv_control_status=0x7f030022;
+    public static final int tv_device_info=0x7f030023;
+    public static final int tv_hotspot_ssid=0x7f030024;
+    public static final int tv_hotspot_state=0x7f030025;
+    public static final int tv_idle_draft_hint=0x7f030026;
+    public static final int tv_idle_result=0x7f030027;
+    public static final int tv_idle_runtime=0x7f030028;
+    public static final int tv_idle_saved=0x7f030029;
+    public static final int tv_link_draft=0x7f03002a;
+    public static final int tv_link_observed=0x7f03002b;
+    public static final int tv_link_status=0x7f03002c;
+    public static final int tv_metric_band=0x7f03002d;
+    public static final int tv_metric_channel=0x7f03002e;
+    public static final int tv_metric_proto=0x7f03002f;
+    public static final int tv_metric_qam=0x7f030030;
+    public static final int tv_metric_rate=0x7f030031;
+    public static final int tv_metric_sec_desc=0x7f030032;
+    public static final int tv_metric_security=0x7f030033;
+    public static final int tv_metric_width=0x7f030034;
+    public static final int tv_privilege_status=0x7f030035;
+    public static final int tv_rate_evidence=0x7f030036;
+    public static final int tv_wifi7_switch_status=0x7f030037;
   }
   public static final class layout {
     public static final int activity_main=0x7f040000;
@@ -154,296 +161,333 @@ public final class R {
     public static final int band_5g_channel_pattern=0x7f060005;
     public static final int band_6g_channel_pattern=0x7f060006;
     public static final int band_desc_6g_pattern=0x7f060007;
-    public static final int btn_anti_sleep=0x7f060008;
-    public static final int btn_apply_start=0x7f060009;
-    public static final int btn_capabilities=0x7f06000a;
-    public static final int btn_clear_log=0x7f06000b;
-    public static final int btn_copy_capabilities=0x7f06000c;
-    public static final int btn_copy_links=0x7f06000d;
-    public static final int btn_links=0x7f06000e;
-    public static final int btn_privilege=0x7f06000f;
-    public static final int btn_refresh=0x7f060010;
-    public static final int btn_shizuku_open=0x7f060011;
-    public static final int btn_shizuku_request=0x7f060012;
-    public static final int btn_stop=0x7f060013;
-    public static final int bw_desc_160m=0x7f060014;
-    public static final int bw_desc_20m=0x7f060015;
-    public static final int bw_desc_320m=0x7f060016;
-    public static final int bw_desc_40m=0x7f060017;
-    public static final int bw_desc_80m=0x7f060018;
-    public static final int bw_desc_adaptive=0x7f060019;
-    public static final int capabilities_copied=0x7f06001a;
-    public static final int capabilities_copy_failed=0x7f06001b;
-    public static final int capabilities_description=0x7f06001c;
-    public static final int capabilities_expired=0x7f06001d;
-    public static final int capabilities_failed=0x7f06001e;
-    public static final int capabilities_idle=0x7f06001f;
-    public static final int capabilities_limits=0x7f060020;
-    public static final int capabilities_loading=0x7f060021;
-    public static final int capabilities_partial=0x7f060022;
-    public static final int capabilities_result=0x7f060023;
+    public static final int btn_apply_start=0x7f060008;
+    public static final int btn_capabilities=0x7f060009;
+    public static final int btn_clear_log=0x7f06000a;
+    public static final int btn_copy_capabilities=0x7f06000b;
+    public static final int btn_copy_links=0x7f06000c;
+    public static final int btn_links=0x7f06000d;
+    public static final int btn_privilege=0x7f06000e;
+    public static final int btn_refresh=0x7f06000f;
+    public static final int btn_shizuku_open=0x7f060010;
+    public static final int btn_shizuku_request=0x7f060011;
+    public static final int btn_stop=0x7f060012;
+    public static final int bw_desc_160m=0x7f060013;
+    public static final int bw_desc_20m=0x7f060014;
+    public static final int bw_desc_320m=0x7f060015;
+    public static final int bw_desc_40m=0x7f060016;
+    public static final int bw_desc_80m=0x7f060017;
+    public static final int bw_desc_adaptive=0x7f060018;
+    public static final int capabilities_copied=0x7f060019;
+    public static final int capabilities_copy_failed=0x7f06001a;
+    public static final int capabilities_description=0x7f06001b;
+    public static final int capabilities_expired=0x7f06001c;
+    public static final int capabilities_failed=0x7f06001d;
+    public static final int capabilities_idle=0x7f06001e;
+    public static final int capabilities_limits=0x7f06001f;
+    public static final int capabilities_loading=0x7f060020;
+    public static final int capabilities_partial=0x7f060021;
+    public static final int capabilities_result=0x7f060022;
     /**
      * Manual capability diagnostics
      * 手动能力检测
      */
-    public static final int capabilities_title=0x7f060024;
-    public static final int capability_channels_reported=0x7f060025;
-    public static final int capability_no_channels=0x7f060026;
-    public static final int capability_not_reported=0x7f060027;
-    public static final int capability_not_root=0x7f060028;
-    public static final int capability_reported=0x7f060029;
-    public static final int capability_root_required=0x7f06002a;
-    public static final int capability_root_verified=0x7f06002b;
-    public static final int capability_unknown=0x7f06002c;
-    public static final int card_anti_sleep_desc=0x7f06002d;
-    /**
-     * Anti-sleep Card
-     * Anti-sleep Card
-     */
-    public static final int card_anti_sleep_title=0x7f06002e;
-    public static final int channel_opt_160m_anchor_pattern=0x7f06002f;
+    public static final int capabilities_title=0x7f060023;
+    public static final int capability_channels_reported=0x7f060024;
+    public static final int capability_no_channels=0x7f060025;
+    public static final int capability_not_reported=0x7f060026;
+    public static final int capability_not_root=0x7f060027;
+    public static final int capability_reported=0x7f060028;
+    public static final int capability_root_required=0x7f060029;
+    public static final int capability_root_verified=0x7f06002a;
+    public static final int capability_unknown=0x7f06002b;
+    public static final int channel_opt_160m_anchor_pattern=0x7f06002c;
     /**
      * Radio Channel Options
      * Radio Channel Options
      */
-    public static final int channel_opt_auto_acs=0x7f060030;
-    public static final int channel_opt_clean_pattern=0x7f060031;
-    public static final int channel_opt_dfs_pattern=0x7f060032;
-    public static final int channel_opt_high_penetration_pattern=0x7f060033;
-    public static final int channel_opt_low_clean_pattern=0x7f060034;
-    public static final int channel_opt_pattern=0x7f060035;
-    public static final int channel_opt_psc_pattern=0x7f060036;
-    public static final int channel_prefix_pattern=0x7f060037;
-    public static final int chip_band_24g=0x7f060038;
-    public static final int chip_band_5g=0x7f060039;
-    public static final int chip_band_6g=0x7f06003a;
-    public static final int chip_bw_160m=0x7f06003b;
-    public static final int chip_bw_20m=0x7f06003c;
-    public static final int chip_bw_320m=0x7f06003d;
-    public static final int chip_bw_40m=0x7f06003e;
-    public static final int chip_bw_80m=0x7f06003f;
-    public static final int chip_sec_wpa2=0x7f060040;
-    public static final int chip_sec_wpa3=0x7f060041;
-    public static final int client_choose=0x7f060042;
-    public static final int client_choose_count=0x7f060043;
-    public static final int client_directions=0x7f060044;
-    public static final int client_expired=0x7f060045;
-    public static final int client_last_frame=0x7f060046;
-    public static final int client_no_sample=0x7f060047;
-    public static final int client_none=0x7f060048;
-    public static final int client_phy_explanation=0x7f060049;
-    public static final int client_protocol_eht_frames=0x7f06004a;
-    public static final int client_protocol_kernel=0x7f06004b;
-    public static final int client_protocol_unverified=0x7f06004c;
-    public static final int client_rates=0x7f06004d;
-    public static final int client_root_required=0x7f06004e;
-    public static final int client_selected=0x7f06004f;
-    public static final int client_updated=0x7f060050;
-    public static final int console_cleared=0x7f060051;
-    public static final int console_ready=0x7f060052;
-    public static final int console_section_desc=0x7f060053;
+    public static final int channel_opt_auto_acs=0x7f06002d;
+    public static final int channel_opt_clean_pattern=0x7f06002e;
+    public static final int channel_opt_dfs_pattern=0x7f06002f;
+    public static final int channel_opt_high_penetration_pattern=0x7f060030;
+    public static final int channel_opt_low_clean_pattern=0x7f060031;
+    public static final int channel_opt_pattern=0x7f060032;
+    public static final int channel_opt_psc_pattern=0x7f060033;
+    public static final int channel_prefix_pattern=0x7f060034;
+    public static final int chip_band_24g=0x7f060035;
+    public static final int chip_band_5g=0x7f060036;
+    public static final int chip_band_6g=0x7f060037;
+    public static final int chip_bw_160m=0x7f060038;
+    public static final int chip_bw_20m=0x7f060039;
+    public static final int chip_bw_320m=0x7f06003a;
+    public static final int chip_bw_40m=0x7f06003b;
+    public static final int chip_bw_80m=0x7f06003c;
+    public static final int chip_sec_wpa2=0x7f06003d;
+    public static final int chip_sec_wpa3=0x7f06003e;
+    public static final int client_choose=0x7f06003f;
+    public static final int client_choose_count=0x7f060040;
+    public static final int client_directions=0x7f060041;
+    public static final int client_expired=0x7f060042;
+    public static final int client_last_frame=0x7f060043;
+    public static final int client_no_sample=0x7f060044;
+    public static final int client_none=0x7f060045;
+    public static final int client_phy_explanation=0x7f060046;
+    public static final int client_protocol_eht_frames=0x7f060047;
+    public static final int client_protocol_kernel=0x7f060048;
+    public static final int client_protocol_unverified=0x7f060049;
+    public static final int client_rates=0x7f06004a;
+    public static final int client_root_required=0x7f06004b;
+    public static final int client_selected=0x7f06004c;
+    public static final int client_updated=0x7f06004d;
+    public static final int console_cleared=0x7f06004e;
+    public static final int console_ready=0x7f06004f;
+    public static final int console_section_desc=0x7f060050;
     /**
      * Radio form · pending apply
      * RF Tuning Console
      */
-    public static final int console_section_title=0x7f060054;
+    public static final int console_section_title=0x7f060051;
     /**
      * Console Log
      * Console Log
      */
-    public static final int console_title=0x7f060055;
-    public static final int control_apply_verified=0x7f060056;
-    public static final int control_applying=0x7f060057;
-    public static final int control_discovery_unverified=0x7f060058;
-    public static final int control_duration=0x7f060059;
-    public static final int control_elapsed=0x7f06005a;
-    public static final int control_exit_failed=0x7f06005b;
-    public static final int control_fact_hint=0x7f06005c;
-    public static final int control_failure_effects=0x7f06005d;
-    public static final int control_idle=0x7f06005e;
-    public static final int control_not_submitted=0x7f06005f;
-    public static final int control_preparation_failed=0x7f060060;
-    public static final int control_preparation_permission=0x7f060061;
-    public static final int control_preparing=0x7f060062;
-    public static final int control_setting_timeout=0x7f060063;
-    public static final int control_stop_command_done=0x7f060064;
-    public static final int control_stop_no_active=0x7f060065;
-    public static final int control_stop_readback_pending=0x7f060066;
-    public static final int control_stop_readback_unknown=0x7f060067;
-    public static final int control_stop_still_running=0x7f060068;
-    public static final int control_stopping=0x7f060069;
-    public static final int control_timeout=0x7f06006a;
-    public static final int control_timeout_policy_unverified=0x7f06006b;
-    public static final int control_timeout_settings_done=0x7f06006c;
+    public static final int console_title=0x7f060052;
+    public static final int control_apply_verified=0x7f060053;
+    public static final int control_applying=0x7f060054;
+    public static final int control_discovery_unverified=0x7f060055;
+    public static final int control_duration=0x7f060056;
+    public static final int control_elapsed=0x7f060057;
+    public static final int control_exit_failed=0x7f060058;
+    public static final int control_fact_hint=0x7f060059;
+    public static final int control_failure_effects=0x7f06005a;
+    public static final int control_idle=0x7f06005b;
+    public static final int control_not_submitted=0x7f06005c;
+    public static final int control_preparation_failed=0x7f06005d;
+    public static final int control_preparation_permission=0x7f06005e;
+    public static final int control_preparing=0x7f06005f;
+    public static final int control_stop_command_done=0x7f060060;
+    public static final int control_stop_no_active=0x7f060061;
+    public static final int control_stop_readback_pending=0x7f060062;
+    public static final int control_stop_readback_unknown=0x7f060063;
+    public static final int control_stop_still_running=0x7f060064;
+    public static final int control_stopping=0x7f060065;
+    public static final int control_timeout=0x7f060066;
     /**
      * Control operation facts, separate from current radio observations
      * 控制命令事实，与当前射频观测分开
      */
-    public static final int control_title=0x7f06006d;
-    public static final int control_unconfirmed=0x7f06006e;
-    public static final int control_verify_again=0x7f06006f;
-    public static final int control_waiting=0x7f060070;
-    public static final int device_info_pattern=0x7f060071;
-    public static final int estimated_rate_detail=0x7f060072;
-    public static final int freq_mhz_pattern=0x7f060073;
-    public static final int hint_channel_24g=0x7f060074;
-    public static final int hint_channel_5g_160=0x7f060075;
-    public static final int hint_channel_5g_80=0x7f060076;
-    public static final int hint_channel_6g=0x7f060077;
-    public static final int hint_channel_empty=0x7f060078;
-    public static final int hint_channel_loading=0x7f060079;
-    public static final int hint_channel_unavailable=0x7f06007a;
-    public static final int label_ssid=0x7f06007b;
-    public static final int links_copied=0x7f06007c;
-    public static final int links_count=0x7f06007d;
-    public static final int links_description=0x7f06007e;
-    public static final int links_draft_auto=0x7f06007f;
-    public static final int links_draft_channel=0x7f060080;
-    public static final int links_draft_pattern=0x7f060081;
-    public static final int links_draft_wifi7_off=0x7f060082;
-    public static final int links_draft_wifi7_on=0x7f060083;
-    public static final int links_expired=0x7f060084;
-    public static final int links_failed=0x7f060085;
-    public static final int links_idle=0x7f060086;
-    public static final int links_interface_pattern=0x7f060087;
-    public static final int links_limits=0x7f060088;
-    public static final int links_loading=0x7f060089;
-    public static final int links_mhz=0x7f06008a;
-    public static final int links_no_ap=0x7f06008b;
-    public static final int links_partial=0x7f06008c;
-    public static final int links_root_required=0x7f06008d;
-    public static final int links_runtime_unknown=0x7f06008e;
-    public static final int links_snapshot_header=0x7f06008f;
+    public static final int control_title=0x7f060067;
+    public static final int control_unconfirmed=0x7f060068;
+    public static final int control_verify_again=0x7f060069;
+    public static final int control_waiting=0x7f06006a;
+    public static final int device_info_pattern=0x7f06006b;
+    public static final int estimated_rate_detail=0x7f06006c;
+    public static final int freq_mhz_pattern=0x7f06006d;
+    public static final int hint_channel_24g=0x7f06006e;
+    public static final int hint_channel_5g_160=0x7f06006f;
+    public static final int hint_channel_5g_80=0x7f060070;
+    public static final int hint_channel_6g=0x7f060071;
+    public static final int hint_channel_empty=0x7f060072;
+    public static final int hint_channel_loading=0x7f060073;
+    public static final int hint_channel_unavailable=0x7f060074;
+    public static final int idle_choose_title=0x7f060075;
+    public static final int idle_description=0x7f060076;
+    public static final int idle_disabled=0x7f060077;
+    public static final int idle_draft_label=0x7f060078;
+    public static final int idle_draft_only=0x7f060079;
+    public static final int idle_draft_unknown=0x7f06007a;
+    public static final int idle_duration_days=0x7f06007b;
+    public static final int idle_duration_minutes=0x7f06007c;
+    public static final int idle_duration_ms=0x7f06007d;
+    public static final int idle_enabled=0x7f06007e;
+    public static final int idle_error_permission=0x7f06007f;
+    public static final int idle_error_remote=0x7f060080;
+    public static final int idle_error_request=0x7f060081;
+    public static final int idle_error_response=0x7f060082;
+    public static final int idle_error_service=0x7f060083;
+    public static final int idle_error_unsupported=0x7f060084;
+    public static final int idle_expired=0x7f060085;
+    public static final int idle_limits=0x7f060086;
+    public static final int idle_not_read=0x7f060087;
+    public static final int idle_permission_required=0x7f060088;
+    public static final int idle_preparation_failed=0x7f060089;
+    public static final int idle_preparing=0x7f06008a;
+    public static final int idle_query_failed=0x7f06008b;
+    public static final int idle_read=0x7f06008c;
+    public static final int idle_read_done=0x7f06008d;
+    public static final int idle_reading=0x7f06008e;
+    public static final int idle_runtime_no_active=0x7f06008f;
+    public static final int idle_runtime_pattern=0x7f060090;
+    public static final int idle_runtime_unknown=0x7f060091;
+    public static final int idle_save=0x7f060092;
+    public static final int idle_save_matched=0x7f060093;
+    public static final int idle_save_mismatch=0x7f060094;
+    public static final int idle_save_not_attempted=0x7f060095;
+    public static final int idle_save_readback_unavailable=0x7f060096;
+    public static final int idle_save_rejected=0x7f060097;
+    public static final int idle_save_unconfirmed=0x7f060098;
+    public static final int idle_saved_initial=0x7f060099;
+    public static final int idle_saved_pattern=0x7f06009a;
+    public static final int idle_saving=0x7f06009b;
+    public static final int idle_snapshot_expired=0x7f06009c;
+    public static final int idle_system_default=0x7f06009d;
+    /**
+     * Explicit idle-shutdown read, draft and save.
+     * Explicit idle-shutdown read, draft and save.
+     */
+    public static final int idle_title=0x7f06009e;
+    public static final int idle_transport_unconfirmed=0x7f06009f;
+    public static final int idle_unknown=0x7f0600a0;
+    public static final int label_ssid=0x7f0600a1;
+    public static final int links_copied=0x7f0600a2;
+    public static final int links_count=0x7f0600a3;
+    public static final int links_description=0x7f0600a4;
+    public static final int links_draft_auto=0x7f0600a5;
+    public static final int links_draft_channel=0x7f0600a6;
+    public static final int links_draft_pattern=0x7f0600a7;
+    public static final int links_draft_wifi7_off=0x7f0600a8;
+    public static final int links_draft_wifi7_on=0x7f0600a9;
+    public static final int links_expired=0x7f0600aa;
+    public static final int links_failed=0x7f0600ab;
+    public static final int links_idle=0x7f0600ac;
+    public static final int links_interface_pattern=0x7f0600ad;
+    public static final int links_limits=0x7f0600ae;
+    public static final int links_loading=0x7f0600af;
+    public static final int links_mhz=0x7f0600b0;
+    public static final int links_no_ap=0x7f0600b1;
+    public static final int links_partial=0x7f0600b2;
+    public static final int links_root_required=0x7f0600b3;
+    public static final int links_runtime_unknown=0x7f0600b4;
+    public static final int links_snapshot_header=0x7f0600b5;
     /**
      * Root-only manual AP-interface observations
      * 仅 Root 手动读取 AP 接口
      */
-    public static final int links_title=0x7f060090;
-    public static final int links_unknown=0x7f060091;
-    public static final int log_anti_sleep_locked=0x7f060092;
+    public static final int links_title=0x7f0600b6;
+    public static final int links_unknown=0x7f0600b7;
     /**
      * Log formats
      * Log formats
      */
-    public static final int log_apply_rf=0x7f060093;
-    public static final int log_cmd_exit_failed=0x7f060094;
-    public static final int log_cmd_failed=0x7f060095;
-    public static final int log_cmd_finished=0x7f060096;
+    public static final int log_apply_rf=0x7f0600b8;
+    public static final int log_cmd_exit_failed=0x7f0600b9;
+    public static final int log_cmd_failed=0x7f0600ba;
+    public static final int log_cmd_finished=0x7f0600bb;
     /**
      * Shell deploy logs
      * Shell deploy logs
      */
-    public static final int log_deploy_asset=0x7f060097;
-    public static final int log_deploy_asset_warn=0x7f060098;
-    public static final int log_deploy_error=0x7f060099;
-    public static final int log_deploy_incomplete=0x7f06009a;
-    public static final int log_deploy_success=0x7f06009b;
-    public static final int log_deploying=0x7f06009c;
-    public static final int log_privilege_detail=0x7f06009d;
-    public static final int log_watchdog_active=0x7f06009e;
-    public static final int metric_channel_label=0x7f06009f;
-    public static final int metric_proto_label=0x7f0600a0;
-    public static final int metric_rate_label=0x7f0600a1;
-    public static final int metric_sec_desc_mixed=0x7f0600a2;
-    public static final int metric_sec_desc_open=0x7f0600a3;
-    public static final int metric_sec_desc_wpa2=0x7f0600a4;
-    public static final int metric_sec_desc_wpa3=0x7f0600a5;
-    public static final int metric_sec_label=0x7f0600a6;
-    public static final int placeholder_channel=0x7f0600a7;
-    public static final int placeholder_channel_sub=0x7f0600a8;
+    public static final int log_deploy_asset=0x7f0600bc;
+    public static final int log_deploy_asset_warn=0x7f0600bd;
+    public static final int log_deploy_error=0x7f0600be;
+    public static final int log_deploy_incomplete=0x7f0600bf;
+    public static final int log_deploy_success=0x7f0600c0;
+    public static final int log_deploying=0x7f0600c1;
+    public static final int log_privilege_detail=0x7f0600c2;
+    public static final int log_watchdog_active=0x7f0600c3;
+    public static final int metric_channel_label=0x7f0600c4;
+    public static final int metric_proto_label=0x7f0600c5;
+    public static final int metric_rate_label=0x7f0600c6;
+    public static final int metric_sec_desc_mixed=0x7f0600c7;
+    public static final int metric_sec_desc_open=0x7f0600c8;
+    public static final int metric_sec_desc_wpa2=0x7f0600c9;
+    public static final int metric_sec_desc_wpa3=0x7f0600ca;
+    public static final int metric_sec_label=0x7f0600cb;
+    public static final int placeholder_channel=0x7f0600cc;
+    public static final int placeholder_channel_sub=0x7f0600cd;
     /**
      * Placeholders & Metric details
      * Placeholders & Metric details
      */
-    public static final int placeholder_dash=0x7f0600a9;
-    public static final int placeholder_proto=0x7f0600aa;
-    public static final int placeholder_proto_sub=0x7f0600ab;
-    public static final int placeholder_rate=0x7f0600ac;
-    public static final int placeholder_rate_sub=0x7f0600ad;
-    public static final int placeholder_sec=0x7f0600ae;
-    public static final int privilege_checking=0x7f0600af;
-    public static final int privilege_choice_root=0x7f0600b0;
-    public static final int privilege_choice_shizuku=0x7f0600b1;
-    public static final int privilege_denied=0x7f0600b2;
-    public static final int privilege_disconnected=0x7f0600b3;
-    public static final int privilege_failed=0x7f0600b4;
-    public static final int privilege_needs_permission=0x7f0600b5;
-    public static final int privilege_picker_title=0x7f0600b6;
-    public static final int privilege_ready=0x7f0600b7;
+    public static final int placeholder_dash=0x7f0600ce;
+    public static final int placeholder_proto=0x7f0600cf;
+    public static final int placeholder_proto_sub=0x7f0600d0;
+    public static final int placeholder_rate=0x7f0600d1;
+    public static final int placeholder_rate_sub=0x7f0600d2;
+    public static final int placeholder_sec=0x7f0600d3;
+    public static final int privilege_checking=0x7f0600d4;
+    public static final int privilege_choice_root=0x7f0600d5;
+    public static final int privilege_choice_shizuku=0x7f0600d6;
+    public static final int privilege_denied=0x7f0600d7;
+    public static final int privilege_disconnected=0x7f0600d8;
+    public static final int privilege_failed=0x7f0600d9;
+    public static final int privilege_needs_permission=0x7f0600da;
+    public static final int privilege_picker_title=0x7f0600db;
+    public static final int privilege_ready=0x7f0600dc;
     /**
      * Privilege channel state
      * Privilege channel state
      */
-    public static final int privilege_root=0x7f0600b8;
-    public static final int privilege_shizuku=0x7f0600b9;
-    public static final int privilege_status=0x7f0600ba;
-    public static final int privilege_timed_out=0x7f0600bb;
-    public static final int privilege_unavailable=0x7f0600bc;
-    public static final int privilege_unchecked=0x7f0600bd;
-    public static final int privilege_verified=0x7f0600be;
-    public static final int proto_desc_wifi5=0x7f0600bf;
-    public static final int proto_desc_wifi6=0x7f0600c0;
-    public static final int proto_desc_wifi7=0x7f0600c1;
-    public static final int proto_wifi_5=0x7f0600c2;
-    public static final int proto_wifi_6=0x7f0600c3;
-    public static final int proto_wifi_7=0x7f0600c4;
-    public static final int protocol_not_verified=0x7f0600c5;
-    public static final int protocol_request_no_wifi7=0x7f0600c6;
-    public static final int protocol_request_unknown=0x7f0600c7;
-    public static final int protocol_request_wifi7=0x7f0600c8;
-    public static final int rate_evidence_ap_estimate=0x7f0600c9;
-    public static final int rate_evidence_ap_report=0x7f0600ca;
-    public static final int rate_evidence_multiple_aps=0x7f0600cb;
-    public static final int rate_evidence_no_report=0x7f0600cc;
-    public static final int rate_evidence_stopped=0x7f0600cd;
-    public static final int rate_evidence_unavailable=0x7f0600ce;
+    public static final int privilege_root=0x7f0600dd;
+    public static final int privilege_shizuku=0x7f0600de;
+    public static final int privilege_status=0x7f0600df;
+    public static final int privilege_timed_out=0x7f0600e0;
+    public static final int privilege_unavailable=0x7f0600e1;
+    public static final int privilege_unchecked=0x7f0600e2;
+    public static final int privilege_verified=0x7f0600e3;
+    public static final int proto_desc_wifi5=0x7f0600e4;
+    public static final int proto_desc_wifi6=0x7f0600e5;
+    public static final int proto_desc_wifi7=0x7f0600e6;
+    public static final int proto_wifi_5=0x7f0600e7;
+    public static final int proto_wifi_6=0x7f0600e8;
+    public static final int proto_wifi_7=0x7f0600e9;
+    public static final int protocol_not_verified=0x7f0600ea;
+    public static final int protocol_request_no_wifi7=0x7f0600eb;
+    public static final int protocol_request_unknown=0x7f0600ec;
+    public static final int protocol_request_wifi7=0x7f0600ed;
+    public static final int rate_evidence_ap_estimate=0x7f0600ee;
+    public static final int rate_evidence_ap_report=0x7f0600ef;
+    public static final int rate_evidence_multiple_aps=0x7f0600f0;
+    public static final int rate_evidence_no_report=0x7f0600f1;
+    public static final int rate_evidence_stopped=0x7f0600f2;
+    public static final int rate_evidence_unavailable=0x7f0600f3;
     /**
      * Rate & Metric display
      * Rate & Metric display
      */
-    public static final int rate_mbps_pattern=0x7f0600cf;
-    public static final int rate_not_observed=0x7f0600d0;
-    public static final int report_protocol_unknown=0x7f0600d1;
-    public static final int report_protocol_wifi4=0x7f0600d2;
-    public static final int runtime_band_unknown=0x7f0600d3;
-    public static final int runtime_source_hint=0x7f0600d4;
-    public static final int sec_mixed=0x7f0600d5;
-    public static final int sec_open=0x7f0600d6;
-    public static final int sec_wpa2_psk=0x7f0600d7;
-    public static final int sec_wpa3_sae=0x7f0600d8;
-    public static final int shizuku_disconnected=0x7f0600d9;
-    public static final int shizuku_uid_2000=0x7f0600da;
-    public static final int shizuku_unauthorized=0x7f0600db;
-    public static final int state_pending=0x7f0600dc;
-    public static final int state_query_failed=0x7f0600dd;
+    public static final int rate_mbps_pattern=0x7f0600f4;
+    public static final int rate_not_observed=0x7f0600f5;
+    public static final int report_protocol_unknown=0x7f0600f6;
+    public static final int report_protocol_wifi4=0x7f0600f7;
+    public static final int runtime_band_unknown=0x7f0600f8;
+    public static final int runtime_source_hint=0x7f0600f9;
+    public static final int sec_mixed=0x7f0600fa;
+    public static final int sec_open=0x7f0600fb;
+    public static final int sec_wpa2_psk=0x7f0600fc;
+    public static final int sec_wpa3_sae=0x7f0600fd;
+    public static final int shizuku_disconnected=0x7f0600fe;
+    public static final int shizuku_uid_2000=0x7f0600ff;
+    public static final int shizuku_unauthorized=0x7f060100;
+    public static final int state_pending=0x7f060101;
+    public static final int state_query_failed=0x7f060102;
     /**
      * Hero Card
      * Hero Card
      */
-    public static final int state_running=0x7f0600de;
-    public static final int state_stopped=0x7f0600df;
-    public static final int subheader_band=0x7f0600e0;
-    public static final int subheader_bandwidth=0x7f0600e1;
-    public static final int subheader_channel=0x7f0600e2;
-    public static final int subheader_security=0x7f0600e3;
-    public static final int title_6g_unavailable=0x7f0600e4;
-    public static final int warn_320m_locked=0x7f0600e5;
+    public static final int state_running=0x7f060103;
+    public static final int state_stopped=0x7f060104;
+    public static final int subheader_band=0x7f060105;
+    public static final int subheader_bandwidth=0x7f060106;
+    public static final int subheader_channel=0x7f060107;
+    public static final int subheader_security=0x7f060108;
+    public static final int title_6g_unavailable=0x7f060109;
+    public static final int warn_320m_locked=0x7f06010a;
     /**
      * Toast & Warnings
      * Toast & Warnings
      */
-    public static final int warn_6g_locked=0x7f0600e6;
-    public static final int warn_6g_requires_root=0x7f0600e7;
-    public static final int warn_6g_requires_wpa3=0x7f0600e8;
-    public static final int warn_bw_unsupported=0x7f0600e9;
-    public static final int warn_privilege_required=0x7f0600ea;
-    public static final int warn_shizuku_not_found=0x7f0600eb;
-    public static final int warn_shizuku_permission=0x7f0600ec;
-    public static final int width_mhz_pattern=0x7f0600ed;
-    public static final int wifi7_status_disabled=0x7f0600ee;
-    public static final int wifi7_status_enabled=0x7f0600ef;
-    public static final int wifi7_toggle_desc=0x7f0600f0;
-    public static final int wifi7_toggle_title=0x7f0600f1;
+    public static final int warn_6g_locked=0x7f06010b;
+    public static final int warn_6g_requires_root=0x7f06010c;
+    public static final int warn_6g_requires_wpa3=0x7f06010d;
+    public static final int warn_bw_unsupported=0x7f06010e;
+    public static final int warn_privilege_required=0x7f06010f;
+    public static final int warn_shizuku_not_found=0x7f060110;
+    public static final int warn_shizuku_permission=0x7f060111;
+    public static final int width_mhz_pattern=0x7f060112;
+    public static final int wifi7_status_disabled=0x7f060113;
+    public static final int wifi7_status_enabled=0x7f060114;
+    public static final int wifi7_toggle_desc=0x7f060115;
+    public static final int wifi7_toggle_title=0x7f060116;
   }
   public static final class style {
     public static final int Theme_Wifi7Hotspot=0x7f070000;
