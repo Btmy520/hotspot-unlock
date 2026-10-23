@@ -2,7 +2,7 @@
 
 原项目名 wifi7hotspot；应用显示名称统一为 `hotspot unlock`。目录、Android 包名和 `wifi7core` 命令保持兼容。当前开发基线与历史文档差异见 [项目接手说明](docs/PROJECT-STATUS.md)。
 
-1.2.1 增加独立的控制操作状态与耗时、跨页面忙碌保护，以及失败／超时结果提示。频段、信道和带宽核对结果与系统运行快照分开展示，广播、连接及 HBS/MLO 状态仍按各自证据判断。实现与验证范围见 [控制状态报告](docs/tasks/REPORT-APP-CONTROL-STATUS-20261023.md)。
+1.3.0 增加“无人连接时自动关闭热点”的明确开关：手动读取、选择后保存、独立回读，并分别显示保存配置和活动热点策略。不会修改已有超时时长；旧版遗留值会保留，因此开启不等于恢复 10 分钟。实现与验证范围见 [闲置策略报告](docs/tasks/REPORT-APP-IDLE-TIMEOUT-20261023.md)。1.2.1 的控制状态与耗时仍保留，见 [控制状态报告](docs/tasks/REPORT-APP-CONTROL-STATUS-20261023.md)。
 
 > **2026-10-12 实机校正**：当前固件未报告 bridged AP / SoftAP MLO，真正 MLO 尚未打通。原文中的 2882 Mbps 为理论估算，不能作为当前连接实测；802.11be 配置意图不等于运行协议。详见 [ADB 连接诊断与修正报告](docs/tasks/REPORT-MLO-ADB-CONNECTION-20261012.md)。
 
@@ -29,9 +29,10 @@
    - **Shizuku 运行时 (In-App)**：集成 Shizuku 官方 AIDL 客户端，普通用户免 Root 授予 ADB 权限即可在手机界面上一键生效。
    - **独立命令行运行时 (Native ELF)**：核心引擎为 Rust 编写的静态链接原生二进制 `wifi7core`（约 600KB，冷启动 < 5ms，零 ART 开销），可独立运行于终端、自动化脚本或 PC 桌面端（经 `adb shell` 远程驱动），零 Android UI 依赖。
 
-4. **常驻防休眠锁 (Anti-Sleep Lock)**
-   - 针对 ColorOS / Android 自动断连策略，强制将 `config_wifiFrameworkSoftApShutDownTimeoutMilliseconds` 锁定至 2147483647 毫秒（约 24.8 天）。
-   - 强行关闭系统闲置关热点逻辑（`soft_ap_timeout_enabled = 0`），保证无设备接入时热点始终长效运行。
+4. **无人连接时自动关闭策略**
+   - 通过系统保存配置明确开关自动关闭，仅修改 `setAutoShutdownEnabled`，保留超时时长和其他热点参数。
+   - 保存回读与活动 `SoftApManager` 报告分别展示；实际闲置关断行为需要单独验证，系统和厂商策略仍可能影响结果。
+   - 应用射频配置不再隐式覆盖防休眠设置；旧 CLI `antisleep` / `watchdog` 已弃用，改用 `idle-timeout status --json` 和 `idle-timeout set --enabled true|false --json`。
 
 5. **全功能全球互联网网络共享 (NAT / DHCP 修复)**
    - 底层配置 `TetheringRequestParcel` 的 `connectivityScope = 1` (`CONNECTIVITY_SCOPE_GLOBAL`)，彻底解决第三方热点启动后无法分配 IP 或无网络连接的 Bug。

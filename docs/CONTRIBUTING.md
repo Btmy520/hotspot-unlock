@@ -86,3 +86,9 @@ pub static REGISTRY: &[&dyn VendorAdapter] = &[
 
 格式：`type(scope): summary`，如 `feat(vendor): add Xiaomi HyperOS adapter`、
 `fix(status): correct 6GHz channel reverse mapping`。
+
+一个提交表达一个完整目的，带上该改动必要的测试。跨 Rust/Java 的协议修改放在同一提交，避免留下一端无法理解另一端的中间版本；App 接入与发布产物可以分别提交。提交正文说明原因、行为变化和实际完成的验证，未完成的设备测试明确列出。
+
+已有大量未提交代码时，先核对来源并获得用户同意，再用明确标注的基线提交记录现状；不要把历史功能包装成本轮开发，也不要改写已有历史。只暂存核对过的文件，排除 scratch 实验、构建缓存和临时 APK。仓库已跟踪的 core/dex 应在发布提交中与源码构建保持一致。
+
+交付时列出提交编号、修改文件与代码位置，贴出关键实现，并提供完整 diff。代码优先使用职责明确的小类/函数、语义化状态和必要注释，避免仅为分拆提交而引入难以阅读的中间接口。

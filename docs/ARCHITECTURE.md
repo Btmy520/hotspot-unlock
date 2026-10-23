@@ -67,7 +67,7 @@ bridge_command() 序列化 BridgeRequest::Apply(JSON)
    ▼
 binderbridge.dex（Java）：setSoftApConfiguration → stop+600ms → startTethering(GLOBAL)
    ▼
-adapter.post_configure（ANTI_SLEEP_LOCK_COMMANDS 防休眠锁定）
+adapter.post_configure（可选厂商后处理；当前 Oplus 不写入闲置策略）
 ```
 
 ## 三、关键设计决策记录（ADR）
