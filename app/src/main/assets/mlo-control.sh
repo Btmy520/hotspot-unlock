@@ -48,10 +48,6 @@ no_ap_snapshot() {
 
 daemon_absent() { [ -z "$(pidof hostapd 2>/dev/null)" ]; }
 
-safety_ok() {
-    daemon_absent && no_system_ap && no_ap_snapshot && [ ! -e "/sys/class/net/$INTERFACE" ]
-}
-
 native_fields() {
     timeout 5 "$HOSTAPD_CLI" -p "$SESSION/link-a" -i "$INTERFACE" status 2>/dev/null
 }
@@ -123,7 +119,7 @@ netdev_ok() {
 }
 
 stop_daemon() {
-    if identity_ok && socket_ok; then
+    if identity_ok; then
         kill -TERM "$PID" 2>/dev/null || return 1
         for _n in 1 2 3 4 5 6 7 8; do identity_ok || break; sleep 0.25; done
         identity_ok && return 1
@@ -301,11 +297,14 @@ do_stop() {
         emit '{"schema_version":1,"operation":"stop","executor_uid":0,"status":"no_ap","baseline_restored":true}'
         return 0
     fi
-    if ! identity_ok || ! socket_ok; then
-        if daemon_absent && [ ! -e "/sys/class/net/$INTERFACE" ]; then
-            cleanup_session
-            emit '{"schema_version":1,"operation":"stop","executor_uid":0,"status":"stopped","baseline_restored":true}'
-            return 0
+    if ! identity_ok; then
+        if daemon_absent; then
+            remove_netdev >/dev/null 2>&1 || true
+            if [ ! -e "/sys/class/net/$INTERFACE" ]; then
+                cleanup_session
+                emit '{"schema_version":1,"operation":"stop","executor_uid":0,"status":"stopped","baseline_restored":true}'
+                return 0
+            fi
         fi
         emit '{"schema_version":1,"operation":"stop","executor_uid":0,"status":"failed","error":"ownership_unknown","detail":"pid_socket_or_ifindex_changed"}'
         return 1
