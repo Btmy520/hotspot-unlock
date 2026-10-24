@@ -194,8 +194,11 @@ A/B/C 都必须在**两个 vdev 已存在**的前提下做；不能回到“同 
 - SCC=0 下双 80 独立 AP 已通过（见
   [双 80 报告](../reports/REPORT-MLO-DUAL-80-20261025.md)）：A 5180/80、
   B 5745/80 同时 native ENABLED，内核分别确认。
-- 下一步：同一 hostapd、同一 `mld_id=17`、`mld_ap=1`，把 A/B 变成共同 MLD
-  的 link0/link1；失败再走 `hu-mlo-nl` add-link/start-ap。
+- 同一 hostapd、同一 `mld_id=17`、`mld_ap=1` 的共同 MLD 已试（见
+  [共同 MLD 报告](../reports/REPORT-MLO-MLD-DUAL-80-20261025.md)）：A link0
+  5180/80 正常，B 仍 HT_SCAN，内核无 link1。SCC=0 不解决该缺口。
+- 下一步：先双独立 AP，再用 `hu-mlo-nl` 补 link1 并对 B 发 `START_AP`
+  （link_id=1、MLD 地址、5745/80 beacon）或厂商入口；失败则记录驱动阻断。
 
 ## 8. 安全与非目标
 
