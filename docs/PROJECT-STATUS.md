@@ -165,3 +165,12 @@ PHY120 的 keep 全流程 14 步通过，所有 write_attempted=false，完整�
 用户要求为当前5GHz识别/握手问题保留旧版对照。已从接手前原APK（bae22b…）生成独立包com.btmy.wifi7hotspot.legacy，显示Wi-Fi7原版1.0，保留1.0.0/code1；安装和冷启动通过。手机当前1.8.0/code10、其辅助文件和checkpoint哈希保持。旧包五个资产名及core内桥接路径独立，原射频逻辑/bridge/资源ID保持；授权后的热点操作及电脑握手尚待对照。
 
 正式仓库从a1e96be创建并切换dev，后续开发提交默认在dev；master保留原基线。新增tools/legacy-coexist构建器和12项回归，固定来源哈希、签名/重解码/全资源校验通过。完整记录见[原版共存安装报告](tasks/REPORT-LEGACY-COEXIST-20261024.md)。下一轮先做两版本同参数热点握手对照。
+
+
+## 1.8.1：安全类型修复与原版配置后端对照
+
+2026-10-24 修正历史WPA2→Android security=2错误为纯PSK=1，未建模安全类型读回与UI显示未知。新增平台/JSON/真实脱敏字段测试，精简重复CLI帮助并在打包前强制800000字节预算。core799560字节；238项Rust测试和18个主机脚本通过；1.8.1/code11已ADB安装，原版1.0.0共存包保持。
+
+五组UID0直接Binder后端实验均有Framework/内核运行证据，但电脑均未发现目标SSID，没有进入可验证的认证/关联或DHCP阶段。固定36/20MHz条件下旧版和当前版未出现差异；80MHz组实际信道不同不可归因。PSK=1真机写入与新core读回wpa2验证通过，不能称PC连接已修复。完整App/Shizuku/core流程和前台UI未验收。
+
+最终完整配置/热点关闭状态和用户checkpoint保持，框架修改的厂商band属性已恢复，相关settings/overlay有效值一致，自有临时资源清理。详细方法、边界、代码位置和下一轮见 [对照与修复报告](tasks/REPORT-LEGACY-COMPARE-20261024.md)。
