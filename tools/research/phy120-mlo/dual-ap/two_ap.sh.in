@@ -1,0 +1,272 @@
+#!/system/bin/sh
+# Two independent APs: a diagnostic control, not proof of MLO or HBS.
+set -u
+umask 077
+STAGE='@STAGE@'
+SESSION='@SESSION@'
+IFACE_A='@IFACE_A@'
+IFACE_B='@IFACE_B@'
+exec 2> "$STAGE/script-private.stderr"
+PID=''
+START=''
+SOCKET=''
+INDEX_A=''
+INDEX_B=''
+PHY_A=''
+PHY_B=''
+CREATED_A=0
+CREATED_B=0
+STARTED=0
+RESULT_READY=false
+
+emit() { printf '{"stage":"%s","ok":%s,"code":%s,"detail":"%s"}\n' "$1" "$2" "$3" "$4"; }
+fail() { emit "$1" false "$2" "$3"; exit 1; }
+runcli() { timeout 4 /vendor/bin/hostapd_cli -p "$SESSION" -i global "$@"; }
+
+select_ap() {
+ case "$1" in
+  a) AP_IFACE=$IFACE_A; AP_INDEX=$INDEX_A; AP_PHY=$PHY_A; AP_CREATED=$CREATED_A; AP_FREQ=5180;;
+  b) AP_IFACE=$IFACE_B; AP_INDEX=$INDEX_B; AP_PHY=$PHY_B; AP_CREATED=$CREATED_B; AP_FREQ=5745;;
+  *) return 1;;
+ esac
+}
+
+no_system_ap() {
+ timeout 4 /data/local/tmp/wifi7core status --json > "$STAGE/framework-status-private.out" 2> "$STAGE/framework-status-error.out" || return 1
+ grep -qE '"is_running"[[:space:]]*:[[:space:]]*false[[:space:]]*[,}]' "$STAGE/framework-status-private.out"
+}
+
+identity_matches() {
+ [ -n "$PID" ] && [ -n "$START" ] && [ "$(pidof hostapd 2>/dev/null)" = "$PID" ] &&
+ [ -r "/proc/$PID/stat" ] && [ "$(readlink /proc/$PID/exe)" = '/vendor/bin/hw/hostapd' ] &&
+ [ "$(awk '{print $22}' /proc/$PID/stat)" = "$START" ]
+}
+
+netdev_matches() {
+ select_ap "$1" || return 1
+ [ "$AP_CREATED" -eq 1 ] && [ -n "$AP_INDEX" ] && [ -n "$AP_PHY" ] &&
+ [ "$(cat /sys/class/net/$AP_IFACE/ifindex 2>/dev/null)" = "$AP_INDEX" ] &&
+ [ "$(readlink -f /sys/class/net/$AP_IFACE/phy80211)" = "$AP_PHY" ]
+}
+
+all_netdevs_match() {
+ if [ "$CREATED_A" -eq 1 ]; then netdev_matches a || return 1; fi
+ if [ "$CREATED_B" -eq 1 ]; then netdev_matches b || return 1; fi
+ if [ "$CREATED_A" -eq 1 ] && [ "$CREATED_B" -eq 1 ]; then [ "$INDEX_A" != "$INDEX_B" ] || return 1; fi
+}
+
+socket_matches() {
+ [ -n "$SOCKET" ] && [ -S "$SESSION/global" ] && [ ! -L "$SESSION/global" ] &&
+ [ "$(stat -c '%u:%d:%i' "$SESSION/global")" = "$SOCKET" ]
+}
+
+exclusive_ap_interfaces() {
+ timeout 4 iw dev > "$STAGE/iw-current-private.out" 2> "$STAGE/iw-current-error.out" || return 1
+ awk '/Interface / {name=$2} /type AP$/ {print name}' "$STAGE/iw-current-private.out" > "$STAGE/ap-current.out"
+ awk -v a="$IFACE_A" -v b="$IFACE_B" 'NF && $0!=a && $0!=b {bad=1} END {exit bad}' "$STAGE/ap-current.out"
+}
+
+owned() {
+ identity_matches && socket_matches && all_netdevs_match && no_system_ap && exclusive_ap_interfaces || return 1
+ runcli raw INTERFACES > "$STAGE/interfaces-current.out" 2>&1 || return 1
+ awk -v a="$IFACE_A" -v b="$IFACE_B" 'NF && $0!=a && $0!=b {bad=1} END {exit bad}' "$STAGE/interfaces-current.out"
+}
+
+capture_ap() {
+ # Arguments are fixed internal labels, never arbitrary user strings.
+ CAP_SIDE=$1
+ CAP_SAMPLE=$2
+ select_ap "$CAP_SIDE" || return 1
+ if identity_matches && socket_matches && netdev_matches "$CAP_SIDE"; then
+  timeout 4 /vendor/bin/hostapd_cli -p "$SESSION/ap-$CAP_SIDE" -i "$AP_IFACE" status > "$STAGE/status-$CAP_SIDE-$CAP_SAMPLE-private.out" 2>&1
+  awk -F= '
+   $1=="state" && $2 ~ /^(ENABLED|DISABLED|UNINITIALIZED|HT_SCAN|COUNTRY_UPDATE|ACS|DFS)$/ {print}
+   $1 ~ /^(freq|channel|secondary_channel|vht_oper_chwidth|vht_oper_centr_freq_seg0_idx|he_oper_chwidth|eht_oper_chwidth)$/ && $2 ~ /^-?[0-9]+$/ {print}
+  ' "$STAGE/status-$CAP_SIDE-$CAP_SAMPLE-private.out" > "$STAGE/status-$CAP_SIDE-$CAP_SAMPLE-safe.out"
+ else
+  printf 'state=UNAVAILABLE\n' > "$STAGE/status-$CAP_SIDE-$CAP_SAMPLE-safe.out"
+ fi
+ if netdev_matches "$CAP_SIDE"; then
+  # The binary validates ifindex/wiphy and emits typed numeric/boolean data only.
+  timeout 4 /data/local/tmp/hu-mlo-kernel-read-20261024 "$AP_INDEX" 0 > "$STAGE/kernel-$CAP_SIDE-$CAP_SAMPLE-safe.out" 2> "$STAGE/kernel-$CAP_SIDE-$CAP_SAMPLE-private.stderr"
+ else
+  printf '{"status":"interface_not_owned"}\n' > "$STAGE/kernel-$CAP_SIDE-$CAP_SAMPLE-safe.out"
+ fi
+}
+
+capture_pair() { capture_ap a "$1"; capture_ap b "$1"; }
+
+sample_is_active() {
+ select_ap "$1" || return 1
+ grep -qx 'state=ENABLED' "$STAGE/status-$1-$2-safe.out" &&
+ grep -qx "freq=$AP_FREQ" "$STAGE/status-$1-$2-safe.out" &&
+ grep -q '"status":"observed"' "$STAGE/kernel-$1-$2-safe.out" &&
+ grep -q '"iftype_enum":3' "$STAGE/kernel-$1-$2-safe.out" &&
+ grep -qE "\"frequency_mhz\":$AP_FREQ[,}]" "$STAGE/kernel-$1-$2-safe.out"
+}
+
+capture_logs() {
+ [ -n "$PID" ] || return 0
+ timeout 4 logcat -d --pid="$PID" -v brief -t 500 > "$STAGE/logcat-private.out" 2>&1
+ # Only inspect a bounded tail even if verbose vendor output grows unexpectedly.
+ [ ! -f "$STAGE/daemon-private.out" ] || timeout 4 tail -c 262144 "$STAGE/daemon-private.out" >> "$STAGE/logcat-private.out"
+ awk '
+ /Permission denied/ {print "permission_denied"}
+ /avc:.*denied/ {print "selinux_denial"}
+ /Failed to initialize driver interface/ {print "driver_initialization_failed"}
+ /Could not configure driver mode/ {print "driver_mode_rejected"}
+ /Could not set channel for kernel driver/ {print "driver_channel_rejected"}
+ /Failed to set beacon/ {print "driver_beacon_rejected"}
+ /Failed to set freq/ {print "driver_frequency_rejected"}
+ /Operation not supported/ {print "operation_not_supported"}
+ /Invalid argument/ {print "invalid_argument"}
+ /unknown configuration item/ {print "unknown_configuration_item"}
+ /errors found in configuration file/ {print "configuration_parse_failed"}
+ /AP-ENABLED/ {print "ap_enabled_event"}
+ /AP-DISABLED/ {print "ap_disabled_event"}
+ /Failed to initialize AIDL/ {print "aidl_initialization_failed"}
+ ' "$STAGE/logcat-private.out" | sort -u > "$STAGE/logcat-safe.out"
+}
+
+delete_ap() {
+ DEL_SIDE=$1
+ select_ap "$DEL_SIDE" || return 1
+ [ "$AP_CREATED" -eq 1 ] || return 0
+ if [ ! -e "/sys/class/net/$AP_IFACE" ]; then emit "cleanup_$DEL_SIDE" true 0 already_absent; return 0; fi
+ if [ -z "$(pidof hostapd 2>/dev/null)" ] && no_system_ap && exclusive_ap_interfaces && netdev_matches "$DEL_SIDE"; then
+  timeout 4 iw dev "$AP_IFACE" del > "$STAGE/delete-$DEL_SIDE-private.out" 2>&1
+  DEL_RC=$?
+  if [ "$DEL_RC" -eq 0 ] && [ ! -e "/sys/class/net/$AP_IFACE" ]; then emit "cleanup_$DEL_SIDE" true 0 removed; return 0; fi
+ fi
+ emit "cleanup_$DEL_SIDE" false 1 ownership_changed_or_delete_failed
+ return 1
+}
+
+cleanup() {
+ EXIT_RESULT=$?
+ trap - EXIT TERM INT
+ # Preserve a failure snapshot even when ADD/ENABLE rejects the second AP.
+ if [ "$EXIT_RESULT" -ne 0 ]; then capture_pair failure; fi
+ capture_logs
+ if [ "$STARTED" -eq 1 ] && identity_matches; then
+  # Exact spawned process plus all owned netdevs: startup failure can precede
+  # socket readiness, so termination does not require a responsive control socket.
+  if no_system_ap && all_netdevs_match && exclusive_ap_interfaces; then
+   kill -TERM "$PID" || EXIT_RESULT=1
+   for n in 1 2 3 4 5 6 7 8; do identity_matches || break; sleep 0.25; done
+   if identity_matches; then emit cleanup_term false 1 process_still_running; EXIT_RESULT=1
+   else emit cleanup_term true 0 owned_process_exited; fi
+  else emit cleanup_term false 1 ownership_not_confirmed; EXIT_RESULT=1; fi
+ fi
+ delete_ap b || EXIT_RESULT=1
+ delete_ap a || EXIT_RESULT=1
+ BASELINE_OK=false
+ if [ -z "$(pidof hostapd 2>/dev/null)" ] && [ ! -e "/sys/class/net/$IFACE_A" ] && [ ! -e "/sys/class/net/$IFACE_B" ] && no_system_ap && exclusive_ap_interfaces; then
+  BASELINE_OK=true
+  emit final_baseline true 0 no_hostapd_or_ap
+ else emit final_baseline false 1 inspect_required; EXIT_RESULT=1; fi
+ printf '{"scope":"independent_dual_5g_ap_control","two_samples_active":%s,"baseline_restored":%s,"mlo_verified":false,"hbs_verified":false}\n' "$RESULT_READY" "$BASELINE_OK" > "$STAGE/trial-summary-safe.json"
+ exit "$EXIT_RESULT"
+}
+
+prepare_storage() {
+ mkdir "$SESSION" || return 1
+ chmod 770 "$SESSION" && chown wifi:wifi "$SESSION" || return 1
+ for SIDE in a b; do
+  mkdir "$SESSION/ap-$SIDE" && chmod 770 "$SESSION/ap-$SIDE" && chown wifi:wifi "$SESSION/ap-$SIDE" || return 1
+  cp "$STAGE/ap-$SIDE.conf" "$SESSION/ap-$SIDE.conf" || return 1
+  chmod 600 "$SESSION/ap-$SIDE.conf" && chown wifi:wifi "$SESSION/ap-$SIDE.conf" || return 1
+ done
+ restorecon -R "$SESSION"
+}
+
+create_ap() {
+ CREATE_SIDE=$1
+ select_ap "$CREATE_SIDE" || return 1
+ [ -z "$(pidof hostapd 2>/dev/null)" ] && no_system_ap && exclusive_ap_interfaces && all_netdevs_match || fail "create_$CREATE_SIDE" 1 baseline_changed
+ select_ap "$CREATE_SIDE" || return 1
+ [ ! -e "/sys/class/net/$AP_IFACE" ] || fail "create_$CREATE_SIDE" 1 name_collision
+ timeout 4 iw phy phy0 interface add "$AP_IFACE" type __ap > "$STAGE/create-$CREATE_SIDE-private.out" 2>&1
+ CREATE_RC=$?
+ [ "$CREATE_RC" -eq 0 ] || fail "create_$CREATE_SIDE" "$CREATE_RC" rejected
+ case "$CREATE_SIDE" in a) CREATED_A=1;; b) CREATED_B=1;; esac
+ NEW_INDEX=$(cat "/sys/class/net/$AP_IFACE/ifindex")
+ NEW_PHY=$(readlink -f "/sys/class/net/$AP_IFACE/phy80211")
+ case "$NEW_INDEX" in ''|*[!0-9]*) fail "create_$CREATE_SIDE" 1 missing_identity;; esac
+ [ "$NEW_INDEX" -gt 0 ] && [ "$NEW_PHY" = "$(readlink -f /sys/class/ieee80211/phy0)" ] || fail "create_$CREATE_SIDE" 1 wrong_phy
+ case "$CREATE_SIDE" in a) INDEX_A=$NEW_INDEX; PHY_A=$NEW_PHY;; b) INDEX_B=$NEW_INDEX; PHY_B=$NEW_PHY;; esac
+ all_netdevs_match || fail "create_$CREATE_SIDE" 1 identity_mismatch
+ printf '%s\n' "$NEW_INDEX" > "$STAGE/owned-ifindex-$CREATE_SIDE"
+ emit "create_$CREATE_SIDE" true 0 distinct_interface_owned
+}
+
+start_daemon() {
+ [ -z "$(pidof hostapd 2>/dev/null)" ] && no_system_ap && all_netdevs_match && exclusive_ap_interfaces || fail start_daemon 1 baseline_changed
+ /vendor/bin/hw/hostapd -dd -g "$SESSION/global" > "$STAGE/daemon-private.out" 2>&1 < /dev/null &
+ PID=$!
+ START=$(awk '{print $22}' "/proc/$PID/stat")
+ STARTED=1
+ printf '%s %s\n' "$PID" "$START" > "$STAGE/owned-process"
+ for n in 1 2 3 4 5 6 7 8 9 10; do
+  identity_matches && [ -S "$SESSION/global" ] && break
+  sleep 0.2
+ done
+ identity_matches && no_system_ap || fail start_daemon 1 identity_mismatch
+ [ "$(tr -d '\000' < /proc/$PID/attr/current)" = u:r:magisk:s0 ] || fail start_daemon 1 unexpected_domain
+ [ "$(awk '/^Uid:/ {print $2}' /proc/$PID/status)" = 1010 ] || fail start_daemon 1 unexpected_uid
+ [ -S "$SESSION/global" ] && [ ! -L "$SESSION/global" ] || fail socket 1 invalid_type
+ SOCKET=$(stat -c '%u:%d:%i' "$SESSION/global")
+ case "$SOCKET" in 1010:*) ;; *) fail socket 1 unexpected_owner;; esac
+ runcli ping > "$STAGE/ping-private.out" 2>&1
+ [ "$(cat "$STAGE/ping-private.out")" = PONG ] || fail ping 1 no_pong
+ runcli raw INTERFACES > "$STAGE/interfaces-before-private.out" 2>&1 || fail ownership 1 interfaces_unavailable
+ [ ! -s "$STAGE/interfaces-before-private.out" ] || fail ownership 1 daemon_not_empty
+ emit start_daemon true 0 empty_owned_daemon
+}
+
+start_ap() {
+ START_SIDE=$1
+ owned || fail "add_$START_SIDE" 1 ownership_changed
+ select_ap "$START_SIDE" || fail "add_$START_SIDE" 1 internal_side_error
+ runcli raw ADD "$AP_IFACE" "config=$SESSION/ap-$START_SIDE.conf" > "$STAGE/add-$START_SIDE-private.out" 2>&1
+ [ "$(cat "$STAGE/add-$START_SIDE-private.out")" = OK ] || fail "add_$START_SIDE" 1 rejected
+ emit "add_$START_SIDE" true 0 configuration_loaded
+ owned || fail "enable_$START_SIDE" 1 ownership_changed
+ select_ap "$START_SIDE"
+ timeout 4 /vendor/bin/hostapd_cli -p "$SESSION/ap-$START_SIDE" -i "$AP_IFACE" enable > "$STAGE/enable-$START_SIDE-private.out" 2>&1
+ [ "$(cat "$STAGE/enable-$START_SIDE-private.out")" = OK ] || fail "enable_$START_SIDE" 1 rejected
+ emit "enable_$START_SIDE" true 0 command_accepted
+ for tick in 1 2 3; do
+  owned || fail "settle_$START_SIDE" 1 ownership_changed
+  capture_ap "$START_SIDE" initial
+  if sample_is_active "$START_SIDE" initial; then emit "settle_$START_SIDE" true 0 native_and_kernel_active; return 0; fi
+  if grep -qE '^state=(DISABLED|UNINITIALIZED)$' "$STAGE/status-$START_SIDE-initial-safe.out"; then break; fi
+  sleep 0.5
+ done
+ fail "settle_$START_SIDE" 1 native_or_kernel_not_active
+}
+
+[ "$(id -u)" = 0 ] || fail root 1 required
+no_system_ap || fail baseline 1 active_system_ap
+[ -z "$(pidof hostapd 2>/dev/null)" ] || fail baseline 1 active_daemon
+timeout 4 /data/local/tmp/wifi7core links --json > "$STAGE/links-before-private.out" 2> "$STAGE/links-before-private.stderr" || fail baseline 1 snapshot_unavailable
+grep -qE '"state"[[:space:]]*:[[:space:]]*"no_ap"' "$STAGE/links-before-private.out" || fail baseline 1 active_ap_interface
+[ "$IFACE_A" != "$IFACE_B" ] && [ ! -e "$SESSION" ] && [ ! -e "/sys/class/net/$IFACE_A" ] && [ ! -e "/sys/class/net/$IFACE_B" ] || fail baseline 1 name_collision
+prepare_storage || fail prepare 1 private_storage_failed
+trap cleanup EXIT
+trap 'exit 1' TERM INT
+create_ap a
+create_ap b
+start_daemon
+start_ap a
+start_ap b
+for SAMPLE in 1 2; do
+ owned || fail evidence 1 ownership_changed
+ capture_pair "$SAMPLE"
+ sample_is_active a "$SAMPLE" && sample_is_active b "$SAMPLE" || fail evidence 1 both_channels_not_active
+ emit "sample_$SAMPLE" true 0 independent_5180_and_5745_observed
+ [ "$SAMPLE" -eq 2 ] || sleep 1
+done
+RESULT_READY=true
+emit independent_ap_control true 0 two_native_and_kernel_samples
+exit 0

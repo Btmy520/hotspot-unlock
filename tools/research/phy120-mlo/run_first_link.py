@@ -263,7 +263,9 @@ def guard_report(result: CommandResult) -> dict:
 def run_guard(device: Device, metadata: dict, run: Path) -> dict:
     command = "CLASSPATH=" + shlex.quote(metadata["stage"] + "/guard.dex")
     command += " app_process /system/bin " + GUARD_CLASS + " " + shlex.quote(metadata["stage"] + "/run.sh")
-    result = device.root(command, timeout=90)  # Dispatch exactly once; timeout is not remote cancellation proof.
+    # Exceed the guard's 120s trial + 75s termination grace and capture joins.
+    # Dispatch once; a host timeout is not proof of remote cancellation.
+    result = device.root(command, timeout=225)
     private_write(run / "guard-stdout.private.txt", result.stdout[:LIMIT])
     private_write(run / "guard-stderr.private.txt", result.stderr[:LIMIT])
     report = guard_report(result)
@@ -334,7 +336,7 @@ def sanitized_evidence(filename: str, text: str, owned_index: int | None):
                 fields.append(line)
         return {"fields": fields, "discarded_line_count": len(text.splitlines()) - len(fields)}
     if filename == "logcat-safe.out":
-        allowed = {"driver_link_add_failed", "driver_initialization_failed", "driver_mode_rejected", "driver_channel_rejected", "driver_beacon_rejected", "driver_frequency_rejected", "operation_not_supported", "invalid_argument", "unknown_configuration_item", "configuration_parse_failed", "ap_enabled_event", "ap_disabled_event", "initialization_transition", "interface_disabled_event", "mld_not_supported", "aidl_initialization_failed"}
+        allowed = {"driver_link_add_failed", "driver_initialization_failed", "driver_mode_rejected", "driver_channel_rejected", "driver_beacon_rejected", "driver_frequency_rejected", "operation_not_supported", "invalid_argument", "unknown_configuration_item", "configuration_parse_failed", "ap_enabled_event", "ap_disabled_event", "initialization_transition", "interface_disabled_event", "mld_not_supported", "aidl_initialization_failed", "permission_denied", "selinux_denial"}
         return {"classifications": sorted(set(text.splitlines()) & allowed)}
     # Raw startup/tool errors and iw output are not safe merely because they were
     # saved under an evidence filename. Keep only fixed classifications/counts.

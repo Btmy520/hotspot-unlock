@@ -22,8 +22,10 @@ public final class NativeSessionGuard {
     private static final int MAX_CONFIGURATION_BYTES = 65536;
     private static final int MAX_CHECKPOINT_BYTES = 70000;
     private static final int MAX_OUTPUT_BYTES = 32768;
-    private static final long SCRIPT_TIMEOUT_SECONDS = 75;
-    private static final long TERMINATION_WAIT_SECONDS = 5;
+    private static final long SCRIPT_TIMEOUT_SECONDS = 120;
+    // Two-interface rollback includes bounded status queries and deletions.
+    // Keep the shell's ownership-aware trap alive long enough to finish them.
+    private static final long TERMINATION_WAIT_SECONDS = 75;
     private static final long CAPTURE_JOIN_MILLISECONDS = 2000;
 
     private NativeSessionGuard() {}
