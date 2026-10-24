@@ -1,0 +1,37 @@
+{
+  "preflight_failed": true,
+  "sbs_write_attempted": false,
+  "wifi_toggle_attempted": false,
+  "stage_removed": true,
+  "cause": "cmd wifi Binder transaction fails when stdout is a file in Root private stage; pipe capture succeeds",
+  "trial": {
+    "schema_version": 1,
+    "single_changed_byte": true,
+    "original_sha256": "015879dc234594e7c2ea2cb8ec7fa58e2f1cdd909dc8c2b651414fd10e67e4d7",
+    "candidate_sha256": "979f7c7abd766510e50ff042b73905d8337865a573c745ecf58e5f7f7d63753f",
+    "trial_exit": 2,
+    "cleanup_state": "",
+    "observations": {},
+    "lifecycle_counts": null,
+    "trace_loss_counters": [],
+    "trace_quality_ok": false,
+    "capture_ok": {
+      "baseline.json": false,
+      "mounted.json": false,
+      "candidate-runtime.json": false,
+      "restored.json": false,
+      "trace.txt": false,
+      "trace-stats.txt": false,
+      "trace-capture-status": false,
+      "baseline-wifi.txt": true,
+      "wifi-status.txt": false,
+      "baseline-iw.txt": false,
+      "registered": false,
+      "mount-id": false,
+      "disable.stdout": false,
+      "disable.stderr": false,
+      "enable.stdout": false,
+      "enable.stderr": false
+    }
+  }
+}

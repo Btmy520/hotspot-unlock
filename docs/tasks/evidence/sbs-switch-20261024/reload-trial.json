@@ -1,0 +1,128 @@
+{
+  "schema_version": 1,
+  "trigger": "fixed_module_reload",
+  "single_changed_byte": true,
+  "original_sha256": "015879dc234594e7c2ea2cb8ec7fa58e2f1cdd909dc8c2b651414fd10e67e4d7",
+  "candidate_sha256": "979f7c7abd766510e50ff042b73905d8337865a573c745ecf58e5f7f7d63753f",
+  "trial_exit": 0,
+  "cleanup_state": "restored",
+  "observations": {
+    "baseline.json": {
+      "schema_version": 1,
+      "executor_uid": 0,
+      "source": "loaded_cfg_store",
+      "gWlanMccToSccSwitchMode": {
+        "state": "observed",
+        "value": 3
+      },
+      "enable_sbs": {
+        "state": "observed",
+        "value": 0
+      },
+      "effective_policy_observed": false,
+      "firmware_sbs_bit_observed": false,
+      "activation_supported": false
+    },
+    "baseline-reload.json": {
+      "schema_version": 1,
+      "executor_uid": 0,
+      "source": "loaded_cfg_store",
+      "gWlanMccToSccSwitchMode": {
+        "state": "observed",
+        "value": 3
+      },
+      "enable_sbs": {
+        "state": "observed",
+        "value": 0
+      },
+      "effective_policy_observed": false,
+      "firmware_sbs_bit_observed": false,
+      "activation_supported": false
+    },
+    "mounted.json": {
+      "schema_version": 1,
+      "executor_uid": 0,
+      "source": "loaded_cfg_store",
+      "gWlanMccToSccSwitchMode": {
+        "state": "observed",
+        "value": 3
+      },
+      "enable_sbs": {
+        "state": "observed",
+        "value": 0
+      },
+      "effective_policy_observed": false,
+      "firmware_sbs_bit_observed": false,
+      "activation_supported": false
+    },
+    "candidate-runtime.json": {
+      "schema_version": 1,
+      "executor_uid": 0,
+      "source": "loaded_cfg_store",
+      "gWlanMccToSccSwitchMode": {
+        "state": "observed",
+        "value": 3
+      },
+      "enable_sbs": {
+        "state": "observed",
+        "value": 1
+      },
+      "effective_policy_observed": false,
+      "firmware_sbs_bit_observed": false,
+      "activation_supported": false
+    },
+    "restored.json": {
+      "schema_version": 1,
+      "executor_uid": 0,
+      "source": "loaded_cfg_store",
+      "gWlanMccToSccSwitchMode": {
+        "state": "observed",
+        "value": 3
+      },
+      "enable_sbs": {
+        "state": "observed",
+        "value": 0
+      },
+      "effective_policy_observed": false,
+      "firmware_sbs_bit_observed": false,
+      "activation_supported": false
+    }
+  },
+  "invalid_observations": [],
+  "reload_journal": [
+    "baseline-reload unload_intent",
+    "baseline-reload unloaded",
+    "baseline-reload loaded",
+    "baseline-reload readback",
+    "candidate-runtime unload_intent",
+    "candidate-runtime unloaded",
+    "candidate-runtime loaded",
+    "candidate-runtime readback",
+    "restored unload_intent",
+    "restored unloaded",
+    "restored loaded",
+    "restored readback"
+  ],
+  "capture_ok": {
+    "baseline.json": true,
+    "baseline-reload.json": true,
+    "mounted.json": true,
+    "candidate-runtime.json": true,
+    "restored.json": true,
+    "baseline-wifi.txt": true,
+    "wifi-status.txt": true,
+    "baseline-iw.txt": true,
+    "mount-id": true,
+    "disable.stdout": true,
+    "enable.stdout": true,
+    "before-reload-iw.txt": true,
+    "after-reload-iw.txt": true,
+    "final-iw.txt": true,
+    "failed-enable.txt": false,
+    "failed-wifi-status.txt": false,
+    "rmmod.txt": true,
+    "insmod.txt": true,
+    "reload-journal": true
+  },
+  "stage_removed": true
+}

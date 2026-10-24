@@ -192,3 +192,12 @@ MLO推进新增scc与sap_freq两组固定版本探针及77项Python回归。第�
 SCC 0..6 已确认，初始化 1/2 归一为3；普通热点重启不能证明重新解析 INI。SBS 配置 true 只允许复制固件初始 bit26，不保证位为1；WMI成功响应缓存也不等于独立硬件读回。仍缺可恢复的用户态控制入口、高频物理并发、共同 AP MLD 与客户端 MLO。已有普通 UID 门禁有效，但 App 的 Root runtime 仍位于 shell 可替换的 `/data/local/tmp`，迁入可信私有目录尚待独立修复。
 
 从本轮起每轮明确列出已完成、未实现、技术难点/证据缺口和下一轮目标，收尾复读日志与 Git 状态。下一轮优先迁移 Root runtime 并追查 SBS 配置来源，建立真正的策略重载/恢复契约；MLO/HBS 激活继续保持 Root-only。详情见 [Root 策略控制报告](tasks/REPORT-ROOT-POLICY-CONTROL-20261024.md)。
+
+
+## SBS 单键加载与恢复（2026-10-24）
+
+按用户“从浅入深、先试具体开关”的要求，找到 ODM 默认及 persist 的 enable_sbs=0 来源。普通 Wi-Fi 开关一次实测未重读配置；临时 bind 只改该字节后，完整重载同一原厂模块实测 PSOC cfg 0→1，撤销后重载读回0，SCC始终3。有效固件位、双高频并发及AP MLO仍未验证，不能显示已支持。
+
+模块重载预演曾因显式传入原参数导致insmod EAGAIN、自动恢复失败；按厂商无参数insmod已恢复。后续无参数方案完成基线/候选/恢复全部步骤。保存配置、旧checkpoint、属性、CN/Enforcing、产品资产保持；探针/bind/stage清理。接口被重建，p2p0类型managed→P2P-device，不能声称接口原样恢复。
+
+新增独立sbs-switch研究工具，正式App仍1.9.0/code12、core799480字节。下一轮先读取有效SBS/固件bit26，再单独推进SCC策略和共同MLD；Root runtime迁移仍待修复。详情与失败记录见[SBS试验报告](tasks/REPORT-SBS-SWITCH-20261024.md)。
