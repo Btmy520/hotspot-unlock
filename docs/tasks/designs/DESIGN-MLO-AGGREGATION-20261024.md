@@ -191,8 +191,11 @@ A/B/C 都必须在**两个 vdev 已存在**的前提下做；不能回到“同 
 - SCC=0 保持会话下的 5.8 AP 已通过（见
   [5.8 报告](../reports/REPORT-MLO-SCC-5G8-20261025.md)）：native ENABLED，
   内核 link0 5745/80/center 5775，trial exit 0、cleanup restored。
-- 下一步：加只读 kprobe 记录有效 SCC；然后在 SCC=0 会话中启动 A 36/80 +
-  B 149/80，验证共同 MLD/link1。
+- SCC=0 下双 80 独立 AP 已通过（见
+  [双 80 报告](../reports/REPORT-MLO-DUAL-80-20261025.md)）：A 5180/80、
+  B 5745/80 同时 native ENABLED，内核分别确认。
+- 下一步：同一 hostapd、同一 `mld_id=17`、`mld_ap=1`，把 A/B 变成共同 MLD
+  的 link0/link1；失败再走 `hu-mlo-nl` add-link/start-ap。
 
 ## 8. 安全与非目标
 

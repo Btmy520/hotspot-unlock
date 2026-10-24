@@ -34,7 +34,7 @@ JOURNAL_ACTIONS = (
     "unload_intent", "unloaded", "loaded", "readback",
     "enable_command_failed", "wait_enabled_failed", "enable_retry",
 )
-AP_FILES = ("ap-result.json", "ap-status.txt", "ap-iw-before.txt")
+AP_FILES = ("ap-result.json", "dual-a-status.txt", "dual-b-status.txt", "dual-iw-before.txt")
 COMMON_FILES = (
     "baseline.json", "mounted.json", "candidate-runtime.json", "restored.json",
     "baseline-wifi.txt", "wifi-status.txt", "baseline-iw.txt", "mount-id",
@@ -311,8 +311,9 @@ def remove_restored_stage(client, owned, stage, names, report):
     original = client.run("sha256sum " + TARGET)
     checked_digest(original.stdout, ORIGINAL)
     known = names + (
-        "reader", "candidate.ini", "trial.sh", "ap_5g8.sh", "cleanup-state", "post-toggle.json",
-        "ap-private.stderr", "ap-daemon.log",
+        "reader", "candidate.ini", "trial.sh", "ap_5g8.sh", "dual_ap_5g.sh",
+        "cleanup-state", "post-toggle.json", "ap-private.stderr", "ap-daemon.log",
+        "dual-private.stderr", "dual-daemon.log",
         "restored.failed-wifi-status.txt", "baseline-reload.failed-wifi-status.txt",
         "candidate-runtime.failed-wifi-status.txt",
     )
@@ -356,8 +357,9 @@ def prepare_stage(client, collector, private, trigger, reader):
     client.run(create)
     owned = collector.ownership_checks(stage, token)
     ap_script = (BASE / "ap_5g8.sh").read_bytes()
+    dual_script = (BASE / "dual_ap_5g.sh").read_bytes()
     for name, data in (("reader", reader), ("candidate.ini", changed), ("trial.sh", script),
-                       ("ap_5g8.sh", ap_script)):
+                       ("ap_5g8.sh", ap_script), ("dual_ap_5g.sh", dual_script)):
         deploy = owned + (
             f"test ! -e {stage}/{name} && test ! -L {stage}/{name}\n"
             f"set -C\ncat > {stage}/{name}\nchmod 500 {stage}/{name}\n"
