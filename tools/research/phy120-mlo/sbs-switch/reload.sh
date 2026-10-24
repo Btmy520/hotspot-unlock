@@ -160,7 +160,7 @@ cleanup() {
 }
 [ "$(id -u)" = 0 ]
 [ "$(stat -c '%u:%g:%a' "$STAGE")" = '0:0:700' ]
-[ ! -L "$TARGET" ] && [ -f "$TARGET" ]
+[ ! -L "$TARGET" ] && [ -f "$TARGET" ] || exit 1
 hash_is "$TARGET" "$ORIGINAL"
 hash_is "$STAGE/candidate.ini" "$CANDIDATE"
 [ -z "$(awk -v target="$TARGET" '$5==target {print $1}' /proc/self/mountinfo)" ]
@@ -168,15 +168,15 @@ wifi_command 5 baseline-wifi.txt status
 grep -q '^Wifi is enabled$' "$STAGE/baseline-wifi.txt"
 grep -q '^Wifi is not connected$' "$STAGE/baseline-wifi.txt"
 iw dev > "$STAGE/baseline-iw.txt"
-! grep -q 'type AP' "$STAGE/baseline-iw.txt"
-! pidof hostapd >/dev/null
+! grep -q 'type AP' "$STAGE/baseline-iw.txt" || exit 1
+! pidof hostapd >/dev/null || exit 1
 read_policy baseline
 policy_is_zero "$STAGE/baseline.json"
 hash_is "$MODULE" "$MODULE_HASH"
-module_live && parameters_match
+module_live && parameters_match || exit 1
 init_namespace=$(readlink /proc/1/ns/mnt)
 self_namespace=$(readlink /proc/self/ns/mnt)
-[ -n "$init_namespace" ] && [ "$init_namespace" = "$self_namespace" ]
+[ -n "$init_namespace" ] && [ "$init_namespace" = "$self_namespace" ] || exit 1
 initial_probes=$(cat /sys/kernel/tracing/kprobe_events)
 [ -z "$initial_probes" ]
 trap cleanup EXIT
