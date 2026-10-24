@@ -129,6 +129,18 @@ mod tests {
     use crate::domain::{Band, Bandwidth, Security};
 
     #[test]
+    fn wpa2_request_uses_psk_not_sae_transition() {
+        let profile = RadioProfile {
+            security: Security::Wpa2Psk,
+            ..RadioProfile::default()
+        };
+        let payload =
+            ApplyPayload::from_profile(&profile, &[36, 40, 44, 48], None).expect("valid WPA2 profile");
+        let value = serde_json::to_value(BridgeRequest::Apply(payload)).expect("apply JSON");
+        assert_eq!(value["security"], 1);
+    }
+
+    #[test]
     fn serialize_apply_payload_matches_schema() {
         let profile = RadioProfile {
             band: Band::B5G,

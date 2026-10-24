@@ -1382,8 +1382,8 @@ public class MainActivity extends Activity {
                         tvMetricSecurity.setText(R.string.sec_open);
                         tvMetricSecDesc.setText(R.string.metric_sec_desc_open);
                     } else {
-                        tvMetricSecurity.setText(R.string.sec_mixed);
-                        tvMetricSecDesc.setText(R.string.metric_sec_desc_mixed);
+                        tvMetricSecurity.setText(R.string.security_unknown);
+                        tvMetricSecDesc.setText(R.string.security_unconfirmed);
                     }
                 } else {
                     tvMetricSecurity.setText(R.string.placeholder_dash);

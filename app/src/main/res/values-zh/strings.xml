@@ -115,6 +115,8 @@
     <string name="sec_wpa2_psk">WPA2-PSK</string>
     <string name="sec_open">开放免密</string>
     <string name="sec_mixed">WPA2/WPA3 混合</string>
+    <string name="security_unknown">未知</string>
+    <string name="security_unconfirmed">尚未确认安全类型</string>
 
     <!-- Shell deploy logs -->
     <string name="log_deploy_asset">[+] 部署组件到设备: %1$s</string>

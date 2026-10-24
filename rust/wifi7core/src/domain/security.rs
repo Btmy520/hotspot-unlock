@@ -1,7 +1,7 @@
 //! 【第 2 层 · 领域模型】热点安全认证模式。
 //!
 //! 取代旧 `HotspotEngine` 中 `"wpa2".equalsIgnoreCase(security) ...` 匹配链
-//! 与 `SECURITY_TYPE_OPEN=0 / WPA2_PSK=2 / WPA3_SAE=3` 裸常量。
+//! 与 Android `SoftApConfiguration.SECURITY_TYPE_*` 常量保持一致。
 
 /// 热点安全认证模式。
 ///
@@ -21,22 +21,24 @@ pub enum Security {
 }
 
 impl Security {
-    /// 映射 AOSP `SoftApConfiguration.SECURITY_TYPE_*` 常量（`0 / 2 / 3`）。
+    /// 映射 AOSP 常量：`OPEN=0`、`WPA2_PSK=1`、`WPA3_SAE=3`。
+    /// 值 2 是 `WPA3_SAE_TRANSITION`，不能用于请求纯 WPA2。
     #[must_use]
     pub const fn aosp_id(self) -> u8 {
         match self {
             Self::Open => 0,
-            Self::Wpa2Psk => 2,
+            Self::Wpa2Psk => 1,
             Self::Wpa3Sae => 3,
         }
     }
 
-    /// 从 AOSP `SecurityType` 常量值反解安全加密模式。
+    /// 从 AOSP `SecurityType` 常量值反解支持的安全模式。
+    /// 混合模式等未建模类型返回 `None`，不能误报为纯 WPA2。
     #[must_use]
     pub const fn from_aosp_id(id: u8) -> Option<Self> {
         match id {
             0 => Some(Self::Open),
-            2 => Some(Self::Wpa2Psk),
+            1 => Some(Self::Wpa2Psk),
             3 => Some(Self::Wpa3Sae),
             _ => None,
         }
@@ -95,10 +97,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn aosp_id_matches_legacy_constants() {
+    fn aosp_id_matches_android_security_contract() {
         assert_eq!(Security::Open.aosp_id(), 0);
-        assert_eq!(Security::Wpa2Psk.aosp_id(), 2);
+        assert_eq!(Security::Wpa2Psk.aosp_id(), 1);
         assert_eq!(Security::Wpa3Sae.aosp_id(), 3);
+    }
+
+    #[test]
+    fn platform_readback_does_not_mislabel_transition_mode() {
+        assert_eq!(Security::from_aosp_id(0), Some(Security::Open));
+        assert_eq!(Security::from_aosp_id(1), Some(Security::Wpa2Psk));
+        assert_eq!(Security::from_aosp_id(2), None);
+        assert_eq!(Security::from_aosp_id(3), Some(Security::Wpa3Sae));
+        assert_eq!(Security::from_aosp_id(255), None);
     }
 
     #[test]

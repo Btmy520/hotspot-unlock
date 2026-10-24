@@ -227,6 +227,20 @@ mod tests {
     use crate::exec::Output;
 
     #[test]
+    fn device_security_fields_distinguish_psk_from_unmodeled_transition() {
+        let psk = HotspotState::parse(include_str!("../tests/fixtures/softap-security-wpa2.txt"));
+        assert_eq!(psk.security, Some(Security::Wpa2Psk));
+        let transition =
+            HotspotState::parse(include_str!("../tests/fixtures/softap-security-transition.txt"));
+        assert_eq!(transition.security, None);
+        assert!(transition
+            .to_json()
+            .expect("status JSON")
+            .contains("\"security\": null"));
+        assert_eq!(HotspotState::parse("SecurityType = 255").security, None);
+    }
+
+    #[test]
     fn parse_running_wifi7_hotspot_dumpsys() {
         let fixture = r#"
 mCurrentSoftApInfoMap={wlan2=SoftApInfo{band=BAND_5_GHZ, frequency=5180, bandwidth=6, wifiStandard=8, autoShutdownTimeoutMillis=2147483647}}

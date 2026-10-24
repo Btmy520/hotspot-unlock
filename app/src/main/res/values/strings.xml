@@ -115,6 +115,8 @@
     <string name="sec_wpa2_psk">WPA2-PSK</string>
     <string name="sec_open">Open</string>
     <string name="sec_mixed">WPA2/WPA3</string>
+    <string name="security_unknown">Unknown</string>
+    <string name="security_unconfirmed">Security type not confirmed</string>
 
     <!-- Shell deploy logs -->
     <string name="log_deploy_asset">[+] Deploying component: %1$s</string>

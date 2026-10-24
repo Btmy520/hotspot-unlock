@@ -150,3 +150,8 @@ deduplication. No device configuration or credentials are present. Rust checks
 these exact production-handler responses against identity, request, phase,
 configuration-relation and setter-attempt invariants. Separate negative tests
 reject mismatched UUIDs and contradictory or malformed fields.
+
+
+## 2026-10-24 security contract regression
+
+`softap-security-wpa2.txt` is the exact non-private SecurityType line from a PHY120 active 5 GHz/36/20 MHz controlled request with security=1. `softap-security-transition.txt` is the exact corresponding field from a historical configuration in the same device's pre-experiment dumpsys. It is used only to test numeric decoding, not current runtime or association. All SSIDs, credentials, addresses and other dump fields are omitted. On-device reflection and the bundled SDK independently confirm WPA2_PSK=1, WPA3_SAE_TRANSITION=2, WPA3_SAE=3.
