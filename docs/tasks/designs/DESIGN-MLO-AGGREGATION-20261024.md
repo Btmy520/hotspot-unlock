@@ -132,8 +132,12 @@ A/B/C 都必须在**两个 vdev 已存在**的前提下做；不能回到“同 
   profile 表（`single_5g_low`、`dual_5g_low_high`、`dual_2g4_5g`、
   `dual_5g_low_high_160`、`triple_5g`），含 2.4/5.2/5.8/160 的链路参数与
   `primary()`；当前未接入 UI。
-- 下一步：真机 A/B/C 矩阵，先 `get` 只读，再单变量写入；通过后才把
-  `attempt dual_*` 接入 App。
+- 真机 A/B/C 矩阵已执行（见
+  [强制 link 报告](../reports/REPORT-MLO-FORCED-LINK-20261024.md)）：
+  A `EINVAL`；B（第二 netdev 先 up）与 C 的 `ADD_LINK` 均 ACK `OK`，内核出现
+  link1 记录，但 link1 没有频率/频宽，没有 link1 的 `START_AP`。
+- 下一步：实现 link1 的 `START_AP` 强制调用（或第二个 hostapd 进程），
+  再决定是否接入 `attempt dual_*`。
 
 ## 8. 安全与非目标
 
