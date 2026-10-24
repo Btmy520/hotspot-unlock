@@ -129,3 +129,12 @@ PHY120 新核心实测属性 315 已报告、命令 148/149 未列出；当前 S
 新增完整保存配置检查点 create/status/check/discard，Root 本机双层门禁、Root 私有文件、同 build/boot 限定、严格 Parcel 往返、锁与原子不覆盖发布。仅 status 增加固定端点 PING，响应存活和 MLO 能力分开。App 四项操作及脱敏报告复制全部置于原调试中心，加入全局互斥和后台失效；保留中英文切换。
 
 PHY120 实测完整配置 284 字节，保存、重复保存拒绝、查看、逐字节校验、清除，以及发布中断双链接残留收尾均通过。整轮配置字节与闲置策略保持一致；没有启动 App 前台、启停热点或创建链路。原厂控制通道当前 unavailable，不为测试启动 daemon。自动恢复与 MLO/HBS 启动仍未实现。详见 [设计](tasks/DESIGN-APP-MLO-CHECKPOINT-20261024.md) 和 [验证报告](tasks/REPORT-APP-MLO-CHECKPOINT-20261024.md)。
+
+
+## 保存闲置设置事务与恢复基础（1.8.0）
+
+新增完整原配置/候选私密事务、durable intent、单次 setter、完整读回及受保护恢复。仅修改闲置开关；原独立 checkpoint 保留。App 调试中心接入六个操作、三态写入事实、Root/身份/生命周期门禁及双语。Framework 没有 CAS，结果不明不自动重试。
+
+PHY120 的 keep 全流程 14 步通过，所有 write_attempted=false，完整配置和用户现有 checkpoint 均保持，测试事务已清理。真实开关提交/恢复目前仅有主机故障注入证据，前台交互未验收。1.8.0/code10 已安装并核验哈希，未打开前台。Rust 235 项、App 1864 条主机断言、1064 条 Android 断言通过；core799984字节，仅余16字节预算。下一轮先处理体积余量，再做真实修改/恢复和界面验收。MLO/HBS启动未实现。详见 [设计](tasks/DESIGN-APP-CONFIG-TRANSACTION-20261024.md) 和 [交付报告](tasks/REPORT-APP-CONFIG-TRANSACTION-20261024.md)。
+
+每轮结束前读取开发、测试、交接日志与 Git 状态，再报告本轮完成、实际验证范围、未完成项和下一轮任务；代码交付必须附准确位置、关键摘录、可读分功能提交及完整补丁。

@@ -2,7 +2,9 @@
 
 原项目名 wifi7hotspot；应用显示名称统一为 `hotspot unlock`。目录、Android 包名和 `wifi7core` 命令保持兼容。当前开发基线与历史文档差异见 [项目接手说明](docs/PROJECT-STATUS.md)。
 
-1.7.0 新增 Root 私密保存配置检查点（保存／查看／校验／清除），以及只发送 PING 的原生控制通道检查，入口继续放在调试中心。完整副本仅留在手机 Root 私有目录，报告脱敏；自动恢复和 MLO/HBS 启动仍未实现。详见 [1.7.0 设计](docs/tasks/DESIGN-APP-MLO-CHECKPOINT-20261024.md) 与 [验证报告](docs/tasks/REPORT-APP-MLO-CHECKPOINT-20261024.md)。
+1.8.0 新增 Root 保存闲置设置事务：准备完整原配置与候选、单次提交、完整读回、受保护恢复，以及冲突和不确定结果提示。默认“保留当前值”可验证完整流程而不写入设置；仍不启停热点或启用 MLO/HBS。详见 [设计](docs/tasks/DESIGN-APP-CONFIG-TRANSACTION-20261024.md) 与 [验证报告](docs/tasks/REPORT-APP-CONFIG-TRANSACTION-20261024.md)。
+
+1.7.0 当时新增 Root 私密保存配置检查点（保存／查看／校验／清除），以及只发送 PING 的原生控制通道检查，入口继续放在调试中心。完整副本仅留在手机 Root 私有目录，报告脱敏；该版本未实现自动恢复或 MLO/HBS 启动。详见 [1.7.0 设计](docs/tasks/DESIGN-APP-MLO-CHECKPOINT-20261024.md) 与 [验证报告](docs/tasks/REPORT-APP-MLO-CHECKPOINT-20261024.md)。
 
 1.6.0 将分散的诊断和日志入口收进默认折叠的调试中心，新增 Root 专用双 5 GHz AP MLO 实验计划与只读预检。两条链路独立校验频宽、主信道和频谱重叠；驱动 MLO 标志、命令声明及当前 SAP 信道分别展示。此版本不执行 MLD/link 创建或恢复，也不表示 HBS 已启用。详见 [1.6.0 报告](docs/tasks/REPORT-APP-MLO-EXPERIMENT-20261024.md)。
 
@@ -59,7 +61,7 @@
 | :--- | :--- | :--- |
 | **应用表现层 (UI)** | Android 14+ (API 34) 原生开发, MD3 | 基于原生组件构建，纯暗黑质感布局，零引入重型第三方 UI 库，极致轻巧。 |
 | **特权 IPC 桥接** | Shizuku SDK, Binder IPC | 借助 Shizuku 建立特权进程 Binder 通信桥，免 Root 获得 UID 2000 (Shell) 系统级调度权。 |
-| **底层核心引擎** | Rust 2021, 静态 musl ELF + 极简 Java Binder 传输桥 | 领域/编排/厂商逻辑全部在零运行时 Rust 侧；仅最终 Binder 落点由 `binderbridge.dex`（纯 JSON 传输层）反射 `ServiceManager`、`IWifiManager`、`ITetheringConnector` 完成。 |
+| **底层核心引擎** | Rust 2021, 静态 musl ELF + 极简 Java Binder 传输桥 | 领域/编排/厂商逻辑全部在零运行时 Rust 侧；Android 配置事务与最终 Binder 落点由 `binderbridge.dex` 适配，反射 `ServiceManager`、`IWifiManager`、`ITetheringConnector` 完成。 |
 | **射频调度策略** | ColorOS 隐藏调试通道 + hostapd ACS 算法 | 突破 ColorOS 底层 `wifi_cap_center_debug_routine` 160M 锁定，利用 ACS 约束算法规避手动锁信道跌频 Bug。 |
 | **独立构建工具链** | AAPT2, D8/R8, uber-apk-signer, Bash | 完全脱离庞大臃肿的 Gradle/Android Studio，仅需几秒即可完成资源编译、Dex 生成与 v1/v2/v3 签名。 |
 
@@ -136,11 +138,11 @@ wifi7hotspot/
 │       │   └── mipmap-*/                # 自适应 Bugdroid 启动器图标
 │       └── assets/
 │           ├── wifi7core              # Rust 静态原生引擎 (aarch64-musl ELF，领域/编排/厂商适配)
-│           ├── binderbridge.dex       # 极简 Binder 传输桥 (JSON→隐藏 API，零业务逻辑)
+│           ├── binderbridge.dex       # Binder 与完整配置事务适配 (JSON→隐藏 API)
 │           ├── shizuku_watchdog.sh    # Shizuku 服务保活守护脚本
 │           └── wifi7.sh               # 兼容薄壳 (转发至 wifi7core)
 ├── rust/                              # Rust 核心引擎 workspace (domain/orchestrator/vendor/exec)
-├── binderbridge/                      # binderbridge.dex 的 Java 源码 (JSON 传输层)
+├── binderbridge/                      # binderbridge.dex 的 Java 源码 (Android 配置适配)
 ├── docs/
 │   ├── REWRITE_ANALYSIS.md            # 项目长期演进与重写可行性评估报告
 │   ├── ARCHITECTURE.md                # 四层架构落地映射与模块职责
