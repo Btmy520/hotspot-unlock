@@ -88,11 +88,13 @@ public class MainActivity extends Activity {
     private TextView tvCapabilities;
     private Button btnCapabilities;
     private Button btnCopyCapabilities;
-    private final CapabilityQueryState capabilityQuery = new CapabilityQueryState();
+    private static final CapabilityQueryState capabilityQuery = new CapabilityQueryState();
 
     // Root-only AP observations are manual snapshots, distinct from both form intent and client PHY.
     private TextView tvLinkDraft;
     private MloDiagnosticsPanel mloDiagnosticsPanel;
+    private MloExperimentPanel mloExperimentPanel;
+    private DiagnosticsCenter diagnosticsCenter;
 
     // Process-local facts survive Activity recreation without retaining any Activity reference.
     private static final ControlOperationState CONTROL = new ControlOperationState();
@@ -198,6 +200,8 @@ public class MainActivity extends Activity {
         draft.putString("security", currentRadio.selectedSecurity.key);
         draft.putBoolean("wifi7", currentRadio.wifi7Enabled);
         outState.putBundle("radio_draft", draft);
+        diagnosticsCenter.save(outState);
+        mloExperimentPanel.saveDraft(outState);
         super.onSaveInstanceState(outState);
     }
 
@@ -221,7 +225,7 @@ public class MainActivity extends Activity {
         idleTimeoutPanel = new IdleTimeoutPanel(this, new IdleTimeoutPanel.Host() {
             @Override public boolean isForeground() { return isForeground; }
             @Override public boolean hasOtherOperation() {
-                return operationInProgress || CONTROL.isBusy() || MloDiagnosticsPanel.isBusy();
+                return operationInProgress || capabilityQuery.isBusy() || CONTROL.isBusy() || MloDiagnosticsPanel.isBusy() || MloExperimentPanel.isBusy();
             }
             @Override public void onIdleRequestStarted(boolean saving) {
                 statusQueryGeneration++;
@@ -232,6 +236,7 @@ public class MainActivity extends Activity {
                 if (saving) {
                     invalidateRuntimeSnapshot();
                     mloDiagnosticsPanel.expireSnapshot();
+                    mloExperimentPanel.expireSnapshot();
                     mloDiagnosticsPanel.render();
                 }
                 updateActionAvailability();
@@ -243,7 +248,7 @@ public class MainActivity extends Activity {
         mloDiagnosticsPanel = new MloDiagnosticsPanel(this, new MloDiagnosticsPanel.Host() {
             @Override public boolean isForeground() { return isForeground; }
             @Override public boolean hasOtherOperation() {
-                return operationInProgress || CONTROL.isBusy() || IdleTimeoutPanel.isBusy();
+                return operationInProgress || capabilityQuery.isBusy() || CONTROL.isBusy() || IdleTimeoutPanel.isBusy() || MloExperimentPanel.isBusy();
             }
             @Override public void onDiagnosticsStarted() {
                 statusQueryGeneration++;
@@ -257,6 +262,24 @@ public class MainActivity extends Activity {
                 renderPrivilege(ShellUtils.getPrivilegeState());
             }
         });
+        mloExperimentPanel = new MloExperimentPanel(this, new MloExperimentPanel.Host() {
+            @Override public boolean isForeground() { return isForeground; }
+            @Override public boolean hasOtherOperation() {
+                return operationInProgress || capabilityQuery.isBusy() || CONTROL.isBusy() || IdleTimeoutPanel.isBusy() || MloDiagnosticsPanel.isBusy();
+            }
+            @Override public void onExperimentStarted() {
+                statusQueryGeneration++;
+                statusQueryInProgress = false;
+                channelQueryGeneration++;
+                pendingChannelProfileKey = null;
+                clearClientTelemetry(HotspotCardState.Status.EXPIRED);
+                updateActionAvailability();
+            }
+            @Override public void onExperimentFinished() {
+                renderPrivilege(ShellUtils.getPrivilegeState());
+            }
+        }, savedInstanceState);
+        diagnosticsCenter = new DiagnosticsCenter(this, savedInstanceState);
         setupRadioTuningUI();
         setupListeners();
 
@@ -289,6 +312,7 @@ public class MainActivity extends Activity {
         invalidateRuntimeSnapshot();
         capabilityQuery.expire();
         mloDiagnosticsPanel.expireSnapshot();
+        mloExperimentPanel.expireSnapshot();
         statusQueryGeneration++;
         statusQueryInProgress = false;
         pollHandler.removeCallbacks(pollRunnable);
@@ -300,8 +324,9 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         super.onDestroy();
         pollHandler.removeCallbacks(controlUiRunnable);
-        capabilityQuery.reset();
+        capabilityQuery.expire();
         mloDiagnosticsPanel.expireSnapshot();
+        mloExperimentPanel.expireSnapshot();
         operationGeneration++;
         statusQueryGeneration++;
         pollHandler.removeCallbacks(pollRunnable);
@@ -781,6 +806,7 @@ public class MainActivity extends Activity {
         CONTROL.observeIdentity(state);
         idleTimeoutPanel.observeIdentity(state);
         mloDiagnosticsPanel.observeIdentity(state);
+        mloExperimentPanel.observeIdentity(state);
         boolean resetSixGhzDraft = !state.canUse6Ghz()
                 && currentRadio.selectedBand == RadioConfig.Band.BAND_6G;
         if (resetSixGhzDraft) {
@@ -793,8 +819,9 @@ public class MainActivity extends Activity {
         }
         updateBandUI();
         if (displayedPrivilege != state) {
-            capabilityQuery.reset();
+            capabilityQuery.expire();
             mloDiagnosticsPanel.expireSnapshot();
+            mloExperimentPanel.expireSnapshot();
             displayedPrivilege = state;
             channelQueryGeneration++;
             channelProfileKey = null;
@@ -824,6 +851,7 @@ public class MainActivity extends Activity {
         }
         renderCapabilities();
         mloDiagnosticsPanel.render();
+        mloExperimentPanel.render();
         renderControlOperation();
         tvPrivilegeStatus.setBackgroundResource(state.isReady()
                 ? R.drawable.md_badge_green : R.drawable.md_badge_gray);
@@ -865,6 +893,7 @@ public class MainActivity extends Activity {
                 && displayedPrivilege.availability != PrivilegeState.Availability.CHECKING);
         if (idleTimeoutPanel != null) idleTimeoutPanel.render();
         if (mloDiagnosticsPanel != null) mloDiagnosticsPanel.render();
+        if (mloExperimentPanel != null) mloExperimentPanel.render();
     }
 
     private void renderLinkDraft() {
@@ -896,9 +925,8 @@ public class MainActivity extends Activity {
         ShellUtils.ensureAssets(this, new ShellUtils.OutputCallback() {
             @Override public void onLine(String line) { /* No raw output in capability reports. */ }
             @Override public void onFinished(int exitCode) {
-                if (!acceptOperation(operation)) return;
                 if (exitCode != 0 || !capabilityQuery.mayContinue(request,
-                        ShellUtils.getPrivilegeState(), isForeground)) {
+                        ShellUtils.getPrivilegeState(), isForeground && !isDestroyed())) {
                     finishCapabilities(operation, request, null);
                     return;
                 }
@@ -920,10 +948,9 @@ public class MainActivity extends Activity {
                 else if (!tooLarge) output.append(line).append('\n');
             }
             @Override public void onFinished(int exitCode) {
-                if (!acceptOperation(operation)) return;
                 CapabilityReport report = null;
                 if (exitCode == 0 && !tooLarge && capabilityQuery.mayContinue(request,
-                        ShellUtils.getPrivilegeState(), isForeground)) {
+                        ShellUtils.getPrivilegeState(), isForeground && !isDestroyed())) {
                     try {
                         CapabilityReport parsed = CapabilityJson.parse(output.toString());
                         if (parsed.matchesExecutor(expected.uid)) report = parsed;
@@ -938,9 +965,10 @@ public class MainActivity extends Activity {
     }
 
     private void finishCapabilities(long operation, long request, CapabilityReport report) {
+        // Release shared ownership before inspecting the Activity that started this query.
+        if (!capabilityQuery.finish(request, ShellUtils.getPrivilegeState(), isForeground && !isDestroyed(),
+                report, System.currentTimeMillis())) return;
         if (!acceptOperation(operation)) return;
-        capabilityQuery.finish(request, ShellUtils.getPrivilegeState(), isForeground,
-                report, System.currentTimeMillis());
         operationInProgress = false;
         if (isForeground) {
             renderPrivilege(ShellUtils.getPrivilegeState());
@@ -1044,7 +1072,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean operationBusy() {
-        return operationInProgress || CONTROL.isBusy() || IdleTimeoutPanel.isBusy() || MloDiagnosticsPanel.isBusy();
+        return operationInProgress || capabilityQuery.isBusy() || CONTROL.isBusy() || IdleTimeoutPanel.isBusy() || MloDiagnosticsPanel.isBusy() || MloExperimentPanel.isBusy();
     }
 
     private void ensureDeployedAndRun(String command, ControlOperationState.Kind kind) {
@@ -1060,6 +1088,7 @@ public class MainActivity extends Activity {
         final long request = CONTROL.begin(kind, expected, android.os.SystemClock.elapsedRealtime(), !isDeployed);
         idleTimeoutPanel.expireSnapshot();
         mloDiagnosticsPanel.expireSnapshot();
+        mloExperimentPanel.expireSnapshot();
         mloDiagnosticsPanel.render();
         clearClientTelemetry(HotspotCardState.Status.EXPIRED);
         invalidateRuntimeSnapshot();

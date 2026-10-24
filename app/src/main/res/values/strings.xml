@@ -375,4 +375,45 @@
     <string name="mlo_value_false">False</string>
     <string name="mlo_limits">AP MLO and HBS controls: not implemented. AP MLO and HBS runtime: unknown; direct evidence is not collected by this diagnostic. AP interface counts, resource values, and interface versions do not prove MLO links or simultaneous HBS transmission. Exports exclude SSIDs, passwords, MAC/MLD addresses, and raw logs.</string>
     <string name="mlo_copied">Diagnostic snapshot copied.</string>
+
+
+    <!-- AP MLO planning and the unified diagnostics center. -->
+    <string name="diagnostics_title">Debugging and diagnostics</string>
+    <string name="diagnostics_description">Expand this panel for link diagnostics, device capabilities, MLO experiment plans, and runtime logs.</string>
+    <string name="diagnostics_expand">Expand diagnostics</string>
+    <string name="diagnostics_collapse">Collapse diagnostics</string>
+    <string name="experiment_title">AP MLO experiment plan · Root</string>
+    <string name="experiment_description">Describe two separate 5 GHz links. Planning validates parameters; preflight reads driver metadata and system SAP channels. Both leave the hotspot unchanged. Defaults are geometry examples only.</string>
+    <string name="experiment_link_a">Link A · 5 GHz</string>
+    <string name="experiment_link_b">Link B · 5 GHz</string>
+    <string name="experiment_channel">Primary channel</string>
+    <string name="experiment_width">Width (MHz)</string>
+    <string name="experiment_plan">Generate plan</string>
+    <string name="experiment_preflight">Read Root preflight</string>
+    <string name="experiment_copy">Copy experiment report</string>
+    <string name="experiment_idle">No plan yet. A verified UID 0 is required.</string>
+    <string name="experiment_reading">Generating plan or reading preflight…</string>
+    <string name="experiment_failed">No valid report received. Retry; this does not establish a hardware limitation.</string>
+    <string name="experiment_expired">Parameters, foreground state, or privilege changed. Generate or read again.</string>
+    <string name="experiment_snapshot">Experiment report · %1$s</string>
+    <string name="experiment_planned">Parameter plan generated; no execution performed.</string>
+    <string name="experiment_preflight_complete">Preflight reads completed; this is not activation approval.</string>
+    <string name="experiment_link_result">Link %1$s: primary %2$d · %3$d MHz\nCenter frequency %4$d MHz\nConstituent 20 MHz channels: %5$s</string>
+    <string name="experiment_shared_mld">Target: both links belong to one MLD, with WPA3-SAE and EHT. A/B are request identifiers, not driver-assigned link IDs.</string>
+    <string name="experiment_steps">Proposed startup order (not executed)\n1. Save current hotspot\n2. Create shared MLD\n3. Add link A\n4. Add link B\n5. Verify shared MLD and links\n6. Verify client negotiation</string>
+    <string name="experiment_recovery">Proposed failure recovery (not implemented)\n1. Remove created links\n2. Remove created MLD\n3. Restore saved hotspot\n4. Verify hotspot restoration</string>
+    <string name="experiment_wiphy">Driver metadata: %1$s</string>
+    <string name="experiment_phy">PHY %1$d: MLO flag %2$s; command list ADD_LINK %3$s / REMOVE_LINK %4$s</string>
+    <string name="experiment_sap">SAP channel read: %1$s\nReturned channels: %2$s\nConstituent channels for both links: %3$s</string>
+    <string name="experiment_channels_all">All listed</string>
+    <string name="experiment_channels_some">Partly listed</string>
+    <string name="experiment_channels_none">None listed</string>
+    <string name="experiment_no_items">No entries</string>
+    <string name="experiment_preflight_limits">The MLO flag and command list are separate observations. Missing command entries do not prove driver rejection. Listed channels do not establish DFS/CAC, no-IR, bandwidth, combination, or concurrency approval, or prove active MLO/HBS.</string>
+    <string name="experiment_backend">Execution and failure recovery are not implemented. This panel cannot activate MLO/HBS.</string>
+    <string name="experiment_invalid_input">Enter valid 5 GHz primary channels. Width must be 20, 40, 80, or 160 MHz.</string>
+    <string name="experiment_invalid_geometry">The channel and width do not form a supported 5 GHz geometry block. Edit the parameters.</string>
+    <string name="experiment_overlap">The two spectrum blocks overlap. Choose a non-overlapping combination.</string>
+    <string name="experiment_local_only">This experiment must run locally on the target phone.</string>
+    <string name="experiment_copied">Experiment report copied (without raw output)</string>
 </resources>

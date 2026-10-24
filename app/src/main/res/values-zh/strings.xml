@@ -375,4 +375,44 @@
     <string name="mlo_value_false">否</string>
     <string name="mlo_limits">AP MLO 与 HBS 控制：尚未实现。AP MLO 与 HBS 运行状态：未知，本诊断尚未取得直接证据。AP 接口数、资源值及接口版本均不能证明 MLO 链路或 HBS 同时传输。复制内容不含热点名称、密码、MAC/MLD 地址或原始日志。</string>
     <string name="mlo_copied">已复制诊断快照。</string>
+
+    <!-- AP MLO planning and the unified diagnostics center. -->
+    <string name="diagnostics_title">调试与诊断</string>
+    <string name="diagnostics_description">链路诊断、设备能力、MLO 实验计划和运行日志统一收在这里，按需展开。</string>
+    <string name="diagnostics_expand">展开调试面板</string>
+    <string name="diagnostics_collapse">收起调试面板</string>
+    <string name="experiment_title">AP MLO 实验计划 · Root</string>
+    <string name="experiment_description">分别描述两条 5 GHz 链路。生成计划只做参数校验；预检读取驱动元数据和系统 SAP 信道列表，均不会改变热点。默认数值仅是几何示例。</string>
+    <string name="experiment_link_a">链路 A · 5 GHz</string>
+    <string name="experiment_link_b">链路 B · 5 GHz</string>
+    <string name="experiment_channel">主信道</string>
+    <string name="experiment_width">带宽（MHz）</string>
+    <string name="experiment_plan">生成计划</string>
+    <string name="experiment_preflight">读取 Root 预检</string>
+    <string name="experiment_copy">复制实验报告</string>
+    <string name="experiment_idle">尚未生成计划。需已验证的 UID 0。</string>
+    <string name="experiment_reading">正在生成计划或读取预检…</string>
+    <string name="experiment_failed">未取得有效报告，请重试；这不代表硬件不支持。</string>
+    <string name="experiment_expired">参数、前后台或权限已变化，请重新生成或读取。</string>
+    <string name="experiment_snapshot">实验报告 · %1$s</string>
+    <string name="experiment_planned">参数计划已生成，未执行。</string>
+    <string name="experiment_preflight_complete">预检读取已完成，结果不等于通过启用条件。</string>
+    <string name="experiment_link_result">链路 %1$s：主信道 %2$d · %3$d MHz\n中心频率 %4$d MHz\n组成的 20 MHz 信道：%5$s</string>
+    <string name="experiment_shared_mld">目标：两条链路属于共同 MLD，使用 WPA3-SAE 和 EHT。A/B 是请求标识，不是驱动分配的链路 ID。</string>
+    <string name="experiment_steps">拟定启动顺序（尚未执行）\n1. 保存当前热点\n2. 创建共同 MLD\n3. 添加链路 A\n4. 添加链路 B\n5. 核验共同 MLD 与链路\n6. 核验客户端协商</string>
+    <string name="experiment_recovery">拟定失败恢复顺序（尚未实现）\n1. 移除已创建的链路\n2. 移除已创建的 MLD\n3. 恢复保存的热点\n4. 核验热点恢复</string>
+    <string name="experiment_wiphy">驱动元数据：%1$s</string>
+    <string name="experiment_phy">PHY %1$d：MLO 能力标志 %2$s；命令列表 ADD_LINK %3$s / REMOVE_LINK %4$s</string>
+    <string name="experiment_sap">SAP 信道读取：%1$s\n返回信道：%2$s\n两条链路的组成信道：%3$s</string>
+    <string name="experiment_channels_all">全部在列表中</string>
+    <string name="experiment_channels_some">仅部分在列表中</string>
+    <string name="experiment_channels_none">均不在列表中</string>
+    <string name="experiment_no_items">无条目</string>
+    <string name="experiment_preflight_limits">MLO 标志和命令列表分别记录；缺少命令项不能断定驱动拒绝。信道在列表中不代表通过 DFS/CAC、no-IR、带宽、组合或并发校验，也不能证明 MLO/HBS 正在运行。</string>
+    <string name="experiment_backend">执行后端与失败恢复均未实现；此处没有启用 MLO/HBS 的开关。</string>
+    <string name="experiment_invalid_input">请输入有效的 5 GHz 主信道；带宽仅支持 20、40、80 或 160 MHz。</string>
+    <string name="experiment_invalid_geometry">信道与带宽不构成支持的 5 GHz 几何块，请修改参数。</string>
+    <string name="experiment_overlap">两条链路的频谱块重叠，请选择互不重叠的组合。</string>
+    <string name="experiment_local_only">此实验须在目标手机本地执行。</string>
+    <string name="experiment_copied">实验报告已复制（不含原始输出）</string>
 </resources>
