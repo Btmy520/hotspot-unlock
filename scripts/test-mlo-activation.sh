@@ -11,5 +11,6 @@ javac --release 8 -d "$TEST_DIR" \
   "$PROJECT_DIR/app/src/main/java/com/btmy/wifi7hotspot/MloActivationReport.java" \
   "$PROJECT_DIR/app/src/main/java/com/btmy/wifi7hotspot/MloActivationState.java" \
   "$PROJECT_DIR/app/src/main/java/com/btmy/wifi7hotspot/MloActivationJson.java" \
+  "$PROJECT_DIR/app/src/main/java/com/btmy/wifi7hotspot/MloAggregationProfile.java" \
   "$PROJECT_DIR/app/src/test/java/com/btmy/wifi7hotspot/MloActivationTest.java"
 java -cp "$TEST_DIR" com.btmy.wifi7hotspot.MloActivationTest

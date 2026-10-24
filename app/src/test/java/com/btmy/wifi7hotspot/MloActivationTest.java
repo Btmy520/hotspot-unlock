@@ -12,6 +12,7 @@ public final class MloActivationTest {
     public static void main(String[] args) {
         commands();
         gating();
+        profiles();
         parsing();
         lifecycle();
         System.out.println("MloActivationTest passed");
@@ -60,6 +61,26 @@ public final class MloActivationTest {
             state.begin(root, true, true, MloActivationRequest.Action.START);
             fail("concurrent activation accepted");
         } catch (IllegalStateException expected) {
+        }
+    }
+
+    private static void profiles() {
+        check("dual_5g_low_high".equals(MloAggregationProfile.primary().key), "primary is 5.2+5.8");
+        check(MloAggregationProfile.primary().links.size() == 2, "dual primary link count");
+        check(MloAggregationProfile.primary().links.get(0).band == MloAggregationProfile.Band.BAND_5G
+                && MloAggregationProfile.primary().links.get(0).channel == 36, "5.2 link");
+        check(MloAggregationProfile.primary().links.get(1).channel == 149, "5.8 link");
+        MloAggregationProfile.Profile twoFour = MloAggregationProfile.fromKey("dual_2g4_5g");
+        check(twoFour.links.get(0).band == MloAggregationProfile.Band.BAND_2G4, "2.4 link");
+        check(twoFour.links.get(0).widthMhz == 20, "2.4 width");
+        check(MloAggregationProfile.fromKey("single_5g_low").links.size() == 1, "single profile");
+        check(MloAggregationProfile.fromKey("triple_5g").links.size() == 3, "triple profile");
+        java.util.HashSet<String> keys = new java.util.HashSet<>(MloAggregationProfile.keys());
+        check(keys.size() == MloAggregationProfile.Profile.values().length, "profile keys unique");
+        try {
+            MloAggregationProfile.fromKey("arbitrary");
+            fail("unknown profile accepted");
+        } catch (IllegalArgumentException expected) {
         }
     }
 

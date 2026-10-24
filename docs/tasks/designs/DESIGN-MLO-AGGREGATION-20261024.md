@@ -122,7 +122,20 @@ A/B/C 都必须在**两个 vdev 已存在**的前提下做；不能回到“同 
 4. 然后才做 `dual_2g4_5g`，复用同一 profile/接口，不复制一套脚本。
 5. 最后考虑 160 MHz/三链路预留；不与当前双链路同轮验证。
 
-## 7. 安全与非目标
+## 7. 本轮已落地的代码（主机侧）
+
+- `tools/research/phy120-mlo/nl-forced/`：`hu-mlo-nl` 原型，固定
+  `get/new-ap/add-link/del-link/del-iface` 命令、严格 MAC/接口名/数值校验、
+  `--dry-run` 属性检查、Root 门禁；9 项 Rust 测试、fmt/Clippy 和 aarch64-musl
+  构建通过。**尚未在真机执行写命令。**
+- `app/src/main/java/com/btmy/wifi7hotspot/MloAggregationProfile.java`：固定
+  profile 表（`single_5g_low`、`dual_5g_low_high`、`dual_2g4_5g`、
+  `dual_5g_low_high_160`、`triple_5g`），含 2.4/5.2/5.8/160 的链路参数与
+  `primary()`；当前未接入 UI。
+- 下一步：真机 A/B/C 矩阵，先 `get` 只读，再单变量写入；通过后才把
+  `attempt dual_*` 接入 App。
+
+## 8. 安全与非目标
 
 - 不修改国家码、SELinux、驱动文件、固件、保存热点配置/checkpoint；
 - 不把研究 helper 放进产品 core 或 `/data/local/tmp` 的可替换路径；
