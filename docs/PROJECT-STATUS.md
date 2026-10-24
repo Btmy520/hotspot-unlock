@@ -158,3 +158,10 @@ PHY120 的 keep 全流程 14 步通过，所有 write_attempted=false，完整�
 新增可移除内核探针、只跟踪自有子进程的Rust Netlink观察器、双AP对照及主机回归。观察器真机仅只读self-test通过，hostapd模式未验收。63项Python与7项Rust通过，1项主机ptrace集成忽略，fmt/Clippy/ARM64及guard构建通过。两次真机实验正常失败收尾，保存配置/checkpoint保持，临时资源已清理，CN/Enforcing保持。
 
 正式仓库已导入上轮2ef51e3/0c5787a；产品仍1.8.0/code10，core799984字节，MLO/HBS仍未实现。下一轮定位149→36的信道重选，继续查不同vdev加入共同AP MLD的有效入口及成对销毁，再考虑App接入。详见[Root运行时研究报告](tasks/REPORT-MLO-RUNTIME-20261024.md)。
+
+
+## 原版1.0.0共存对照与dev分支（2026-10-24）
+
+用户要求为当前5GHz识别/握手问题保留旧版对照。已从接手前原APK（bae22b…）生成独立包com.btmy.wifi7hotspot.legacy，显示Wi-Fi7原版1.0，保留1.0.0/code1；安装和冷启动通过。手机当前1.8.0/code10、其辅助文件和checkpoint哈希保持。旧包五个资产名及core内桥接路径独立，原射频逻辑/bridge/资源ID保持；授权后的热点操作及电脑握手尚待对照。
+
+正式仓库从a1e96be创建并切换dev，后续开发提交默认在dev；master保留原基线。新增tools/legacy-coexist构建器和12项回归，固定来源哈希、签名/重解码/全资源校验通过。完整记录见[原版共存安装报告](tasks/REPORT-LEGACY-COEXIST-20261024.md)。下一轮先做两版本同参数热点握手对照。
