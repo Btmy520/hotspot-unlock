@@ -5,3 +5,12 @@
 /.current-session-*.tmp
 /kernel-probe/target/
 /__pycache__/
+
+# Nested research tools keep generated evidence and private sessions local.
+__pycache__/
+*.pyc
+**/target/
+/dual-ap/checks/
+/dual-ap/sessions/
+/dual-ap/current-session.json
+/dual-ap/.current-session-*.tmp

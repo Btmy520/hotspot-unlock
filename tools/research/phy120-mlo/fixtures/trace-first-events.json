@@ -1,0 +1,67 @@
+{
+  "events": [
+    {
+      "pid": 29172,
+      "boot_seconds": 10424.080461,
+      "event": "add_link",
+      "requested_link": 0
+    },
+    {
+      "pid": 29172,
+      "boot_seconds": 10424.395897,
+      "event": "start_entry",
+      "requested_link": 0
+    },
+    {
+      "pid": 29172,
+      "boot_seconds": 10424.395913,
+      "event": "start_ctx",
+      "vdev": 2,
+      "sap_link": 0,
+      "requested_link": 0
+    },
+    {
+      "pid": 29172,
+      "boot_seconds": 10424.482996,
+      "event": "start_ret",
+      "result": 0
+    },
+    {
+      "pid": 29172,
+      "boot_seconds": 10425.763919,
+      "event": "add_link",
+      "requested_link": 1
+    },
+    {
+      "pid": 29172,
+      "boot_seconds": 10425.766816,
+      "event": "start_entry",
+      "requested_link": 1
+    },
+    {
+      "pid": 29172,
+      "boot_seconds": 10425.766824,
+      "event": "start_ctx",
+      "vdev": 2,
+      "sap_link": 0,
+      "requested_link": 1
+    },
+    {
+      "pid": 29172,
+      "boot_seconds": 10425.76703,
+      "event": "beacon_exists",
+      "vdev": 2,
+      "sap_link": 0,
+      "requested_link": 1
+    },
+    {
+      "pid": 29172,
+      "boot_seconds": 10425.767034,
+      "event": "start_ret",
+      "result": -114
+    }
+  ],
+  "unparsed_line_count": 0,
+  "group": "hu_mlo_85a2f820669e",
+  "global_tracing_after_capture": "0"
+}
