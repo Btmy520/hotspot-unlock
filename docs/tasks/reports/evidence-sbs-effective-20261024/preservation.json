@@ -1,0 +1,17 @@
+{
+  "module_equal": true,
+  "configuration_equal": true,
+  "properties_equal": true,
+  "artifacts_equal": true,
+  "trace_equal": true,
+  "daemon_equal": true,
+  "interfaces_equal": false,
+  "checkpoint_equal": true,
+  "debugfs_mounts_before": [],
+  "debugfs_mounts_after": [],
+  "no_global_debugfs_mount": true,
+  "root_uid": true,
+  "checkpoint_configuration_match": false,
+  "no_hostapd": true,
+  "no_ap": true
+}

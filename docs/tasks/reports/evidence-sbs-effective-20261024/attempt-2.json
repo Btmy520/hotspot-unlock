@@ -1,0 +1,429 @@
+{
+  "schema_version": 1,
+  "trigger": "reload",
+  "purpose": "observe_effective_sbs",
+  "trial_exit": 0,
+  "cleanup_state": "restored",
+  "stage_removed": true,
+  "measurement_succeeded": true,
+  "independent_hardware_readback": false,
+  "hbs_or_mlo_verified": false,
+  "errors": [],
+  "candidate_sha256": "979f7c7abd766510e50ff042b73905d8337865a573c745ecf58e5f7f7d63753f",
+  "observations": {
+    "baseline.json": {
+      "schema_version": 1,
+      "executor_uid": 0,
+      "source": "loaded_cfg_store",
+      "gWlanMccToSccSwitchMode": {
+        "state": "observed",
+        "value": 3
+      },
+      "enable_sbs": {
+        "state": "observed",
+        "value": 0
+      },
+      "effective_policy_observed": false,
+      "firmware_sbs_bit_observed": false,
+      "activation_supported": false
+    },
+    "mounted.json": {
+      "schema_version": 1,
+      "executor_uid": 0,
+      "source": "loaded_cfg_store",
+      "gWlanMccToSccSwitchMode": {
+        "state": "observed",
+        "value": 3
+      },
+      "enable_sbs": {
+        "state": "observed",
+        "value": 0
+      },
+      "effective_policy_observed": false,
+      "firmware_sbs_bit_observed": false,
+      "activation_supported": false
+    },
+    "candidate-runtime.json": {
+      "schema_version": 1,
+      "executor_uid": 0,
+      "source": "loaded_cfg_store",
+      "gWlanMccToSccSwitchMode": {
+        "state": "observed",
+        "value": 3
+      },
+      "enable_sbs": {
+        "state": "observed",
+        "value": 1
+      },
+      "effective_policy_observed": false,
+      "firmware_sbs_bit_observed": false,
+      "activation_supported": false
+    },
+    "restored.json": {
+      "schema_version": 1,
+      "executor_uid": 0,
+      "source": "loaded_cfg_store",
+      "gWlanMccToSccSwitchMode": {
+        "state": "observed",
+        "value": 3
+      },
+      "enable_sbs": {
+        "state": "observed",
+        "value": 0
+      },
+      "effective_policy_observed": false,
+      "firmware_sbs_bit_observed": false,
+      "activation_supported": false
+    },
+    "baseline-reload.json": {
+      "schema_version": 1,
+      "executor_uid": 0,
+      "source": "loaded_cfg_store",
+      "gWlanMccToSccSwitchMode": {
+        "state": "observed",
+        "value": 3
+      },
+      "enable_sbs": {
+        "state": "observed",
+        "value": 0
+      },
+      "effective_policy_observed": false,
+      "firmware_sbs_bit_observed": false,
+      "activation_supported": false
+    }
+  },
+  "invalid_observations": [],
+  "observation_states": {
+    "baseline.json": "valid",
+    "mounted.json": "valid",
+    "candidate-runtime.json": "valid",
+    "restored.json": "valid",
+    "baseline-reload.json": "valid"
+  },
+  "capture_ok": {
+    "cleanup-state": true,
+    "baseline.json": true,
+    "mounted.json": true,
+    "candidate-runtime.json": true,
+    "restored.json": true,
+    "baseline-wifi.txt": true,
+    "wifi-status.txt": true,
+    "baseline-iw.txt": true,
+    "mount-id": true,
+    "disable.stdout": true,
+    "enable.stdout": true,
+    "baseline-reload.json": true,
+    "before-reload-iw.txt": true,
+    "after-reload-iw.txt": true,
+    "final-iw.txt": true,
+    "rmmod.txt": true,
+    "insmod.txt": true,
+    "reload-journal": true,
+    "failed-enable.txt": false,
+    "failed-wifi-status.txt": false,
+    "baseline-reload.trace.txt": true,
+    "baseline-reload.stats.txt": true,
+    "baseline-reload.profile.txt": true,
+    "baseline-reload.capture-state": true,
+    "candidate-runtime.trace.txt": true,
+    "candidate-runtime.stats.txt": true,
+    "candidate-runtime.profile.txt": true,
+    "candidate-runtime.capture-state": true,
+    "restored.trace.txt": true,
+    "restored.stats.txt": true,
+    "restored.profile.txt": true,
+    "restored.capture-state": true,
+    "baseline-reload.failed-wifi-status.txt": true,
+    "candidate-runtime.failed-wifi-status.txt": false,
+    "restored.failed-wifi-status.txt": false
+  },
+  "reload_journal": [
+    "baseline-reload unload_intent",
+    "baseline-reload unloaded",
+    "baseline-reload probes_armed",
+    "baseline-reload loaded",
+    "baseline-reload enable_retry",
+    "baseline-reload readback",
+    "candidate-runtime unload_intent",
+    "candidate-runtime unloaded",
+    "candidate-runtime probes_armed",
+    "candidate-runtime loaded",
+    "candidate-runtime readback",
+    "restored unload_intent",
+    "restored unloaded",
+    "restored probes_armed",
+    "restored loaded",
+    "restored readback"
+  ],
+  "reload_journal_state": "valid",
+  "phases": {
+    "baseline-reload": {
+      "quality_ok": true,
+      "rejected_lines": 0,
+      "events": [
+        {
+          "event": "init_before",
+          "policy_sbs": 0,
+          "initial_fw": 0,
+          "current_fw": 0,
+          "initial_fw_bit26": 0,
+          "current_fw_bit26": 0
+        },
+        {
+          "event": "init_before",
+          "policy_sbs": 0,
+          "initial_fw": 3154116608,
+          "current_fw": 2684354560,
+          "initial_fw_bit26": 1,
+          "current_fw_bit26": 0
+        },
+        {
+          "event": "init_before",
+          "policy_sbs": 0,
+          "initial_fw": 3154116608,
+          "current_fw": 2684354560,
+          "initial_fw_bit26": 1,
+          "current_fw_bit26": 0
+        },
+        {
+          "event": "capable_snapshot",
+          "policy_sbs": 0,
+          "current_fw": 2684354560,
+          "current_fw_bit26": 0
+        },
+        {
+          "event": "capable_ret",
+          "supported": 0
+        },
+        {
+          "event": "capable_snapshot",
+          "policy_sbs": 0,
+          "current_fw": 2684354560,
+          "current_fw_bit26": 0
+        },
+        {
+          "event": "capable_ret",
+          "supported": 0
+        },
+        {
+          "event": "capable_snapshot",
+          "policy_sbs": 0,
+          "current_fw": 2684354560,
+          "current_fw_bit26": 0
+        },
+        {
+          "event": "capable_ret",
+          "supported": 0
+        }
+      ],
+      "counts": {
+        "init_before": 3,
+        "init_after": 0,
+        "capable_snapshot": 3,
+        "capable_ret": 3
+      },
+      "summary": {
+        "policy_values": [
+          0
+        ],
+        "initial_fw_bit26_values": [
+          0,
+          1
+        ],
+        "current_fw_bit26_values": [
+          0
+        ],
+        "capability_values": [
+          0
+        ]
+      }
+    },
+    "candidate-runtime": {
+      "quality_ok": true,
+      "rejected_lines": 0,
+      "events": [
+        {
+          "event": "init_before",
+          "policy_sbs": 1,
+          "initial_fw": 0,
+          "current_fw": 0,
+          "initial_fw_bit26": 0,
+          "current_fw_bit26": 0
+        },
+        {
+          "event": "init_after",
+          "policy_sbs": 1,
+          "initial_fw": 0,
+          "current_fw": 0,
+          "initial_fw_bit26": 0,
+          "current_fw_bit26": 0
+        },
+        {
+          "event": "init_before",
+          "policy_sbs": 1,
+          "initial_fw": 3154116608,
+          "current_fw": 2684354560,
+          "initial_fw_bit26": 1,
+          "current_fw_bit26": 0
+        },
+        {
+          "event": "init_after",
+          "policy_sbs": 1,
+          "initial_fw": 3154116608,
+          "current_fw": 2751463424,
+          "initial_fw_bit26": 1,
+          "current_fw_bit26": 1
+        },
+        {
+          "event": "init_before",
+          "policy_sbs": 1,
+          "initial_fw": 3154116608,
+          "current_fw": 2684354560,
+          "initial_fw_bit26": 1,
+          "current_fw_bit26": 0
+        },
+        {
+          "event": "init_after",
+          "policy_sbs": 1,
+          "initial_fw": 3154116608,
+          "current_fw": 2751463424,
+          "initial_fw_bit26": 1,
+          "current_fw_bit26": 1
+        },
+        {
+          "event": "capable_snapshot",
+          "policy_sbs": 1,
+          "current_fw": 2751463424,
+          "current_fw_bit26": 1
+        },
+        {
+          "event": "capable_ret",
+          "supported": 1
+        },
+        {
+          "event": "capable_snapshot",
+          "policy_sbs": 1,
+          "current_fw": 2751463424,
+          "current_fw_bit26": 1
+        },
+        {
+          "event": "capable_ret",
+          "supported": 1
+        },
+        {
+          "event": "capable_snapshot",
+          "policy_sbs": 1,
+          "current_fw": 2751463424,
+          "current_fw_bit26": 1
+        },
+        {
+          "event": "capable_ret",
+          "supported": 1
+        }
+      ],
+      "counts": {
+        "init_before": 3,
+        "init_after": 3,
+        "capable_snapshot": 3,
+        "capable_ret": 3
+      },
+      "summary": {
+        "policy_values": [
+          1
+        ],
+        "initial_fw_bit26_values": [
+          0,
+          1
+        ],
+        "current_fw_bit26_values": [
+          0,
+          1
+        ],
+        "capability_values": [
+          1
+        ]
+      }
+    },
+    "restored": {
+      "quality_ok": true,
+      "rejected_lines": 0,
+      "events": [
+        {
+          "event": "init_before",
+          "policy_sbs": 0,
+          "initial_fw": 0,
+          "current_fw": 0,
+          "initial_fw_bit26": 0,
+          "current_fw_bit26": 0
+        },
+        {
+          "event": "init_before",
+          "policy_sbs": 0,
+          "initial_fw": 3154116608,
+          "current_fw": 2684354560,
+          "initial_fw_bit26": 1,
+          "current_fw_bit26": 0
+        },
+        {
+          "event": "init_before",
+          "policy_sbs": 0,
+          "initial_fw": 3154116608,
+          "current_fw": 2684354560,
+          "initial_fw_bit26": 1,
+          "current_fw_bit26": 0
+        },
+        {
+          "event": "capable_snapshot",
+          "policy_sbs": 0,
+          "current_fw": 2684354560,
+          "current_fw_bit26": 0
+        },
+        {
+          "event": "capable_ret",
+          "supported": 0
+        },
+        {
+          "event": "capable_snapshot",
+          "policy_sbs": 0,
+          "current_fw": 2684354560,
+          "current_fw_bit26": 0
+        },
+        {
+          "event": "capable_ret",
+          "supported": 0
+        },
+        {
+          "event": "capable_snapshot",
+          "policy_sbs": 0,
+          "current_fw": 2684354560,
+          "current_fw_bit26": 0
+        },
+        {
+          "event": "capable_ret",
+          "supported": 0
+        }
+      ],
+      "counts": {
+        "init_before": 3,
+        "init_after": 0,
+        "capable_snapshot": 3,
+        "capable_ret": 3
+      },
+      "summary": {
+        "policy_values": [
+          0
+        ],
+        "initial_fw_bit26_values": [
+          0,
+          1
+        ],
+        "current_fw_bit26_values": [
+          0
+        ],
+        "capability_values": [
+          0
+        ]
+      }
+    }
+  }
+}

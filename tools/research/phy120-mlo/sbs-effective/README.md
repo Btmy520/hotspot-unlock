@@ -79,7 +79,7 @@ python3 run_effective.py \
   `measurement_succeeded` 才为 true；这不等于 SBS 射频、HBS 或 MLO 已开启。
 
 解析器要求设备采集 marker、主机各文件取回、每 CPU 丢失指标、trace 条数和
-kprobe missed 指标均有效。质量失败时 counts/summary 为 `null`；质量合格但
+kprobe missed 指标均有效。质量失败时 counts 及 summary 的各字段为 `null`；质量合格但
 某事件没命中时是次数 0，某字段没观察到时是空数组。cfg=0 时没有 `init_after`
 是预期行为。公开 events 是逐行数值观察，不提供跨线程 entry/return 配对保证。
 
