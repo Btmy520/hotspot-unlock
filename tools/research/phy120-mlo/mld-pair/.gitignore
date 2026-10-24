@@ -1,0 +1,6 @@
+/sessions/
+/checks/
+/current-session.json
+/.current-session-*.tmp
+__pycache__/
+*.pyc

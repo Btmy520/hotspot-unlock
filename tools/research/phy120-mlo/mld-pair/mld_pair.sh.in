@@ -1,0 +1,379 @@
+#!/system/bin/sh
+# Two-netdev common-AP-MLD trial. Diagnostic research only, not a product switch.
+#
+# This script owns exactly two netdevs, one vendor hostapd process and one
+# private control/session tree. It never writes the saved hotspot configuration,
+# the vendor policy files, the country code or SELinux state.
+set -u
+umask 077
+STAGE='@STAGE@'
+SESSION='@SESSION@'
+IFACE_A='@IFACE_A@'
+IFACE_B='@IFACE_B@'
+PHYDEV='@PHYDEV@'
+IFINDEX_A=''
+IFINDEX_B=''
+PHY_A=''
+PHY_B=''
+PID=''
+START=''
+SOCKET=''
+CREATED_A=0
+CREATED_B=0
+STARTED=0
+A_ENABLED=0
+B_ENABLED=0
+exec 2> "$STAGE/script-private.stderr"
+
+PATH=/system/bin:/vendor/bin:$PATH
+export PATH
+HOSTAPD=/vendor/bin/hw/hostapd
+HOSTAPD_CLI=/vendor/bin/hostapd_cli
+IW=/system/bin/iw
+WIFI7CORE=/data/local/tmp/wifi7core
+KERNEL_READ=/data/local/tmp/hu-mlo-kernel-read-20261024
+
+emit() { printf '{"stage":"%s","ok":%s,"code":%s,"detail":"%s"}\n' "$1" "$2" "$3" "$4"; }
+fail() { emit "$1" false "$2" "$3"; exit 1; }
+
+# --- identity and ownership -------------------------------------------------
+
+owner_ok() {
+    [ -n "$PID" ] && [ -n "$START" ] && [ -r "/proc/$PID/stat" ] &&
+    [ "$(pidof hostapd 2>/dev/null)" = "$PID" ] &&
+    [ "$(readlink "/proc/$PID/exe")" = "$HOSTAPD" ] &&
+    [ "$(awk '{print $22}' "/proc/$PID/stat")" = "$START" ] &&
+    [ "$(awk '/^Uid:/ {print $2}' "/proc/$PID/status")" = 1010 ]
+}
+
+socket_ok() {
+    [ -n "$SOCKET" ] && [ -S "$SESSION/global" ] && [ ! -L "$SESSION/global" ] &&
+    [ "$(stat -c '%u:%d:%i' "$SESSION/global")" = "$SOCKET" ]
+}
+
+netdev_ok() {
+    case "$1" in
+        a) _name=$IFACE_A; _index=$IFINDEX_A; _phy=$PHY_A ;;
+        b) _name=$IFACE_B; _index=$IFINDEX_B; _phy=$PHY_B ;;
+        *) return 1 ;;
+    esac
+    [ -n "$_index" ] && [ -n "$_phy" ] &&
+    [ "$(cat "/sys/class/net/$_name/ifindex" 2>/dev/null)" = "$_index" ] &&
+    [ "$(readlink -f "/sys/class/net/$_name/phy80211")" = "$_phy" ]
+}
+
+netdevs_ok() {
+    netdev_ok a && netdev_ok b && [ "$IFINDEX_A" != "$IFINDEX_B" ]
+}
+
+no_system_ap() {
+    timeout 5 "$WIFI7CORE" status --json > "$STAGE/framework-status-private.out" 2> "$STAGE/framework-status-error.out" || return 1
+    grep -qE '"is_running"[[:space:]]*:[[:space:]]*false[[:space:]]*[,}]' "$STAGE/framework-status-private.out"
+}
+
+no_ap_snapshot() {
+    timeout 5 "$WIFI7CORE" links --json > "$STAGE/links-private.out" 2> "$STAGE/links-error.out" || return 1
+    grep -qE '"state"[[:space:]]*:[[:space:]]*"no_ap"' "$STAGE/links-private.out"
+}
+
+daemon_absent() { [ -z "$(pidof hostapd 2>/dev/null)" ]; }
+
+exclusive_ap_interfaces() {
+    timeout 5 "$IW" dev > "$STAGE/iw-current-private.out" 2> "$STAGE/iw-current-error.out" || return 1
+    awk '/Interface / {name=$2} /type AP$/ {print name}' "$STAGE/iw-current-private.out" > "$STAGE/ap-current.out"
+    awk -v a="$IFACE_A" -v b="$IFACE_B" 'NF && $0 != a && $0 != b {bad=1} END {exit bad}' "$STAGE/ap-current.out"
+}
+
+owned() {
+    owner_ok && socket_ok && netdevs_ok && no_system_ap && exclusive_ap_interfaces || return 1
+    timeout 5 "$HOSTAPD_CLI" -p "$SESSION" -i global raw INTERFACES > "$STAGE/interfaces-current.out" 2>&1 || return 1
+    awk -v a="$IFACE_A" -v b="$IFACE_B" 'NF && $0 != a && $0 != b {bad=1} END {exit bad}' "$STAGE/interfaces-current.out"
+}
+
+# --- evidence capture -------------------------------------------------------
+
+safe_status() {
+    _side=$1
+    _tag=$2
+    case "$_side" in
+        a) _iface=$IFACE_A ;;
+        b) _iface=$IFACE_B ;;
+        *) return 1 ;;
+    esac
+    timeout 5 "$HOSTAPD_CLI" -p "$SESSION/mld-$_side" -i "$_iface" status > "$STAGE/status-$_side-$_tag-private.out" 2>&1
+    awk -F= '
+        $1 == "state" && $2 ~ /^(ENABLED|DISABLED|UNINITIALIZED|HT_SCAN|COUNTRY_UPDATE|ACS|DFS)$/ {print}
+        $1 ~ /^(freq|channel|secondary_channel|vht_oper_chwidth|vht_oper_centr_freq_seg0_idx|he_oper_chwidth|he_oper_centr_freq_seg0_idx|eht_oper_chwidth|eht_oper_centr_freq_seg0_idx)$/ && $2 ~ /^-?[0-9]+$/ {print}
+        $1 ~ /^(mld_id|mld_link_id|mld_addr)\[[0-9]+\]$/ && $2 ~ /^[0-9a-fA-F:]+$/ {print}
+    ' "$STAGE/status-$_side-$_tag-private.out" > "$STAGE/status-$_side-$_tag-safe.out"
+}
+
+safe_kernel() {
+    _side=$1
+    _tag=$2
+    case "$_side" in
+        a) _index=$IFINDEX_A ;;
+        b) _index=$IFINDEX_B ;;
+        *) return 1 ;;
+    esac
+    timeout 5 "$KERNEL_READ" "$_index" "$WIPHY_INDEX" > "$STAGE/kernel-$_side-$_tag-safe.out" 2> "$STAGE/kernel-$_side-$_tag-private.stderr"
+}
+
+safe_iw() {
+    _side=$1
+    _tag=$2
+    case "$_side" in
+        a) _iface=$IFACE_A ;;
+        b) _iface=$IFACE_B ;;
+        *) return 1 ;;
+    esac
+    timeout 5 "$IW" dev "$_iface" info > "$STAGE/iw-$_side-$_tag-private.out" 2>&1
+    sed -E '/addr |ssid |MLD address|mld_addr|bssid|BSSID|[[:xdigit:]]{2}(:[[:xdigit:]]{2}){5}/d' \
+        "$STAGE/iw-$_side-$_tag-private.out" > "$STAGE/iw-$_side-$_tag-safe.out"
+}
+
+capture_side() {
+    safe_status "$1" "$2"
+    safe_kernel "$1" "$2"
+    safe_iw "$1" "$2"
+}
+
+capture_pair() { capture_side a "$1"; capture_side b "$1"; }
+
+status_has_enabled() { grep -qx 'state=ENABLED' "$STAGE/status-$1-$2-safe.out" 2>/dev/null; }
+kernel_has_link() {
+    grep -q '"status":"observed"' "$STAGE/kernel-$1-$2-safe.out" 2>/dev/null &&
+    grep -q '"mlo_links_attribute_present":true' "$STAGE/kernel-$1-$2-safe.out" 2>/dev/null &&
+    grep -q '"links":\[{' "$STAGE/kernel-$1-$2-safe.out" 2>/dev/null
+}
+
+capture_logs() {
+    [ -n "$PID" ] || return 0
+    timeout 5 logcat -d --pid="$PID" -v brief -t 500 > "$STAGE/logcat-private.out" 2>&1
+    [ ! -f "$STAGE/daemon-private.out" ] || timeout 5 tail -c 262144 "$STAGE/daemon-private.out" >> "$STAGE/logcat-private.out"
+    awk '
+        /Permission denied/ {print "permission_denied"}
+        /avc:.*denied/ {print "selinux_denial"}
+        /Failed to add link/ {print "driver_link_add_failed"}
+        /Failed to initialize driver interface/ {print "driver_initialization_failed"}
+        /Could not configure driver mode/ {print "driver_mode_rejected"}
+        /Could not set channel for kernel driver/ {print "driver_channel_rejected"}
+        /Failed to set beacon/ {print "driver_beacon_rejected"}
+        /Failed to set freq/ {print "driver_frequency_rejected"}
+        /Operation not supported/ {print "operation_not_supported"}
+        /Invalid argument/ {print "invalid_argument"}
+        /unknown configuration item/ {print "unknown_configuration_item"}
+        /errors found in configuration file/ {print "configuration_parse_failed"}
+        /AP-ENABLED/ {print "ap_enabled_event"}
+        /AP-DISABLED/ {print "ap_disabled_event"}
+        /MLD not supported/ {print "mld_not_supported"}
+        /Failed to initialize AIDL/ {print "aidl_initialization_failed"}
+    ' "$STAGE/logcat-private.out" | sort -u > "$STAGE/logcat-safe.out"
+}
+
+# --- cleanup ----------------------------------------------------------------
+
+delete_netdev() {
+    _side=$1
+    case "$_side" in
+        a) _iface=$IFACE_A; _created=$CREATED_A ;;
+        b) _iface=$IFACE_B; _created=$CREATED_B ;;
+        *) return 1 ;;
+    esac
+    [ "$_created" -eq 1 ] || return 0
+    [ -e "/sys/class/net/$_iface" ] || return 0
+    if daemon_absent && no_system_ap && exclusive_ap_interfaces && netdev_ok "$_side"; then
+        timeout 5 "$IW" dev "$_iface" del > "$STAGE/delete-$_side-private.out" 2>&1
+        if [ $? -eq 0 ] && [ ! -e "/sys/class/net/$_iface" ]; then
+            emit "cleanup_$_side" true 0 removed
+            return 0
+        fi
+    fi
+    emit "cleanup_$_side" false 1 ownership_changed_or_delete_failed
+    return 1
+}
+
+cleanup() {
+    RESULT=$?
+    trap - EXIT TERM INT
+    dmesg 2>/dev/null | tail -n 800 > "$STAGE/dmesg-after-private.out" || true
+    if [ "$RESULT" -ne 0 ]; then capture_pair failure; fi
+    capture_logs
+    if [ "$STARTED" -eq 1 ] && owner_ok; then
+        if no_system_ap && netdevs_ok && exclusive_ap_interfaces; then
+            kill -TERM "$PID" 2>/dev/null || RESULT=1
+            for _n in 1 2 3 4 5 6 7 8; do owner_ok || break; sleep 0.25; done
+            if owner_ok; then
+                emit cleanup_term false 1 process_still_running
+                RESULT=1
+            else
+                emit cleanup_term true 0 owned_process_exited
+            fi
+        else
+            emit cleanup_term false 1 ownership_not_confirmed
+            RESULT=1
+        fi
+    fi
+    delete_netdev b || RESULT=1
+    delete_netdev a || RESULT=1
+    rm -f "$SESSION/global" 2>/dev/null
+    BASELINE_OK=false
+    if daemon_absent && [ ! -e "/sys/class/net/$IFACE_A" ] && [ ! -e "/sys/class/net/$IFACE_B" ] &&
+       no_system_ap && no_ap_snapshot && exclusive_ap_interfaces; then
+        BASELINE_OK=true
+        emit final_baseline true 0 no_hostapd_or_ap
+    else
+        emit final_baseline false 1 inspect_required
+        RESULT=1
+    fi
+    printf '{"scope":"two_netdev_common_ap_mld","a_enabled":%s,"b_enabled":%s,"baseline_restored":%s,"mlo_verified":false,"hbs_verified":false}\n' \
+        "$A_ENABLED" "$B_ENABLED" "$BASELINE_OK" > "$STAGE/trial-summary-safe.json"
+    exit "$RESULT"
+}
+
+# --- preparation and lifecycle ---------------------------------------------
+
+prepare_storage() {
+    mkdir "$SESSION" || return 1
+    chmod 770 "$SESSION" && chown wifi:wifi "$SESSION" || return 1
+    for _side in a b; do
+        mkdir "$SESSION/mld-$_side" && chmod 770 "$SESSION/mld-$_side" && chown wifi:wifi "$SESSION/mld-$_side" || return 1
+        cp "$STAGE/mld-$_side.conf" "$SESSION/mld-$_side.conf" || return 1
+        chmod 600 "$SESSION/mld-$_side.conf" && chown wifi:wifi "$SESSION/mld-$_side.conf" || return 1
+    done
+    restorecon -R "$SESSION" 2>/dev/null || return 1
+}
+
+create_netdev() {
+    _side=$1
+    case "$_side" in
+        a) _iface=$IFACE_A ;;
+        b) _iface=$IFACE_B ;;
+        *) return 1 ;;
+    esac
+    [ ! -e "/sys/class/net/$_iface" ] || fail "create_$_side" 1 name_collision
+    timeout 5 "$IW" phy "$PHYDEV" interface add "$_iface" type __ap > "$STAGE/create-$_side-private.out" 2>&1
+    _rc=$?
+    [ "$_rc" -eq 0 ] || fail "create_$_side" "$_rc" rejected
+    case "$_side" in a) CREATED_A=1 ;; b) CREATED_B=1 ;; esac
+    _index=$(cat "/sys/class/net/$_iface/ifindex" 2>/dev/null)
+    _phy=$(readlink -f "/sys/class/net/$_iface/phy80211" 2>/dev/null)
+    case "$_index" in ''|*[!0-9]*) fail "create_$_side" 1 missing_identity ;; esac
+    [ "$_phy" = "$(readlink -f "/sys/class/ieee80211/$PHYDEV")" ] || fail "create_$_side" 1 wrong_phy
+    case "$_side" in
+        a) IFINDEX_A=$_index; PHY_A=$_phy ;;
+        b) IFINDEX_B=$_index; PHY_B=$_phy ;;
+    esac
+    emit "create_$_side" true 0 "$_index"
+}
+
+start_daemon() {
+    daemon_absent || fail start_daemon 1 daemon_already_running
+    no_system_ap || fail start_daemon 1 active_system_ap
+    "$HOSTAPD" -dd -g "$SESSION/global" > "$STAGE/daemon-private.out" 2>&1 < /dev/null &
+    PID=$!
+    START=$(awk '{print $22}' "/proc/$PID/stat" 2>/dev/null)
+    STARTED=1
+    printf '%s %s\n' "$PID" "$START" > "$STAGE/owned-process"
+    for _n in 1 2 3 4 5 6 7 8 9 10; do
+        owner_ok && [ -S "$SESSION/global" ] && break
+        sleep 0.2
+    done
+    owner_ok || fail start_daemon 1 identity_mismatch
+    no_system_ap || fail start_daemon 1 system_started
+    [ -S "$SESSION/global" ] && [ ! -L "$SESSION/global" ] || fail socket 1 invalid_type
+    SOCKET=$(stat -c '%u:%d:%i' "$SESSION/global")
+    case "$SOCKET" in 1010:*) ;; *) fail socket 1 unexpected_owner ;; esac
+    timeout 5 "$HOSTAPD_CLI" -p "$SESSION" -i global ping > "$STAGE/ping.out" 2>&1
+    [ "$(cat "$STAGE/ping.out")" = PONG ] || fail ping 1 no_pong
+    timeout 5 "$HOSTAPD_CLI" -p "$SESSION" -i global raw INTERFACES > "$STAGE/interfaces-before.out" 2>&1 || fail ownership 1 interfaces_unavailable
+    [ ! -s "$STAGE/interfaces-before.out" ] || fail ownership 1 daemon_not_empty
+    emit start_daemon true 0 empty_owned_daemon
+}
+
+add_link() {
+    _side=$1
+    owned || fail "add_$_side" 1 ownership_changed
+    case "$_side" in a) _iface=$IFACE_A ;; b) _iface=$IFACE_B ;; *) fail "add_$_side" 1 internal_side ;; esac
+    timeout 5 "$HOSTAPD_CLI" -p "$SESSION" -i global raw ADD "$_iface" "config=$SESSION/mld-$_side.conf" > "$STAGE/add-$_side-private.out" 2>&1
+    [ "$(cat "$STAGE/add-$_side-private.out" 2>/dev/null)" = OK ] || fail "add_$_side" 1 rejected
+    emit "add_$_side" true 0 configuration_loaded
+}
+
+enable_link() {
+    _side=$1
+    owned || fail "enable_$_side" 1 ownership_changed
+    case "$_side" in a) _iface=$IFACE_A ;; b) _iface=$IFACE_B ;; *) fail "enable_$_side" 1 internal_side ;; esac
+    timeout 5 "$HOSTAPD_CLI" -p "$SESSION/mld-$_side" -i "$_iface" enable > "$STAGE/enable-$_side-private.out" 2>&1
+    [ "$(cat "$STAGE/enable-$_side-private.out" 2>/dev/null)" = OK ] || fail "enable_$_side" 1 rejected
+    emit "enable_$_side" true 0 command_accepted
+}
+
+wait_side() {
+    _side=$1
+    _limit=$2
+    _tag=initial
+    for _tick in $(seq 1 "$_limit"); do
+        owned || fail "settle_$_side" 1 ownership_changed
+        capture_side "$_side" "$_tag"
+        if status_has_enabled "$_side" "$_tag" && kernel_has_link "$_side" "$_tag"; then
+            emit "settle_$_side" true 0 "native_and_kernel_active_tick_$_tick"
+            return 0
+        fi
+        sleep 1
+    done
+    return 1
+}
+
+# --- execution --------------------------------------------------------------
+
+[ "$(id -u)" = 0 ] || fail root 1 required
+[ -n "$(pidof hostapd 2>/dev/null)" ] && fail baseline 1 active_daemon
+no_system_ap || fail baseline 1 active_system_ap
+no_ap_snapshot || fail baseline 1 active_ap_interface
+[ ! -e "$SESSION" ] || fail baseline 1 session_collision
+[ ! -e "/sys/class/net/$IFACE_A" ] && [ ! -e "/sys/class/net/$IFACE_B" ] || fail baseline 1 name_collision
+
+PHYDEV=$(basename "$(readlink -f /sys/class/net/wlan0/phy80211)")
+WIPHY_INDEX=$(cat "/sys/class/ieee80211/$PHYDEV/index" 2>/dev/null)
+case "$WIPHY_INDEX" in ''|*[!0-9]*) fail baseline 1 wiphy_identity_missing ;; esac
+printf '%s %s\n' "$PHYDEV" "$WIPHY_INDEX" > "$STAGE/owned-wiphy"
+
+prepare_storage || fail prepare 1 private_storage_failed
+dmesg 2>/dev/null | tail -n 300 > "$STAGE/dmesg-before-private.out" || true
+trap cleanup EXIT
+trap 'exit 1' TERM INT
+
+create_netdev a
+create_netdev b
+netdevs_ok || fail baseline 1 netdev_identity_mismatch
+start_daemon
+
+add_link a
+enable_link a
+if wait_side a 10; then A_ENABLED=1; else
+    capture_logs
+    fail settle_a 1 native_or_kernel_not_active
+fi
+
+capture_pair after_a
+emit after_a true 0 "captured"
+
+add_link b
+enable_link b
+if wait_side b 20; then B_ENABLED=1; else
+    capture_logs
+    fail settle_b 1 native_or_kernel_not_active
+fi
+
+for _sample in 1 2; do
+    owned || fail evidence 1 ownership_changed
+    capture_pair "$_sample"
+    status_has_enabled a "$_sample" && kernel_has_link a "$_sample" || fail evidence 1 link_a_not_active
+    status_has_enabled b "$_sample" && kernel_has_link b "$_sample" || fail evidence 1 link_b_not_active
+    emit "sample_$_sample" true 0 requested_channels_observed
+    [ "$_sample" -eq 2 ] || sleep 1
+done
+
+emit mld_pair_control true 0 two_native_and_kernel_samples
+exit 0
