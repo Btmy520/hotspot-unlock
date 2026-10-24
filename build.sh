@@ -35,8 +35,8 @@ echo "-> [2/6] Linking APK with AAPT2..."
   --manifest "$PROJECT_DIR/app/src/main/AndroidManifest.xml" \
   --min-sdk-version 29 \
   --target-sdk-version 34 \
-  --version-code 11 \
-  --version-name "1.8.1" \
+  --version-code 12 \
+  --version-name "1.9.0" \
   -o "$BUILD_DIR/unaligned.apk" \
   --java "$PROJECT_DIR/app/src/main/java" \
   --auto-add-overlay \
