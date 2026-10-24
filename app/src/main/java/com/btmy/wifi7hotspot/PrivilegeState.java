@@ -47,4 +47,12 @@ public final class PrivilegeState {
         return backend == Backend.ROOT && isReady() && uid == ROOT_UID;
     }
 
+    /**
+     * MLO activation writes radio state and is exposed only through a ready
+     * direct-root channel. A UID-0 Shizuku session keeps its read-only role.
+     */
+    public boolean canUseMloActivation() {
+        return backend == Backend.ROOT && isReady() && uid == ROOT_UID;
+    }
+
 }

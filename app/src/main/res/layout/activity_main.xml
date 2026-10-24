@@ -1545,6 +1545,123 @@
 
                 </LinearLayout>
 
+                <!-- Root-only AP MLD control; one link is reported with kernel evidence. -->
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/md_card_surface"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/mlo_activation_title"
+                        android:textColor="@color/md_theme_on_surface"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/mlo_activation_description"
+                        android:textColor="@color/md_theme_on_surface"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btn_mlo_activation_start"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/md_btn_primary"
+                        android:enabled="false"
+                        android:minHeight="48dp"
+                        android:text="@string/mlo_activation_start"
+                        android:textAllCaps="false"
+                        android:textColor="@color/md_theme_on_primary"
+                        android:textSize="13sp" />
+
+                    <Button
+                        android:id="@+id/btn_mlo_activation_stop"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/md_btn_tonal_red"
+                        android:enabled="false"
+                        android:minHeight="48dp"
+                        android:text="@string/mlo_activation_stop"
+                        android:textAllCaps="false"
+                        android:textColor="@color/md_theme_on_error_container"
+                        android:textSize="13sp" />
+
+                    <Button
+                        android:id="@+id/btn_mlo_activation_status"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/md_btn_tonal"
+                        android:enabled="false"
+                        android:minHeight="48dp"
+                        android:text="@string/mlo_activation_status"
+                        android:textAllCaps="false"
+                        android:textColor="@color/md_theme_primary"
+                        android:textSize="13sp" />
+
+                    <ProgressBar
+                        android:id="@+id/progress_mlo_activation"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:indeterminate="true"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/tv_mlo_activation_status"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:accessibilityLiveRegion="polite"
+                        android:text="@string/mlo_activation_idle"
+                        android:textColor="@color/md_theme_primary"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/tv_mlo_activation_result"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:lineSpacingExtra="3dp"
+                        android:textColor="@color/md_theme_on_surface"
+                        android:textSize="13sp" />
+
+                    <Button
+                        android:id="@+id/btn_mlo_activation_copy"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/md_btn_tonal"
+                        android:enabled="false"
+                        android:minHeight="48dp"
+                        android:text="@string/mlo_activation_copy"
+                        android:textAllCaps="false"
+                        android:textColor="@color/md_theme_primary"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/mlo_activation_limits"
+                        android:textColor="@color/md_theme_on_surface_variant"
+                        android:textSize="12sp" />
+
+                </LinearLayout>
+
                 <!-- Real-time Console Log -->
 
                 <RelativeLayout

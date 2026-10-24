@@ -269,6 +269,60 @@ public final class ShellUtils {
         });
     }
 
+    /** Deploys the root-private MLO control assets; direct Root only. */
+    public static void ensureMloAssets(Context context, OutputCallback callback) {
+        final Context application = LanguageSettings.wrap(context.getApplicationContext());
+        final PrivilegeState expected = getPrivilegeState();
+        if (!expected.canUseMloActivation()) {
+            MAIN_HANDLER.post(() -> callback.onError(new SecurityException("Direct Root is required")));
+            return;
+        }
+        EXECUTOR.execute(() -> {
+            try {
+                createPrivateMloDirectory(expected);
+                deployAssetTo(application, expected, "mlo-control.sh", "/data/adb/hu-mlo", 0700, callback);
+                deployAssetTo(application, expected, "hu-mlo-kernel-read", "/data/adb/hu-mlo", 0700, callback);
+                postLine(callback, application.getString(R.string.log_deploy_success));
+                MAIN_HANDLER.post(() -> callback.onFinished(0));
+            } catch (Exception error) {
+                invalidateFailedSession(expected, error);
+                if (error instanceof InterruptedException) Thread.currentThread().interrupt();
+                MAIN_HANDLER.post(() -> callback.onError(error));
+            }
+        });
+    }
+
+    private static void createPrivateMloDirectory(PrivilegeState expected) throws Exception {
+        String script = "set -e\nmkdir -p /data/adb/hu-mlo\nchmod 700 /data/adb/hu-mlo"
+                + "\nchown root:root /data/adb/hu-mlo";
+        int code = requireSession(expected).execute(script, COMMAND_TIMEOUT_MS, line -> { });
+        if (code != 0) throw new IOException("Unable to prepare the private MLO directory");
+    }
+
+    private static void deployAssetTo(Context context, PrivilegeState expected, String asset,
+            String directory, int mode, OutputCallback callback) throws Exception {
+        postLine(callback, context.getString(R.string.log_deploy_asset, asset));
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (InputStream source = context.getAssets().open(asset)) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = source.read(buffer)) != -1) bytes.write(buffer, 0, count);
+        }
+        String token = UUID.randomUUID().toString().replace("-", "");
+        String destination = directory + "/" + asset;
+        String temporary = destination + "." + token + ".tmp";
+        String delimiter = "WIFI7_ASSET_" + token;
+        String encoded = Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP);
+        String script = "set -e\ntrap " + ShellSession.quote("rm -f " + ShellSession.quote(temporary))
+                + " EXIT\nbase64 -d > " + ShellSession.quote(temporary) + " <<'" + delimiter + "'\n"
+                + encoded + "\n" + delimiter + "\nchmod " + Integer.toOctalString(mode) + " "
+                + ShellSession.quote(temporary) + "\nmv -f " + ShellSession.quote(temporary) + " "
+                + ShellSession.quote(destination);
+        int code = requireSession(expected).execute(script, COMMAND_TIMEOUT_MS,
+                line -> postLine(callback, line));
+        if (code != 0) throw new IOException(context.getString(R.string.log_deploy_asset_warn, asset, code));
+    }
+
     private static void deployAsset(Context context, PrivilegeState expected, String asset,
             OutputCallback callback) throws Exception {
         postLine(callback, context.getString(R.string.log_deploy_asset, asset));
