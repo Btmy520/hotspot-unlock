@@ -136,8 +136,12 @@ A/B/C 都必须在**两个 vdev 已存在**的前提下做；不能回到“同 
   [强制 link 报告](../reports/REPORT-MLO-FORCED-LINK-20261024.md)）：
   A `EINVAL`；B（第二 netdev 先 up）与 C 的 `ADD_LINK` 均 ACK `OK`，内核出现
   link1 记录，但 link1 没有频率/频宽，没有 link1 的 `START_AP`。
-- 下一步：实现 link1 的 `START_AP` 强制调用（或第二个 hostapd 进程），
-  再决定是否接入 `attempt dual_*`。
+- 第二 hostapd 进程对照已执行（见
+  [报告](../reports/REPORT-MLO-SECOND-HOSTAPD-20261024.md)）：显式共同
+  `mld_addr` 在 init 阶段被 QCA 拒绝设置 MAC；去掉后 B 成为另一个 MLD link0，
+  且 149/80 beacon 失败。该路径不能产生共同 link1。
+- 下一轮先做 **SCC `3→0→3`** 单变量重载，确认 5.8 不再被改写；通过后再回到
+  link1 的 `START_AP` 强制调用或等价入口。
 
 ## 8. 安全与非目标
 
