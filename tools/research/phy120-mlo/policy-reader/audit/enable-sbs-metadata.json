@@ -1,0 +1,47 @@
+{
+  "analysis": "Ordinary static ELF evidence, not REA; raw metadata words are preserved without assigning unverified meanings.",
+  "module_sha256": "e600a28ee8c4f5e3dd50b33237c278f776cce3d7d2cb4a58dde0e570f8825185",
+  "table": {
+    "name": "cfg_meta_lookup_table",
+    "section": 14,
+    "value": 16,
+    "size": 45560,
+    "type": 1
+  },
+  "entry_section": ".rodata",
+  "entry_offset": "0x3e68",
+  "entry_index": 399,
+  "entry_stride": 40,
+  "name": "enable_sbs",
+  "value_offset": "0xa14",
+  "type_code": 2,
+  "entry_bytes_hex": "0000000000000000140a00000200000000000000000000000000000001000000ffffffff00000000",
+  "relocations": [
+    {
+      "offset": "0x3e68",
+      "description": ".rodata.str1.1 'enable_sbs'",
+      "type": 257,
+      "target_symbol": {
+        "name": "",
+        "section": 20,
+        "value": 0,
+        "size": 0,
+        "type": 3
+      },
+      "addend": 1074891
+    },
+    {
+      "offset": "0x3e78",
+      "description": ".text",
+      "type": 257,
+      "target_symbol": {
+        "name": "",
+        "section": 12,
+        "value": 0,
+        "size": 0,
+        "type": 3
+      },
+      "addend": 15364
+    }
+  ]
+}

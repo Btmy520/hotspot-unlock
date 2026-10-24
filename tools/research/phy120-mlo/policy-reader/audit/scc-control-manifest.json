@@ -1,0 +1,184 @@
+{
+  "schema_version": 1,
+  "analysis": "Offline fixed ELF/Capstone, not REA. No device operations. Section offsets are not runtime addresses.",
+  "module_sha256": "e600a28ee8c4f5e3dd50b33237c278f776cce3d7d2cb4a58dde0e570f8825185",
+  "loaded_build_id_required": "1baf6ae581cd9c2716cc2b424818b3fa4ed11dbe",
+  "key": "gWlanMccToSccSwitchMode",
+  "cfg_values_offset": "0x9e8",
+  "effective_policy_byte_offset": "0x8c8",
+  "type": "u32",
+  "minimum": 0,
+  "maximum": 6,
+  "compiled_default": 0,
+  "out_of_range_behavior": "retain prior cfg value",
+  "init_effective_values": [
+    0,
+    3,
+    3,
+    3,
+    4,
+    5,
+    6
+  ],
+  "read_interface": {
+    "relative_debugfs_path": "qca_cld3_kiwi_v2/ini_config",
+    "mode_octal": "0444",
+    "format": "key space value",
+    "maximum_driver_buffer_bytes": 32768,
+    "value_scope": "cfg store; not the effective policy byte",
+    "open_side_effect": "ucfg_cfg_store_print emits configuration to driver debug log"
+  },
+  "verified_live_setter": null,
+  "paired_live_effective_getter": null,
+  "verified_restore_contract": null,
+  "bounded_tables_examined": {
+    "vendor_commands": 113,
+    "android_private_commands": 94,
+    "wifi_config_independent_setters": 58,
+    "wifi_config_getters": 20
+  },
+  "metadata_entry": {
+    "index": 388,
+    "section_offset": "0x3cb0",
+    "bytes_hex": "0000000000000000e809000001000000000000000000000000000000060000000100000000000000",
+    "words": [
+      0,
+      0,
+      2536,
+      1,
+      0,
+      0,
+      0,
+      6,
+      1,
+      0
+    ],
+    "relocations": {
+      "0": {
+        "symbol": "",
+        "target_section": ".rodata.str1.1",
+        "target_offset": "0x4f626",
+        "description": ".rodata.str1.1 'gWlanMccToSccSwitchMode'",
+        "string": "gWlanMccToSccSwitchMode"
+      },
+      "16": {
+        "symbol": "cfg_uint_item_handler",
+        "target_section": ".text",
+        "target_offset": "0x38cc",
+        "description": ".text",
+        "string": null
+      }
+    }
+  },
+  "instruction_evidence": [
+    {
+      "role": "cfg_default_zero",
+      "symbol": "cfg_parse",
+      "symbol_offset": "0x21d4",
+      "text_section_offset": "0x2d4c",
+      "file_offset": "0xea3f4",
+      "instruction_bytes_hex": "9ff604f9",
+      "instruction": "str xzr, [x20, #0x9e8]"
+    },
+    {
+      "role": "ini_loader_call",
+      "symbol": "hdd_context_create",
+      "symbol_offset": "0xac",
+      "text_section_offset": "0x24671c",
+      "file_offset": "0x32ddc4",
+      "instruction_bytes_hex": "00000094",
+      "instruction": "bl #0x24671c"
+    },
+    {
+      "role": "parse_uint_write",
+      "symbol": "cfg_uint_item_handler",
+      "symbol_offset": "0x9c",
+      "text_section_offset": "0x3968",
+      "file_offset": "0xeb010",
+      "instruction_bytes_hex": "e56a38b8",
+      "instruction": "str w5, [x23, x24]"
+    },
+    {
+      "role": "effective_policy_copy",
+      "symbol": "ucfg_policy_mgr_psoc_open",
+      "symbol_offset": "0x34",
+      "text_section_offset": "0x17cf90",
+      "file_offset": "0x264638",
+      "instruction_bytes_hex": "88222339",
+      "instruction": "strb w8, [x20, #0x8c8]"
+    },
+    {
+      "role": "normalize_one_or_two",
+      "symbol": "ucfg_policy_mgr_psoc_open",
+      "symbol_offset": "0x68",
+      "text_section_offset": "0x17cfc4",
+      "file_offset": "0x26466c",
+      "instruction_bytes_hex": "95222339",
+      "instruction": "strb w21, [x20, #0x8c8]"
+    },
+    {
+      "role": "per_sap_mode_copy",
+      "symbol": "wlan_hdd_cfg80211_start_bss",
+      "symbol_offset": "0x938",
+      "text_section_offset": "0x21b100",
+      "file_offset": "0x3027a8",
+      "instruction_bytes_hex": "c8361639",
+      "instruction": "strb w8, [x22, #0x58d]"
+    },
+    {
+      "role": "debugfs_root_name",
+      "symbol": "qdf_debugfs_init",
+      "symbol_offset": "0xc",
+      "text_section_offset": "0x4c6cf4",
+      "file_offset": "0x5ae39c",
+      "instruction_bytes_hex": "00000090",
+      "instruction": "adrp x0, #0x4c6000"
+    },
+    {
+      "role": "debugfs_ini_create",
+      "symbol": "hdd_debugfs_ini_config_init",
+      "symbol_offset": "0x34",
+      "text_section_offset": "0x4c52b8",
+      "file_offset": "0x5ac960",
+      "instruction_bytes_hex": "00000094",
+      "instruction": "bl #0x4c52b8"
+    },
+    {
+      "role": "debugfs_config_log",
+      "symbol": "wlan_hdd_open_config_debugfs",
+      "symbol_offset": "0xa8",
+      "text_section_offset": "0x4c54a0",
+      "file_offset": "0x5acb48",
+      "instruction_bytes_hex": "00000094",
+      "instruction": "bl #0x4c54a0"
+    },
+    {
+      "role": "debugfs_config_read",
+      "symbol": "wlan_hdd_open_config_debugfs",
+      "symbol_offset": "0xbc",
+      "text_section_offset": "0x4c54b4",
+      "file_offset": "0x5acb5c",
+      "instruction_bytes_hex": "00000094",
+      "instruction": "bl #0x4c54b4"
+    },
+    {
+      "role": "adaptive_sched_different_field",
+      "symbol": "policy_mgr_set_dynamic_mcc_adaptive_sch",
+      "symbol_offset": "0x24",
+      "text_section_offset": "0x159eb8",
+      "file_offset": "0x241560",
+      "instruction_bytes_hex": "09502a39",
+      "instruction": "strb w9, [x0, #0xa94]"
+    }
+  ],
+  "exclusions": {
+    "vendor_205": "MCC duty-cycle/quota and adaptive scheduler; writes policy+0xa94, not SCC policy+0x8c8",
+    "vendor_118": "SAP mandatory-channel list, not SCC policy",
+    "vendor_1003": "Oplus peer firmware parameter, not SCC policy"
+  },
+  "limits": [
+    "Does not rule out arbitrary indirect, aliased or bulk writes.",
+    "No user-triggerable INI reload or precise file-to-effective restoration proven.",
+    "Turning force-SCC off does not establish independent radios, HBS, or AP MLO."
+  ]
+}
