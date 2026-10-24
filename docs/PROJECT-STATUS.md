@@ -174,3 +174,12 @@ PHY120 的 keep 全流程 14 步通过，所有 write_attempted=false，完整�
 五组UID0直接Binder后端实验均有Framework/内核运行证据，但电脑均未发现目标SSID，没有进入可验证的认证/关联或DHCP阶段。固定36/20MHz条件下旧版和当前版未出现差异；80MHz组实际信道不同不可归因。PSK=1真机写入与新core读回wpa2验证通过，不能称PC连接已修复。完整App/Shizuku/core流程和前台UI未验收。
 
 最终完整配置/热点关闭状态和用户checkpoint保持，框架修改的厂商band属性已恢复，相关settings/overlay有效值一致，自有临时资源清理。详细方法、边界、代码位置和下一轮见 [对照与修复报告](tasks/REPORT-LEGACY-COMPARE-20261024.md)。
+
+
+## 1.9.0：三种安全模式与 MLO 同信道策略定位
+
+2026-10-24 补齐 WPA2-PSK / WPA2-WPA3 混合 / WPA3-SAE，Android 值分别1/2/3；App草稿、CLI、写入和状态读回均明确区分，未知类型仍未知，6GHz保持纯SAE。保留现有UTF-8口令传递。1.9.0/code12已通过USB Root安装，原版1.0.0共存包保持；core799480/800000字节。240项Rust、18个App主机脚本、双语452键和打包验证通过；三组实际Binder启动与新core读回正确，每组完整配置恢复。
+
+MLO推进新增scc与sap_freq两组固定版本探针及77项Python回归。第一组证实早期MCC检查允许5745、并未触发早期覆盖；第二组32事件定位sap_validate_chan+0x358将vdev3从5745改为5180，模式值3与强制同信道路径一致。SBS启用位采样为关闭，这不证明芯片缺能力。两AP均5180/20，没有共同MLD/links，MLO/HBS仍未开启。
+
+真机自有探针/daemon/接口及8个临时路径已清理，完整当前配置、相关厂商状态恢复；用户旧checkpoint在本轮开始前就不匹配，内容/metadata原样保留，未恢复旧快照。下一轮验证SCC/MCC与SBS的实际运行时控制入口、读回与回滚，再进入不同频率与共同MLD生命周期实验。详见[1.9.0与MLO策略报告](tasks/REPORT-SECURITY-MLO-20261024.md)。
