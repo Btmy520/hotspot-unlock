@@ -143,8 +143,11 @@ A/B/C 都必须在**两个 vdev 已存在**的前提下做；不能回到“同 
 - SCC `3→0→3` 已执行（见
   [SCC 报告](../reports/REPORT-MLO-SCC-20261025.md)）：cfg store 三阶段
   3→0→3 成功，SBS 全程 0；恢复阶段一次 enable retry。**有效策略字节尚未观测**。
-- 下一步：在候选阶段加只读 kprobe 读取 `[psoc+0x8c8]` 有效 SCC；再做
-  SCC=0 保持会话下的 5.8 AP 对照；通过后才回到 link1 的 `START_AP` 强制调用。
+- SCC=0 保持会话下的 5.8 AP 已通过（见
+  [5.8 报告](../reports/REPORT-MLO-SCC-5G8-20261025.md)）：native ENABLED，
+  内核 link0 5745/80/center 5775，trial exit 0、cleanup restored。
+- 下一步：加只读 kprobe 记录有效 SCC；然后在 SCC=0 会话中启动 A 36/80 +
+  B 149/80，验证共同 MLD/link1。
 
 ## 8. 安全与非目标
 

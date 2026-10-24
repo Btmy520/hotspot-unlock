@@ -221,4 +221,7 @@ printf 'candidate_bound\n'
 reload_policy candidate-runtime
 policy_is_candidate "$STAGE/candidate-runtime.json" || exit 1
 printf 'candidate_readback_complete\n'
+# Hold SCC=0 and try the 5.8 AP before the EXIT restore path.
+/system/bin/sh "$STAGE/ap_5g8.sh" "$STAGE" > "$STAGE/ap-result.json" 2>&1 || exit 1
+printf 'scc0_5g8_ap_enabled\n'
 # EXIT restores the original view, reloads if needed, and verifies SCC=3/SBS=0.
