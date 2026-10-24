@@ -115,3 +115,10 @@ PHY120 当前专用热点声明未报告 MLO，maxMLD=0、桥接资源=false，�
 2026-10-23 在保持 App 1.5.0 的基础上完成下一阶段只读研究：五个 native 文件与手机哈希匹配；hostapd 已确认存在 MLD 配置、共同 mld_id 匹配、link ID 分配及 Netlink link-add 路径。当前 Root GET_WIPHY 回包包含该 hostapd 使用的 MLD 能力标志，但未执行 AP link 创建或 HBS 并发验证。
 
 同时确认 V1 IfaceParams 不消费尾部 usesMlo、现有双 channel 分支强制关闭 EHT 参数，OEM v9 的三个虚拟设备方法仅返回成功而不创建接口。已排除这些直接接入方式，保留受控单 channel/native 配置候选；下一步是实验计划及 Root 生命周期原型。详见 [AP MLO 后端定位与开发依据](tasks/REPORT-AP-MLO-BACKEND-20261023.md)。本轮为研究文档提交，没有产品功能、APK或系统模块变更。
+
+
+## 双链路实验计划与统一调试中心
+
+2026-10-24 发布 1.6.0：新增 Root 本机双 5 GHz AP MLO 几何计划与只读预检；旧诊断、实验入口及日志收入默认折叠的“调试与诊断”面板。两条链路独立建模，拒绝频谱重叠，不执行 MLD/link 创建或恢复。原能力查询改为跨 Activity 持有请求，防止页面重建后与其他操作并发。
+
+PHY120 新核心实测属性 315 已报告、命令 148/149 未列出；当前 SAP 列表含 36/40/44/48/149/153/157/161/165，36/160+149/80 仅部分子信道列出，36/80+149/80 全部列出。以上均不代表运行成功或并发获准。预检前后完整热点配置与闲置报告不变，APK已安装，未启动前台；人工交互待验收。详见 [1.6.0 设计](tasks/DESIGN-APP-MLO-EXPERIMENT-20261024.md) 和 [开发与验证报告](tasks/REPORT-APP-MLO-EXPERIMENT-20261024.md)。
