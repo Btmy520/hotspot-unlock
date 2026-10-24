@@ -92,11 +92,11 @@ enum Commands {
 
 #[derive(Args, Debug)]
 struct ApplyArgs {
-    /// 射频工作频段: 2.4g | 5g | 6g
+    /// 频段: 2.4g | 5g | 6g
     #[arg(short, long, default_value = "5g")]
     band: String,
 
-    /// 射频信道频宽: 20 | 40 | 80 | 160 | 320
+    /// 频宽 MHz: 20 | 40 | 80 | 160 | 320
     #[arg(
         short,
         long,
@@ -128,32 +128,32 @@ struct ApplyArgs {
     #[arg(short = 'p', long, visible_alias = "password")]
     pass: Option<String>,
 
-    /// 终端上 `binderbridge.dex` 的部署路径
+    /// Binder bridge path on the selected executor.
     #[arg(long, default_value = DEFAULT_BRIDGE_PATH)]
     bridge_path: String,
 }
 
 #[derive(Args, Debug)]
 struct StopArgs {
-    /// 终端上 `binderbridge.dex` 的部署路径
+    /// Binder bridge path on the selected executor.
     #[arg(long, default_value = DEFAULT_BRIDGE_PATH)]
     bridge_path: String,
 }
 
 #[derive(Args, Debug)]
 struct StatusArgs {
-    /// 输出紧凑 JSON 格式（供 Android UI / 脚本解析）
+    /// Output JSON.
     #[arg(long)]
     json: bool,
 }
 
 #[derive(Args, Debug)]
 struct CapabilitiesArgs {
-    /// Output compact versioned JSON for the Android UI.
+    /// Output JSON.
     #[arg(long)]
     json: bool,
 
-    /// Path to the existing Binder bridge on the device.
+    /// Binder bridge path on the selected executor.
     #[arg(long, default_value = DEFAULT_BRIDGE_PATH)]
     bridge_path: String,
 }
@@ -174,16 +174,16 @@ enum MloExperimentCommand {
 
 #[derive(Args, Debug)]
 struct MloExperimentOptions {
-    /// Explicit 5 GHz primary for the first link; ACS is not supported.
+    /// Explicit 5 GHz primary; no ACS; independent links.
     #[arg(long, value_parser = parse_mlo_integer)]
     link_a_channel: u16,
-    /// Exact first-link width in MHz: 20, 40, 80 or 160.
+    /// Exact link width (MHz): 20|40|80|160.
     #[arg(long, value_parser = parse_mlo_integer)]
     link_a_width: u16,
-    /// Explicit 5 GHz primary for the second independent link.
+    /// Explicit 5 GHz primary; no ACS; independent links.
     #[arg(long, value_parser = parse_mlo_integer)]
     link_b_channel: u16,
-    /// Exact second-link width in MHz: 20, 40, 80 or 160.
+    /// Exact link width (MHz): 20|40|80|160.
     #[arg(long, value_parser = parse_mlo_integer)]
     link_b_width: u16,
     #[command(flatten)]
@@ -205,11 +205,11 @@ struct MloCheckpointArgs {
 
 #[derive(Subcommand, Debug)]
 enum MloCheckpointCommand {
-    /// Save a complete private snapshot without overwriting an existing checkpoint.
+    /// Save full private snapshot; never overwrite.
     Create(CapabilitiesArgs),
-    /// Inspect the checkpoint and PING the native control socket without starting it.
+    /// Inspect checkpoint/PING native socket; never start it.
     Status(CapabilitiesArgs),
-    /// Compare current saved configuration with the checkpoint; no configuration writes.
+    /// Compare saved config/checkpoint; no writes.
     Check(CapabilitiesArgs),
     /// Remove only a valid checkpoint owned by this app; no hotspot changes.
     Discard(CapabilitiesArgs),
@@ -231,11 +231,11 @@ struct ConfigTransactionArgs {
 
 #[derive(Args, Debug)]
 struct ChannelsArgs {
-    /// 目标频段: 2.4g | 5g | 6g
+    /// 频段: 2.4g | 5g | 6g
     #[arg(short, long, default_value = "5g")]
     band: String,
 
-    /// 目标频宽: 20 | 40 | 80 | 160 | 320
+    /// 频宽 MHz: 20 | 40 | 80 | 160 | 320
     #[arg(
         short,
         long,
@@ -249,7 +249,7 @@ struct ChannelsArgs {
     #[arg(long)]
     device: bool,
 
-    /// 以 JSON 数组格式输出
+    /// Output JSON.
     #[arg(long)]
     json: bool,
 }
@@ -270,10 +270,10 @@ enum IdleTimeoutCommand {
 
 #[derive(Args, Debug)]
 struct IdleTimeoutStatusArgs {
-    /// Emit the complete versioned report as JSON.
+    /// Output JSON.
     #[arg(long)]
     json: bool,
-    /// Existing Binder bridge path on the selected executor.
+    /// Binder bridge path on the selected executor.
     #[arg(long, default_value = DEFAULT_BRIDGE_PATH)]
     bridge_path: String,
 }
@@ -292,14 +292,14 @@ struct IdleTimeoutSetArgs {
 
 #[derive(Args, Debug)]
 struct AntiSleepArgs {
-    /// Legacy option accepted only to print a deprecation error; no restore occurs.
+    /// Legacy: deprecation error only; no restore.
     #[arg(long)]
     restore: bool,
 }
 
 #[derive(Args, Debug)]
 struct WatchdogArgs {
-    /// Legacy option accepted only to print a deprecation error; no loop starts.
+    /// Legacy: deprecation error only; no loop.
     #[arg(long, default_value_t = 10)]
     interval: u64,
 }

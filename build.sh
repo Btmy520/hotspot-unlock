@@ -66,7 +66,14 @@ if [ ! -f "$CARGO_BIN" ]; then
     CARGO_BIN="$(which cargo || true)"
 fi
 (cd "$PROJECT_DIR/rust" && "$CARGO_BIN" build --target aarch64-unknown-linux-musl --release)
-cp -f "$PROJECT_DIR/rust/target/aarch64-unknown-linux-musl/release/wifi7core" "$PROJECT_DIR/app/src/main/assets/wifi7core"
+CORE_ELF="$PROJECT_DIR/rust/target/aarch64-unknown-linux-musl/release/wifi7core"
+CORE_BYTES=$(wc -c < "$CORE_ELF")
+if [ "$CORE_BYTES" -gt 800000 ]; then
+    echo "Error: wifi7core is $CORE_BYTES bytes; the release budget is 800000 bytes."
+    exit 1
+fi
+echo "-> wifi7core: $CORE_BYTES / 800000 bytes"
+cp -f "$CORE_ELF" "$PROJECT_DIR/app/src/main/assets/wifi7core"
 chmod 755 "$PROJECT_DIR/app/src/main/assets/wifi7core"
 
 echo "-> Compiling binderbridge.dex..."
