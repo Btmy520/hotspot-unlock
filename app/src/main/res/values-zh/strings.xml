@@ -415,4 +415,32 @@
     <string name="experiment_overlap">两条链路的频谱块重叠，请选择互不重叠的组合。</string>
     <string name="experiment_local_only">此实验须在目标手机本地执行。</string>
     <string name="experiment_copied">实验报告已复制（不含原始输出）</string>
+
+    <!-- Root private saved-configuration checkpoints. -->
+    <string name="checkpoint_title">保存配置检查点</string>
+    <string name="checkpoint_description">仅 Root：实验前保存完整的系统热点配置副本。副本可能包含热点密码，仅保存在手机的 Root 私有目录；保存不会启动或修改热点。</string>
+    <string name="checkpoint_create_action">保存新检查点</string>
+    <string name="checkpoint_status_action">查看检查点与控制通道</string>
+    <string name="checkpoint_check_action">校验当前保存配置是否一致</string>
+    <string name="checkpoint_discard_action">清除已保存的检查点</string>
+    <string name="checkpoint_copy">复制检查点报告</string>
+    <string name="checkpoint_idle">本页面尚未执行检查点操作。</string>
+    <string name="checkpoint_working">正在处理检查点…</string>
+    <string name="checkpoint_failed">未取得可靠结果。操作可能已经完成，请先查看检查点再重试。</string>
+    <string name="checkpoint_expired">当前结果已失效。操作可能已经完成，请重新查看检查点。</string>
+    <string name="checkpoint_created">检查点已保存，并已通过完整配置校验。</string>
+    <string name="checkpoint_present">存在与本次启动、系统版本兼容的检查点；尚未比较当前配置。</string>
+    <string name="checkpoint_absent">尚无已保存的检查点。</string>
+    <string name="checkpoint_matches">完整保存配置与检查点一致；此结果不代表射频运行状态一致。</string>
+    <string name="checkpoint_differs">当前保存配置已发生变化。已保留检查点，没有覆盖配置。</string>
+    <string name="checkpoint_discarded">已清除保存的检查点，热点配置未修改。</string>
+    <string name="checkpoint_exists">已有检查点，未覆盖。请先查看，再决定是否清除。</string>
+    <string name="checkpoint_incompatible">检查点属于其他系统版本或启动周期，不能用于校验；结构完整时可主动清除。</string>
+    <string name="checkpoint_invalid">保存文件不完整或格式无法识别，已保留原文件。</string>
+    <string name="checkpoint_unsafe">检查点目录或文件未通过所有者与权限校验。</string>
+    <string name="checkpoint_busy">另一检查点进程正在操作，请待其完成后重试。</string>
+    <string name="checkpoint_unavailable">检查点操作不可用或执行失败，请先查看状态再重试。</string>
+    <string name="checkpoint_control_responsive">原生控制通道已回复 PING，仅证明通道响应，不证明 MLO 或 HBS 可用。</string>
+    <string name="checkpoint_control_unavailable">原生控制通道未返回有效响应；本次检查没有启动服务。</string>
+    <string name="checkpoint_limits">范围仅限 Framework 保存配置。自动恢复和 MLO 启动尚未实现，驱动及运行状态未备份；报告不包含 SSID、密码或快照内容。</string>
 </resources>

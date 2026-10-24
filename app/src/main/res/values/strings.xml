@@ -416,4 +416,32 @@
     <string name="experiment_overlap">The two spectrum blocks overlap. Choose a non-overlapping combination.</string>
     <string name="experiment_local_only">This experiment must run locally on the target phone.</string>
     <string name="experiment_copied">Experiment report copied (without raw output)</string>
+
+    <!-- Root private saved-configuration checkpoints. -->
+    <string name="checkpoint_title">Saved configuration checkpoint</string>
+    <string name="checkpoint_description">Root only. Save a private copy of the complete saved hotspot configuration before an experiment. It stays on the phone and may contain the hotspot password. Creating a checkpoint does not start or change the hotspot.</string>
+    <string name="checkpoint_create_action">Save a new checkpoint</string>
+    <string name="checkpoint_status_action">Inspect checkpoint and control channel</string>
+    <string name="checkpoint_check_action">Compare with current saved configuration</string>
+    <string name="checkpoint_discard_action">Delete saved checkpoint</string>
+    <string name="checkpoint_copy">Copy checkpoint report</string>
+    <string name="checkpoint_idle">No checkpoint operation has run on this page.</string>
+    <string name="checkpoint_working">Processing checkpoint…</string>
+    <string name="checkpoint_failed">No reliable response was received. An operation may have completed; inspect the checkpoint before retrying.</string>
+    <string name="checkpoint_expired">This result has expired. An operation may have completed; inspect the checkpoint again.</string>
+    <string name="checkpoint_created">Checkpoint saved after validating the complete configuration.</string>
+    <string name="checkpoint_present">A valid checkpoint exists for this system build and boot. The current configuration has not been compared.</string>
+    <string name="checkpoint_absent">No saved checkpoint exists.</string>
+    <string name="checkpoint_matches">The complete saved configuration matches the checkpoint. This does not verify radio runtime state.</string>
+    <string name="checkpoint_differs">The saved configuration has changed. The checkpoint was preserved and no configuration was overwritten.</string>
+    <string name="checkpoint_discarded">Saved checkpoint deleted. The hotspot configuration was unchanged.</string>
+    <string name="checkpoint_exists">A checkpoint already exists and was not overwritten. Inspect it before deciding whether to clear it.</string>
+    <string name="checkpoint_incompatible">The checkpoint belongs to another system build or boot. It cannot be used for comparison; an intact checkpoint can be cleared explicitly.</string>
+    <string name="checkpoint_invalid">The saved file is incomplete or unrecognized. It was preserved for inspection.</string>
+    <string name="checkpoint_unsafe">The checkpoint directory or file failed its ownership and permissions checks.</string>
+    <string name="checkpoint_busy">Another checkpoint process holds the lock. Try again after it finishes.</string>
+    <string name="checkpoint_unavailable">Checkpoint operation unavailable or failed. Inspect its status before retrying.</string>
+    <string name="checkpoint_control_responsive">The native control channel replied to PING. This confirms liveness only, not MLO or HBS support.</string>
+    <string name="checkpoint_control_unavailable">The native control channel did not return a valid reply. No service was started for this check.</string>
+    <string name="checkpoint_limits">Scope: saved Framework configuration only. Automatic restore and MLO activation are not implemented; driver and runtime state are not backed up. Reports exclude the SSID, password and snapshot contents.</string>
 </resources>

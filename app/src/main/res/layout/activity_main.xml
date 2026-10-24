@@ -1187,6 +1187,53 @@
 
                 </LinearLayout>
 
+                <!-- Private saved-configuration checkpoints; never starts or restores an AP. -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    android:background="@drawable/md_card_surface"
+                    android:orientation="vertical"
+                    android:padding="20dp">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/checkpoint_title" android:textColor="@color/md_theme_on_surface"
+                        android:textSize="18sp" android:textStyle="bold" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp" android:text="@string/checkpoint_description"
+                        android:textColor="@color/md_theme_on_surface_variant" android:textSize="13sp" />
+                    <Button android:id="@+id/btn_checkpoint_create"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:minHeight="48dp" android:layout_marginTop="8dp"
+                        android:text="@string/checkpoint_create_action" android:textAllCaps="false" />
+                    <Button android:id="@+id/btn_checkpoint_status"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:minHeight="48dp" android:layout_marginTop="8dp"
+                        android:text="@string/checkpoint_status_action" android:textAllCaps="false" />
+                    <Button android:id="@+id/btn_checkpoint_check"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:minHeight="48dp" android:layout_marginTop="8dp"
+                        android:text="@string/checkpoint_check_action" android:textAllCaps="false" />
+                    <Button android:id="@+id/btn_checkpoint_discard"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:minHeight="48dp" android:layout_marginTop="8dp"
+                        android:text="@string/checkpoint_discard_action" android:textAllCaps="false" />
+                    <ProgressBar android:id="@+id/progress_checkpoint"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent" android:layout_height="4dp"
+                        android:indeterminate="true" android:visibility="gone" />
+                    <TextView android:id="@+id/tv_checkpoint_status"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp" android:text="@string/checkpoint_idle"
+                        android:textColor="@color/md_theme_on_surface_variant" android:textSize="13sp" />
+                    <TextView android:id="@+id/tv_checkpoint_result"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp" android:textColor="@color/md_theme_on_surface" android:textSize="13sp" />
+                    <Button android:id="@+id/btn_checkpoint_copy"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:minHeight="48dp" android:text="@string/checkpoint_copy"
+                        android:textAllCaps="false" />
+                </LinearLayout>
+
                 <!-- Planning and metadata reads only; no experimental activation action. -->
 
                 <LinearLayout
