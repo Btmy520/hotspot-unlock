@@ -160,11 +160,11 @@ mod tests {
             .on("getprop ro.soc.manufacturer", Output { status: 0, stdout: "QTI\n".into(), stderr: String::new() })
             .on("getprop ro.board.platform", Output { status: 0, stdout: "pineapple\n".into(), stderr: String::new() })
             // Capability query must complete before any mutation.
-            .on_ok("app_process -Djava.class.path=/data/local/tmp/binderbridge.dex /data/local/tmp com.btmy.wifi7hotspot.binderbridge.Main '{\"op\":\"channels\"", "[5180,5200,5220,5240,5260,5280,5300,5320]")
+            .on_ok("app_process -Djava.class.path='/data/local/tmp/binderbridge.dex' /data/local/tmp com.btmy.wifi7hotspot.binderbridge.Main '{\"op\":\"channels\"", "[5180,5200,5220,5240,5260,5280,5300,5320]")
             // Step 3: Oplus pre_configure
             .on("settings put secure wifi_cap_center_debug_routine 101", Output::default())
             // Step 7: Start hotspot via binder bridge
-            .on("app_process -Djava.class.path=/data/local/tmp/binderbridge.dex /data/local/tmp com.btmy.wifi7hotspot.binderbridge.Main '{\"op\":\"apply\"", Output { status: 0, stdout: "[OK] Hotspot started\n".into(), stderr: String::new() });
+            .on("app_process -Djava.class.path='/data/local/tmp/binderbridge.dex' /data/local/tmp com.btmy.wifi7hotspot.binderbridge.Main '{\"op\":\"apply\"", Output { status: 0, stdout: "[OK] Hotspot started\n".into(), stderr: String::new() });
 
         let use_case = ApplyRfProfileUseCase::default();
         let profile = RadioProfile {
@@ -281,8 +281,8 @@ mod tests {
     #[test]
     fn six_ghz_root_uses_existing_usable_channels_without_country_override() {
         let exec = MockExecutor::new().on_ok("id -u", "0\n")
-            .on_ok("app_process -Djava.class.path=/data/local/tmp/binderbridge.dex /data/local/tmp com.btmy.wifi7hotspot.binderbridge.Main '{\"op\":\"channels\"", "[5955,5975,5995,6015]")
-            .on_ok("app_process -Djava.class.path=/data/local/tmp/binderbridge.dex /data/local/tmp com.btmy.wifi7hotspot.binderbridge.Main '{\"op\":\"apply\"", "[OK] Hotspot configuration accepted")
+            .on_ok("app_process -Djava.class.path='/data/local/tmp/binderbridge.dex' /data/local/tmp com.btmy.wifi7hotspot.binderbridge.Main '{\"op\":\"channels\"", "[5955,5975,5995,6015]")
+            .on_ok("app_process -Djava.class.path='/data/local/tmp/binderbridge.dex' /data/local/tmp com.btmy.wifi7hotspot.binderbridge.Main '{\"op\":\"apply\"", "[OK] Hotspot configuration accepted")
             .on_ok(crate::status::DUMPSYS_STATUS_CMD,
                 "mCurrentSoftApInfoMap {wlan2=SoftApInfo{bandwidth= 4, frequency= 5975, wifiStandard= 6}}");
         let profile = RadioProfile {

@@ -5,7 +5,9 @@ use crate::domain::mlo_experiment::{
 };
 use crate::domain::{channel, Band, Bandwidth, RadioProfile};
 use crate::exec::netlink::NetlinkError;
-use crate::exec::{shell_quote, wiphy, ExecError, Output, PrivilegeExecutor};
+#[cfg(test)]
+use crate::exec::shell_quote;
+use crate::exec::{wiphy, ExecError, Output, PrivilegeExecutor};
 
 use super::channels::query_channels_without_fallback;
 use super::diagnostics::BoundedExecutor;
@@ -39,7 +41,7 @@ fn collect_with_wiphy(
         ..RadioProfile::default()
     };
     let (sap_status, sap_channels, requested_channels) =
-        match query_channels_without_fallback(profile, &shell_quote(bridge_path), &SapExecutor(executor)) {
+        match query_channels_without_fallback(profile, bridge_path, &SapExecutor(executor)) {
             Ok(channels) => {
                 let requested = requested_membership(plan, &channels);
                 (MloObservationStatus::Observed, channels, requested)
@@ -170,8 +172,7 @@ mod tests {
     }
 
     fn command(path: &str) -> String {
-        let bridge = bridge_command(&shell_quote(path), &BridgeRequest::Channels { scanner_band: 6 })
-            .expect("command");
+        let bridge = bridge_command(path, &BridgeRequest::Channels { scanner_band: 6 }).expect("command");
         format!("timeout -k 1 4 sh -c {}", shell_quote(&bridge))
     }
 

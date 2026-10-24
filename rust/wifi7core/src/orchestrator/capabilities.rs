@@ -8,7 +8,9 @@ use crate::domain::capabilities::{
     CapabilityCheck, CapabilityReport, CapabilitySource, CapabilityState, CheckStatus, SixGhzState,
 };
 use crate::domain::{Band, Bandwidth, RadioProfile};
-use crate::exec::{shell_quote, PrivilegeExecutor};
+#[cfg(test)]
+use crate::exec::shell_quote;
+use crate::exec::PrivilegeExecutor;
 
 use super::{
     channels::query_channels_without_fallback,
@@ -106,9 +108,7 @@ fn query_six_ghz(report: &mut CapabilityReport, bridge_path: &str, executor: &dy
         bandwidth: Bandwidth::W20,
         ..RadioProfile::default()
     };
-    // bridge_command interpolates its path argument; quote this diagnostic's
-    // caller-supplied path so it cannot introduce extra shell operations.
-    match query_channels_without_fallback(profile, &shell_quote(bridge_path), executor) {
+    match query_channels_without_fallback(profile, bridge_path, executor) {
         Ok(channels) => {
             report.six_ghz.state = if channels.is_empty() {
                 SixGhzState::NoChannels
@@ -591,7 +591,7 @@ mod tests {
         let path = "/tmp/bridge'; echo marker; #.dex";
         let _report = query_capabilities(path, &exec);
         let bridge = super::super::bridge::bridge_command(
-            &shell_quote(path),
+            path,
             &super::super::BridgeRequest::Channels { scanner_band: 8 },
         )
         .expect("bridge command");

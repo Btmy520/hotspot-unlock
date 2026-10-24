@@ -15,6 +15,8 @@
 //! - 运行时按顺序调用 [`VendorAdapter::detect`]，**首个命中即生效**；
 //! - [`GenericQualcommAdapter`] 恒真，永远位于末尾作为全局兜底。
 
+pub mod oplus_mlo_control;
+
 mod generic_qcom;
 mod oplus;
 mod oplus_channel;

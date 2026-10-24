@@ -16,6 +16,8 @@
 //! [`std::process::Command`]，避免引入 tokio 等异步运行时（体积 +700KB，
 //! 违背文档"零运行时、二进制 ≤800KB"的核心指标）。
 
+pub(crate) mod hostapd_control;
+
 mod adb;
 pub(crate) mod netlink;
 mod shell;

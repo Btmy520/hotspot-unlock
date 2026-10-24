@@ -32,6 +32,11 @@ pub enum BridgeRequest {
         /// Fixed Wi-Fi or hostapd target; no arbitrary service or transaction.
         target: crate::domain::mlo_diagnostics::HalTarget,
     },
+    /// Save, inspect, compare or discard a private configuration checkpoint.
+    MloCheckpoint {
+        /// Fixed operation; no file path or configuration is accepted.
+        operation: crate::domain::mlo_checkpoint::CheckpointOperation,
+    },
     /// Query usable SAP frequencies with the caller identity. The bridge returns
     /// a frequency array, or `{"unsupported":true}` only for an unavailable API.
     Channels {

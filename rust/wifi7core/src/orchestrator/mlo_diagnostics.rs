@@ -123,7 +123,7 @@ fn query_hal(
     uid: u32,
 ) -> HalObservation {
     let request = BridgeRequest::MloHalStatus { target };
-    let Ok(command) = bridge_command(&shell_quote(bridge_path), &request) else {
+    let Ok(command) = bridge_command(bridge_path, &request) else {
         return HalObservation::unavailable(HalStatus::InvalidResponse);
     };
     match read_bounded(executor, &command) {
@@ -246,10 +246,7 @@ mod tests {
     }
 
     fn hal_command(target: HalTarget) -> String {
-        bounded(
-            &bridge_command(&shell_quote("/test.dex"), &BridgeRequest::MloHalStatus { target })
-                .expect("command"),
-        )
+        bounded(&bridge_command("/test.dex", &BridgeRequest::MloHalStatus { target }).expect("command"))
     }
 
     fn fixture() -> MockExecutor {
@@ -623,7 +620,7 @@ mod tests {
         let path = "/data/local/tmp/a'$(touch forbidden).dex";
         let _ = query_mlo_diagnostics(path, &exec);
         let command = bridge_command(
-            &shell_quote(path),
+            path,
             &BridgeRequest::MloHalStatus {
                 target: HalTarget::Wifi,
             },

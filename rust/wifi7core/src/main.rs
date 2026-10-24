@@ -9,6 +9,7 @@ use std::str::FromStr;
 
 use clap::{Args, Parser, Subcommand};
 use wifi7core::domain::idle_timeout::{IdleTimeoutDuration, IdleTimeoutRequest};
+use wifi7core::domain::mlo_checkpoint::CheckpointOperation;
 use wifi7core::domain::mlo_experiment::{MloExperimentOperation, MloExperimentRequest, MloLinkRequest};
 use wifi7core::domain::{Band, Bandwidth, ChannelPlanner, RadioProfile, Security};
 use wifi7core::exec::{AdbExecutor, PrivilegeExecutor, ShellExecutor};
@@ -66,6 +67,9 @@ enum Commands {
 
     /// Plan two independent 5 GHz links and read prerequisites locally as Root; never activates MLO.
     MloExperiment(MloExperimentArgs),
+
+    /// Save/check a Root-private configuration checkpoint; never restores or activates MLO.
+    MloCheckpoint(MloCheckpointArgs),
 
     /// 查询指定频段与频宽的规划信道集
     Channels(ChannelsArgs),
@@ -188,6 +192,24 @@ fn parse_mlo_integer(text: &str) -> Result<u16, &'static str> {
 }
 
 #[derive(Args, Debug)]
+struct MloCheckpointArgs {
+    #[command(subcommand)]
+    command: MloCheckpointCommand,
+}
+
+#[derive(Subcommand, Debug)]
+enum MloCheckpointCommand {
+    /// Save a complete private snapshot without overwriting an existing checkpoint.
+    Create(CapabilitiesArgs),
+    /// Inspect the checkpoint and PING the native control socket without starting it.
+    Status(CapabilitiesArgs),
+    /// Compare current saved configuration with the checkpoint; no configuration writes.
+    Check(CapabilitiesArgs),
+    /// Remove only a valid checkpoint owned by this app; no hotspot changes.
+    Discard(CapabilitiesArgs),
+}
+
+#[derive(Args, Debug)]
 struct ChannelsArgs {
     /// 目标频段: 2.4g | 5g | 6g
     #[arg(short, long, default_value = "5g")]
@@ -290,7 +312,7 @@ fn main() -> ExitCode {
     // ShellSession merges stdout/stderr: typed failures must remain one JSON object.
     let structured_result = matches!(
         &cli.command,
-        Commands::IdleTimeout(_) | Commands::MloExperiment(_)
+        Commands::IdleTimeout(_) | Commands::MloExperiment(_) | Commands::MloCheckpoint(_)
     );
     let result = match cli.command {
         Commands::Apply(args) => run_apply(&args, lang, &*executor),
@@ -303,6 +325,7 @@ fn main() -> ExitCode {
         Commands::Links(args) => run_links(&args, &*executor),
         Commands::MloDiagnostics(args) => run_mlo_diagnostics(&args, &*executor),
         Commands::MloExperiment(args) => run_mlo_experiment(&args, &*executor, !cli.adb),
+        Commands::MloCheckpoint(args) => run_mlo_checkpoint(&args, &*executor, !cli.adb),
         Commands::Channels(args) => run_channels(&args, &*executor),
         Commands::IdleTimeout(args) => run_idle_timeout(&args, &*executor),
         Commands::Antisleep(_) | Commands::Watchdog(_) => Err(
@@ -488,6 +511,35 @@ fn run_mlo_experiment(
     match report.error {
         Some(error) => Err(error.into()),
         None => Ok(()),
+    }
+}
+
+fn run_mlo_checkpoint(
+    args: &MloCheckpointArgs,
+    executor: &dyn PrivilegeExecutor,
+    local_execution: bool,
+) -> Result<(), Box<dyn Error>> {
+    let (operation, options) = match &args.command {
+        MloCheckpointCommand::Create(options) => (CheckpointOperation::Create, options),
+        MloCheckpointCommand::Status(options) => (CheckpointOperation::Status, options),
+        MloCheckpointCommand::Check(options) => (CheckpointOperation::Check, options),
+        MloCheckpointCommand::Discard(options) => (CheckpointOperation::Discard, options),
+    };
+    let report = wifi7core::orchestrator::execute_mlo_checkpoint(
+        operation,
+        &options.bridge_path,
+        executor,
+        local_execution,
+    );
+    if options.json {
+        println!("{}", serde_json::to_string(&report)?);
+    } else {
+        println!("{}", serde_json::to_string_pretty(&report)?);
+    }
+    if report.response.status.is_success() {
+        Ok(())
+    } else {
+        Err("Checkpoint operation failed; inspect the structured result.".into())
     }
 }
 
@@ -731,5 +783,24 @@ mod idle_cli_tests {
             panic!("set expected")
         };
         assert_eq!(options.timeout_ms, None);
+    }
+}
+
+#[cfg(test)]
+mod checkpoint_cli_tests {
+    use super::*;
+
+    #[test]
+    fn only_four_storage_operations_are_available() {
+        for operation in ["create", "status", "check", "discard"] {
+            assert!(Cli::try_parse_from(["wifi7core", "mlo-checkpoint", operation, "--json"]).is_ok());
+        }
+        for operation in ["restore", "apply", "start", "remove-link", "overwrite"] {
+            assert!(Cli::try_parse_from(["wifi7core", "mlo-checkpoint", operation]).is_err());
+        }
+        assert!(Cli::try_parse_from(["wifi7core", "mlo-checkpoint"]).is_err());
+        assert!(
+            Cli::try_parse_from(["wifi7core", "mlo-checkpoint", "create", "--path", "/tmp/custom"]).is_err()
+        );
     }
 }

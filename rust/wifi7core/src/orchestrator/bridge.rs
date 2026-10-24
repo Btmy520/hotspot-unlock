@@ -15,14 +15,15 @@ const BRIDGE_WORK_DIR: &str = "/data/local/tmp";
 
 /// 构造经 `app_process` 调用 `binderbridge.dex` 的完整 shell 命令。
 ///
-/// JSON 载荷经 [`shell_quote`] 转义，可安全承载任意特殊字符（含密码）。
+/// 原始路径和 JSON 载荷统一经 [`shell_quote`] 转义；调用方不要提前转义。
 ///
 /// # Errors
 /// JSON 序列化失败时返回 [`OrchestratorError::Serialization`]。
 pub fn bridge_command(bridge_path: &str, req: &BridgeRequest) -> Result<String, OrchestratorError> {
     let json = serde_json::to_string(req)?;
     Ok(format!(
-        "app_process -Djava.class.path={bridge_path} {BRIDGE_WORK_DIR} {BRIDGE_MAIN_CLASS} {}",
+        "app_process -Djava.class.path={} {BRIDGE_WORK_DIR} {BRIDGE_MAIN_CLASS} {}",
+        shell_quote(bridge_path),
         shell_quote(&json)
     ))
 }
@@ -56,8 +57,52 @@ mod tests {
             bridge_command("/data/local/tmp/binderbridge.dex", &BridgeRequest::Stop).expect("build command");
         assert_eq!(
             cmd,
-            r#"app_process -Djava.class.path=/data/local/tmp/binderbridge.dex /data/local/tmp com.btmy.wifi7hotspot.binderbridge.Main '{"op":"stop"}'"#
+            r#"app_process -Djava.class.path='/data/local/tmp/binderbridge.dex' /data/local/tmp com.btmy.wifi7hotspot.binderbridge.Main '{"op":"stop"}'"#
         );
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn shell_treats_a_hostile_classpath_as_one_literal_argument() {
+        use std::fs;
+        use std::os::unix::fs::PermissionsExt;
+        use std::process::Command;
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        let directory = std::env::temp_dir().join(format!("bridge-quote-{}-{nonce}", std::process::id()));
+        fs::create_dir(&directory).expect("temporary directory");
+        let executable = directory.join("app_process");
+        fs::write(
+            &executable,
+            "#!/bin/sh\nprintf '%s\\n' \"$#\" \"$1\" \"$2\" \"$3\" \"$4\"\n",
+        )
+        .expect("fake bridge");
+        fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).expect("executable");
+        let marker = directory.join("injected");
+        let path = format!(
+            "/tmp/space ' ;touch {}; # $(touch {}) `touch {}`.dex",
+            marker.display(),
+            marker.display(),
+            marker.display()
+        );
+        let command = bridge_command(&path, &BridgeRequest::Stop).expect("command");
+        let output = Command::new("/bin/sh")
+            .args(["-c", &command])
+            .env("PATH", &directory)
+            .output()
+            .expect("shell");
+        assert!(output.status.success());
+        assert_eq!(output.stderr, [] as [u8; 0]);
+        let expected = format!(
+            "4\n-Djava.class.path={path}\n{BRIDGE_WORK_DIR}\n{BRIDGE_MAIN_CLASS}\n{{\"op\":\"stop\"}}\n"
+        );
+        assert_eq!(String::from_utf8(output.stdout).expect("utf8"), expected);
+        assert!(!marker.exists());
+        fs::remove_dir_all(&directory).expect("cleanup");
     }
 
     #[test]

@@ -48,7 +48,7 @@ mod tests {
     #[test]
     fn stop_executes_stop_command() {
         let exec = MockExecutor::new().on(
-            "app_process -Djava.class.path=/data/local/tmp/binderbridge.dex /data/local/tmp com.btmy.wifi7hotspot.binderbridge.Main '{\"op\":\"stop\"}'",
+            "app_process -Djava.class.path='/data/local/tmp/binderbridge.dex' /data/local/tmp com.btmy.wifi7hotspot.binderbridge.Main '{\"op\":\"stop\"}'",
             Output {
                 status: 0,
                 stdout: "[OK] Hotspot stopped\n".into(),

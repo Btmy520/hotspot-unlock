@@ -47,3 +47,6 @@ pub mod mlo_diagnostics;
 
 /// Pure two-link AP MLO geometry and read-only experiment reports.
 pub mod mlo_experiment;
+
+/// Root-private saved-configuration checkpoint protocol.
+pub mod mlo_checkpoint;

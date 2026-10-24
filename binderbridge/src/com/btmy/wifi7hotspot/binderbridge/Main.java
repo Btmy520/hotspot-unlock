@@ -48,6 +48,23 @@ public class Main {
             return;
         }
         String op = json.optString("op", "");
+        if ("mlo_checkpoint".equalsIgnoreCase(op)) {
+            Map<String, Object> request = new HashMap<>();
+            Iterator<?> keys = json.keys();
+            while (keys.hasNext()) {
+                String key = (String) keys.next();
+                Object value = json.opt(key);
+                request.put(key, value == JSONObject.NULL ? null : value);
+            }
+            System.out.println(CheckpointBridge.execute(request, android.os.Process.myUid(), () ->
+                    new CheckpointBackend(new CheckpointStorage(new CheckpointAndroidFiles()),
+                            new CheckpointParcel(Main::getWifiService,
+                                    Class.forName("android.net.wifi.SoftApConfiguration"),
+                                    Class.forName("android.os.Parcel"),
+                                    Class.forName("android.os.Parcelable$Creator")),
+                            android.os.Build.FINGERPRINT, CheckpointAndroidFiles.bootId())).toJson());
+            return;
+        }
         if ("mlo_hal_status".equalsIgnoreCase(op)) {
             // Strict Root-only metadata request; failures never reach legacy raw-error logging.
             Map<String, Object> request = new HashMap<>();

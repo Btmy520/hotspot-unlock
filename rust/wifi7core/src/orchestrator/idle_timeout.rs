@@ -7,7 +7,9 @@ use crate::domain::idle_timeout::{
     decode_idle_response, IdleBridgeProtocol, IdleError, IdleReadbackState, IdleTimeoutReport,
     IdleTimeoutRequest, IdleTimeoutResponse, IdleTimeoutRuntime, IdleWriteState,
 };
-use crate::exec::{shell_quote, PrivilegeExecutor};
+#[cfg(test)]
+use crate::exec::shell_quote;
+use crate::exec::PrivilegeExecutor;
 
 #[path = "idle_timeout_runtime.rs"]
 mod runtime;
@@ -108,8 +110,7 @@ fn call_bridge(
             timeout_ms: request.timeout_ms(),
         },
     };
-    // bridge_command accepts a classpath shell fragment; quote the actual path.
-    let Ok(command) = bridge_command(&shell_quote(bridge_path), &payload) else {
+    let Ok(command) = bridge_command(bridge_path, &payload) else {
         let mut response = IdleTimeoutResponse::not_attempted(request, IdleError::InvalidRequest);
         response.executor_uid = Some(uid);
         response.readback_state = IdleReadbackState::NotRead;
@@ -366,7 +367,7 @@ mod tests {
         assert!(report.response.is_success());
         assert_eq!(report.runtime.state, IdleRuntimeState::Unknown);
         let command = bridge_command(
-            &shell_quote("/data/local/tmp/a'$(touch sentinel).dex"),
+            "/data/local/tmp/a'$(touch sentinel).dex",
             &BridgeRequest::IdleTimeoutStatus,
         )
         .expect("command");
@@ -392,7 +393,7 @@ mod tests {
     }
 
     fn bounded_bridge(request: &BridgeRequest) -> String {
-        let command = bridge_command(&shell_quote("/test.dex"), request).expect("bridge command");
+        let command = bridge_command("/test.dex", request).expect("bridge command");
         format!("timeout -k 1 4 sh -c {}", shell_quote(&command))
     }
 

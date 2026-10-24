@@ -16,6 +16,7 @@ mod diagnostics;
 mod error;
 mod idle_timeout;
 mod links;
+mod mlo_checkpoint;
 mod mlo_diagnostics;
 mod mlo_experiment;
 mod mlo_preflight;
@@ -47,3 +48,6 @@ pub use mlo_diagnostics::query_mlo_diagnostics;
 
 /// Plan and observe two-link AP MLO experiments without activating them.
 pub use mlo_experiment::execute_mlo_experiment;
+
+/// Manage a private saved-configuration checkpoint without restoring or activating.
+pub use mlo_checkpoint::{execute_mlo_checkpoint, MloCheckpointReport};
