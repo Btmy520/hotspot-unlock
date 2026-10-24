@@ -1,0 +1,58 @@
+{
+  "temporary_directories_absent": 13,
+  "temporary_probe_binaries_removed": 3,
+  "domain_reports": [
+    "known_domain_report_paths_absent"
+  ],
+  "status": {
+    "is_running": false,
+    "band": null,
+    "bandwidth_mhz": null,
+    "bandwidth_id": null,
+    "frequency": 0,
+    "channel": 0,
+    "security": null,
+    "reported_standard": null,
+    "wifi7_requested": false,
+    "ap_instance_count": 0,
+    "phy_rate_is_estimate": true,
+    "wifi7": false,
+    "wifi6": false,
+    "phy_rate_mbps": 0
+  },
+  "links": {
+    "schema_version": 1,
+    "executor_uid": 0,
+    "state": "no_ap",
+    "ap_interface_count": 0,
+    "interfaces": [],
+    "ap_mlo_runtime": "unknown",
+    "hbs_runtime": "unknown",
+    "checks": [
+      {
+        "source": "identity",
+        "status": "ok"
+      },
+      {
+        "source": "iw_dev",
+        "status": "ok"
+      }
+    ]
+  },
+  "checkpoint": {
+    "schema_version": 1,
+    "operation": "check",
+    "executor_uid": 0,
+    "status": "checked",
+    "configuration_match": true,
+    "parcel_bytes": 284,
+    "control_status": "not_checked",
+    "restore_supported": false,
+    "activation_supported": false
+  },
+  "hostapd_pids": "",
+  "selinux": "Enforcing",
+  "country": "Wifi Country Code = CN",
+  "init_hostapd": "stopped",
+  "default_global_socket_absent": true
+}

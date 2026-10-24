@@ -138,3 +138,12 @@ PHY120 实测完整配置 284 字节，保存、重复保存拒绝、查看、�
 PHY120 的 keep 全流程 14 步通过，所有 write_attempted=false，完整配置和用户现有 checkpoint 均保持，测试事务已清理。真实开关提交/恢复目前仅有主机故障注入证据，前台交互未验收。1.8.0/code10 已安装并核验哈希，未打开前台。Rust 235 项、App 1864 条主机断言、1064 条 Android 断言通过；core799984字节，仅余16字节预算。下一轮先处理体积余量，再做真实修改/恢复和界面验收。MLO/HBS启动未实现。详见 [设计](tasks/DESIGN-APP-CONFIG-TRANSACTION-20261024.md) 和 [交付报告](tasks/REPORT-APP-CONFIG-TRANSACTION-20261024.md)。
 
 每轮结束前读取开发、测试、交接日志与 Git 状态，再报告本轮完成、实际验证范围、未完成项和下一轮任务；代码交付必须附准确位置、关键摘录、可读分功能提交及完整补丁。
+
+
+## 原生 MLO 真机开启研究（2026-10-24）
+
+用户授权尝试MLO/HBS后，从无热点基线完成专属接口与原厂daemon生命周期实验。Root直接启动的同哈希原厂hostapd已实际运行单条36/80 MLD链路，native为ENABLED，内核MLO_LINKS的link0为5180/80。80+80第二条虽登记link1且同MLD，但15次有界观察内仍HT_SCAN、无内核频率；80+20对照越过扫描后信标设置返回-114。双链路发射、客户端MLO及HBS仍未成功，不得显示为产品已支持。
+
+全部设备实验已清理，最终无AP/daemon/socket，国家码CN和SELinux Enforcing保持，用户检查点与保存配置完整比对通过。App仍1.8.0/code10，产品core799984字节未变。新增隔离研究工具及独立证据评估，修正旧采集平目录残留风险；最后runner/guard可读性重构未做新真机激活回归。
+
+下一轮围绕第二条START_AP实际link ID/ACK及Qualcomm SAP/vdev映射定位-114；扫描事件分派另有静态疑点，15秒未完成不等于永久卡死。完整结果、限制、代码位置及验证见[真机开启研究报告](tasks/REPORT-MLO-ACTIVATION-20261024.md)。
