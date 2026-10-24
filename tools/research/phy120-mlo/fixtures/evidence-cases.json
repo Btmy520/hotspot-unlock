@@ -1,0 +1,1014 @@
+{
+  "schema_version": 1,
+  "provenance": "Sanitized saved device observations; synthetic success variants are created only inside tests.",
+  "cases": {
+    "single-link-success": {
+      "source": "verified_run_recapture",
+      "collection_limitations": [],
+      "session": {
+        "id": "7d58f492-272e-44a1-9015-b9bd06a68679",
+        "scope": "single_5g_mld_link_attempt",
+        "channel": 36,
+        "width_mhz": 80,
+        "mld_id": 17
+      },
+      "result": {
+        "script_completed": true,
+        "script_exit": 0,
+        "saved_configuration_bytes_unchanged": true,
+        "user_checkpoint_bytes_unchanged": true,
+        "output_complete": true,
+        "output_valid": false,
+        "events": [
+          {
+            "stage": "create_interface",
+            "ok": true,
+            "code": 0,
+            "detail": "observed"
+          },
+          {
+            "stage": "start_daemon",
+            "ok": true,
+            "code": 0,
+            "detail": "empty_owned_daemon"
+          },
+          {
+            "stage": "add",
+            "ok": true,
+            "code": 0,
+            "detail": "configuration_loaded"
+          },
+          {
+            "stage": "enable",
+            "ok": true,
+            "code": 0,
+            "detail": "command_accepted"
+          },
+          {
+            "stage": "evidence",
+            "ok": true,
+            "code": 0,
+            "detail": "captured_for_review"
+          },
+          {
+            "stage": "cleanup_term",
+            "ok": true,
+            "code": 0,
+            "detail": "owned_process_exited"
+          },
+          {
+            "stage": "cleanup_interface",
+            "ok": true,
+            "code": 0,
+            "detail": "removed"
+          },
+          {
+            "stage": "final_baseline",
+            "ok": true,
+            "code": 0,
+            "detail": "no_hostapd_or_ap"
+          }
+        ],
+        "adb_exit": 1
+      },
+      "after": {
+        "status": {
+          "is_running": false,
+          "band": null,
+          "bandwidth_mhz": null,
+          "bandwidth_id": null,
+          "frequency": 0,
+          "channel": 0,
+          "security": null,
+          "reported_standard": null,
+          "wifi7_requested": false,
+          "ap_instance_count": 0,
+          "phy_rate_is_estimate": true,
+          "wifi7": false,
+          "wifi6": false,
+          "phy_rate_mbps": 0
+        },
+        "links": {
+          "schema_version": 1,
+          "executor_uid": 0,
+          "state": "no_ap",
+          "ap_interface_count": 0,
+          "interfaces": [],
+          "ap_mlo_runtime": "unknown",
+          "hbs_runtime": "unknown",
+          "checks": [
+            {
+              "source": "identity",
+              "status": "ok"
+            },
+            {
+              "source": "iw_dev",
+              "status": "ok"
+            }
+          ]
+        },
+        "hostapd_pids": "",
+        "experiment_netdev_exists": false
+      },
+      "ifindex": 38,
+      "commands": {
+        "add_a": "OK\n",
+        "enable_a": "OK\n",
+        "add_b": null,
+        "enable_b": null
+      },
+      "initial_native": {
+        "state": "ENABLED",
+        "freq": 5180,
+        "channel": 36,
+        "secondary_channel": 1,
+        "eht_oper_chwidth": 1,
+        "he_oper_chwidth": 1,
+        "vht_oper_chwidth": 1,
+        "vht_oper_centr_freq_seg0_idx": 42,
+        "mld_id[0]": 17,
+        "mld_link_id[0]": 0
+      },
+      "native_a": {},
+      "native_b": {},
+      "initial_kernel": {
+        "schema_version": 1,
+        "read_only": true,
+        "operation": "get_interface",
+        "executor_uid": 0,
+        "status": "observed",
+        "ifindex": 38,
+        "wiphy": 0,
+        "iftype_enum": 3,
+        "mld_addr_present": false,
+        "interface_mac_present": true,
+        "mlo_links_attribute_present": true,
+        "top_level_channel": {
+          "frequency_mhz": null,
+          "channel_width_enum": null,
+          "center_frequency1_mhz": null,
+          "center_frequency2_mhz": null
+        },
+        "links": [
+          {
+            "nested_index": 1,
+            "link_id": 0,
+            "link_mac_present": true,
+            "frequency_mhz": 5180,
+            "channel_width_enum": 3,
+            "center_frequency1_mhz": 5210,
+            "center_frequency2_mhz": null,
+            "attributes": [
+              {
+                "id": 313,
+                "length": 1
+              },
+              {
+                "id": 6,
+                "length": 6
+              },
+              {
+                "id": 38,
+                "length": 4
+              },
+              {
+                "id": 290,
+                "length": 4
+              },
+              {
+                "id": 159,
+                "length": 4
+              },
+              {
+                "id": 160,
+                "length": 4
+              }
+            ]
+          }
+        ],
+        "attributes": [
+          {
+            "id": 3,
+            "length": 4
+          },
+          {
+            "id": 4,
+            "length": 13
+          },
+          {
+            "id": 1,
+            "length": 4
+          },
+          {
+            "id": 5,
+            "length": 4
+          },
+          {
+            "id": 153,
+            "length": 8
+          },
+          {
+            "id": 6,
+            "length": 6
+          },
+          {
+            "id": 46,
+            "length": 4
+          },
+          {
+            "id": 83,
+            "length": 1
+          },
+          {
+            "id": 98,
+            "length": 4
+          },
+          {
+            "id": 52,
+            "length": 20
+          },
+          {
+            "id": 312,
+            "length": 56
+          }
+        ]
+      },
+      "dual_kernels": [
+        {},
+        {}
+      ],
+      "poll_present": false
+    },
+    "dual-settle-window": {
+      "source": "verified_run_recapture",
+      "collection_limitations": [],
+      "session": {
+        "id": "ffd93177-87e0-4aac-a07b-f3bb65605207",
+        "scope": "dual_5g_mld_link_attempt",
+        "channel": 36,
+        "width_mhz": 80,
+        "mld_id": 17,
+        "second_channel": 149
+      },
+      "result": {
+        "script_completed": true,
+        "script_exit": 1,
+        "saved_configuration_bytes_unchanged": true,
+        "user_checkpoint_bytes_unchanged": true,
+        "output_complete": true,
+        "output_valid": true,
+        "events": [
+          {
+            "stage": "create_interface",
+            "ok": true,
+            "code": 0,
+            "detail": "observed"
+          },
+          {
+            "stage": "start_daemon",
+            "ok": true,
+            "code": 0,
+            "detail": "empty_owned_daemon"
+          },
+          {
+            "stage": "add",
+            "ok": true,
+            "code": 0,
+            "detail": "configuration_loaded"
+          },
+          {
+            "stage": "enable",
+            "ok": true,
+            "code": 0,
+            "detail": "command_accepted"
+          },
+          {
+            "stage": "add_b",
+            "ok": true,
+            "code": 0,
+            "detail": "configuration_loaded"
+          },
+          {
+            "stage": "enable_b",
+            "ok": true,
+            "code": 0,
+            "detail": "command_accepted"
+          },
+          {
+            "stage": "shared_mld",
+            "ok": true,
+            "code": 0,
+            "detail": "equal_reported_addresses"
+          },
+          {
+            "stage": "distinct_link_addresses",
+            "ok": true,
+            "code": 0,
+            "detail": "distinct_reported_bssids"
+          },
+          {
+            "stage": "evidence",
+            "ok": true,
+            "code": 0,
+            "detail": "captured_for_review"
+          },
+          {
+            "stage": "cleanup_term",
+            "ok": true,
+            "code": 0,
+            "detail": "owned_process_exited"
+          },
+          {
+            "stage": "cleanup_interface",
+            "ok": true,
+            "code": 0,
+            "detail": "removed"
+          },
+          {
+            "stage": "final_baseline",
+            "ok": true,
+            "code": 0,
+            "detail": "no_hostapd_or_ap"
+          }
+        ],
+        "adb_exit": 1
+      },
+      "after": {
+        "status": {
+          "is_running": false,
+          "band": null,
+          "bandwidth_mhz": null,
+          "bandwidth_id": null,
+          "frequency": 0,
+          "channel": 0,
+          "security": null,
+          "reported_standard": null,
+          "wifi7_requested": false,
+          "ap_instance_count": 0,
+          "phy_rate_is_estimate": true,
+          "wifi7": false,
+          "wifi6": false,
+          "phy_rate_mbps": 0
+        },
+        "links": {
+          "schema_version": 1,
+          "executor_uid": 0,
+          "state": "no_ap",
+          "ap_interface_count": 0,
+          "interfaces": [],
+          "ap_mlo_runtime": "unknown",
+          "hbs_runtime": "unknown",
+          "checks": [
+            {
+              "source": "identity",
+              "status": "ok"
+            },
+            {
+              "source": "iw_dev",
+              "status": "ok"
+            }
+          ]
+        },
+        "hostapd_pids": "",
+        "experiment_netdev_exists": false
+      },
+      "ifindex": 40,
+      "commands": {
+        "add_a": "OK\n",
+        "enable_a": "OK\n",
+        "add_b": "OK\n",
+        "enable_b": "OK\n"
+      },
+      "initial_native": {
+        "state": "ENABLED",
+        "freq": 5180,
+        "channel": 36,
+        "secondary_channel": 1,
+        "eht_oper_chwidth": 1,
+        "he_oper_chwidth": 1,
+        "vht_oper_chwidth": 1,
+        "vht_oper_centr_freq_seg0_idx": 42,
+        "mld_id[0]": 17,
+        "mld_link_id[0]": 0
+      },
+      "native_a": {
+        "state": "ENABLED",
+        "freq": 5180,
+        "channel": 36,
+        "secondary_channel": 1,
+        "eht_oper_chwidth": 1,
+        "he_oper_chwidth": 1,
+        "vht_oper_chwidth": 1,
+        "vht_oper_centr_freq_seg0_idx": 42,
+        "mld_id[0]": 17,
+        "mld_link_id[0]": 0
+      },
+      "native_b": {
+        "state": "HT_SCAN",
+        "freq": 5745,
+        "channel": 149,
+        "secondary_channel": 1,
+        "eht_oper_chwidth": 1,
+        "he_oper_chwidth": 1,
+        "vht_oper_chwidth": 1,
+        "vht_oper_centr_freq_seg0_idx": 155,
+        "mld_id[0]": 17,
+        "mld_link_id[0]": 1
+      },
+      "initial_kernel": {
+        "schema_version": 1,
+        "read_only": true,
+        "operation": "get_interface",
+        "executor_uid": 0,
+        "status": "observed",
+        "ifindex": 40,
+        "wiphy": 0,
+        "iftype_enum": 3,
+        "mld_addr_present": false,
+        "interface_mac_present": true,
+        "mlo_links_attribute_present": true,
+        "top_level_channel": {
+          "frequency_mhz": null,
+          "channel_width_enum": null,
+          "center_frequency1_mhz": null,
+          "center_frequency2_mhz": null
+        },
+        "links": [
+          {
+            "nested_index": 1,
+            "link_id": 0,
+            "link_mac_present": true,
+            "frequency_mhz": 5180,
+            "channel_width_enum": 3,
+            "center_frequency1_mhz": 5210,
+            "center_frequency2_mhz": null,
+            "attributes": [
+              {
+                "id": 313,
+                "length": 1
+              },
+              {
+                "id": 6,
+                "length": 6
+              },
+              {
+                "id": 38,
+                "length": 4
+              },
+              {
+                "id": 290,
+                "length": 4
+              },
+              {
+                "id": 159,
+                "length": 4
+              },
+              {
+                "id": 160,
+                "length": 4
+              }
+            ]
+          }
+        ],
+        "attributes": [
+          {
+            "id": 3,
+            "length": 4
+          },
+          {
+            "id": 4,
+            "length": 13
+          },
+          {
+            "id": 1,
+            "length": 4
+          },
+          {
+            "id": 5,
+            "length": 4
+          },
+          {
+            "id": 153,
+            "length": 8
+          },
+          {
+            "id": 6,
+            "length": 6
+          },
+          {
+            "id": 46,
+            "length": 4
+          },
+          {
+            "id": 83,
+            "length": 1
+          },
+          {
+            "id": 98,
+            "length": 4
+          },
+          {
+            "id": 52,
+            "length": 20
+          },
+          {
+            "id": 312,
+            "length": 56
+          }
+        ]
+      },
+      "dual_kernels": [
+        {
+          "schema_version": 1,
+          "read_only": true,
+          "operation": "get_interface",
+          "executor_uid": 0,
+          "status": "observed",
+          "ifindex": 40,
+          "wiphy": 0,
+          "iftype_enum": 3,
+          "mld_addr_present": false,
+          "interface_mac_present": true,
+          "mlo_links_attribute_present": true,
+          "top_level_channel": {
+            "frequency_mhz": null,
+            "channel_width_enum": null,
+            "center_frequency1_mhz": null,
+            "center_frequency2_mhz": null
+          },
+          "links": [
+            {
+              "nested_index": 1,
+              "link_id": 0,
+              "link_mac_present": true,
+              "frequency_mhz": 5180,
+              "channel_width_enum": 3,
+              "center_frequency1_mhz": 5210,
+              "center_frequency2_mhz": null,
+              "attributes": [
+                {
+                  "id": 313,
+                  "length": 1
+                },
+                {
+                  "id": 6,
+                  "length": 6
+                },
+                {
+                  "id": 38,
+                  "length": 4
+                },
+                {
+                  "id": 290,
+                  "length": 4
+                },
+                {
+                  "id": 159,
+                  "length": 4
+                },
+                {
+                  "id": 160,
+                  "length": 4
+                }
+              ]
+            },
+            {
+              "nested_index": 2,
+              "link_id": 1,
+              "link_mac_present": true,
+              "frequency_mhz": null,
+              "channel_width_enum": null,
+              "center_frequency1_mhz": null,
+              "center_frequency2_mhz": null,
+              "attributes": [
+                {
+                  "id": 313,
+                  "length": 1
+                },
+                {
+                  "id": 6,
+                  "length": 6
+                }
+              ]
+            }
+          ],
+          "attributes": [
+            {
+              "id": 3,
+              "length": 4
+            },
+            {
+              "id": 4,
+              "length": 13
+            },
+            {
+              "id": 1,
+              "length": 4
+            },
+            {
+              "id": 5,
+              "length": 4
+            },
+            {
+              "id": 153,
+              "length": 8
+            },
+            {
+              "id": 6,
+              "length": 6
+            },
+            {
+              "id": 46,
+              "length": 4
+            },
+            {
+              "id": 83,
+              "length": 1
+            },
+            {
+              "id": 98,
+              "length": 4
+            },
+            {
+              "id": 52,
+              "length": 20
+            },
+            {
+              "id": 312,
+              "length": 80
+            }
+          ]
+        },
+        {
+          "schema_version": 1,
+          "read_only": true,
+          "operation": "get_interface",
+          "executor_uid": 0,
+          "status": "observed",
+          "ifindex": 40,
+          "wiphy": 0,
+          "iftype_enum": 3,
+          "mld_addr_present": false,
+          "interface_mac_present": true,
+          "mlo_links_attribute_present": true,
+          "top_level_channel": {
+            "frequency_mhz": null,
+            "channel_width_enum": null,
+            "center_frequency1_mhz": null,
+            "center_frequency2_mhz": null
+          },
+          "links": [
+            {
+              "nested_index": 1,
+              "link_id": 0,
+              "link_mac_present": true,
+              "frequency_mhz": 5180,
+              "channel_width_enum": 3,
+              "center_frequency1_mhz": 5210,
+              "center_frequency2_mhz": null,
+              "attributes": [
+                {
+                  "id": 313,
+                  "length": 1
+                },
+                {
+                  "id": 6,
+                  "length": 6
+                },
+                {
+                  "id": 38,
+                  "length": 4
+                },
+                {
+                  "id": 290,
+                  "length": 4
+                },
+                {
+                  "id": 159,
+                  "length": 4
+                },
+                {
+                  "id": 160,
+                  "length": 4
+                }
+              ]
+            },
+            {
+              "nested_index": 2,
+              "link_id": 1,
+              "link_mac_present": true,
+              "frequency_mhz": null,
+              "channel_width_enum": null,
+              "center_frequency1_mhz": null,
+              "center_frequency2_mhz": null,
+              "attributes": [
+                {
+                  "id": 313,
+                  "length": 1
+                },
+                {
+                  "id": 6,
+                  "length": 6
+                }
+              ]
+            }
+          ],
+          "attributes": [
+            {
+              "id": 3,
+              "length": 4
+            },
+            {
+              "id": 4,
+              "length": 13
+            },
+            {
+              "id": 1,
+              "length": 4
+            },
+            {
+              "id": 5,
+              "length": 4
+            },
+            {
+              "id": 153,
+              "length": 8
+            },
+            {
+              "id": 6,
+              "length": 6
+            },
+            {
+              "id": 46,
+              "length": 4
+            },
+            {
+              "id": 83,
+              "length": 1
+            },
+            {
+              "id": 98,
+              "length": 4
+            },
+            {
+              "id": 52,
+              "length": 20
+            },
+            {
+              "id": 312,
+              "length": 80
+            }
+          ]
+        }
+      ],
+      "poll_present": true
+    },
+    "dual-20mhz": {
+      "source": "verified_run_recapture",
+      "collection_limitations": [
+        "historical_flat_directory_contained_unattributed_files"
+      ],
+      "session": {
+        "id": "48da17b0-a873-4131-8626-4e3dff28ae9a",
+        "scope": "dual_5g_mld_link_attempt",
+        "channel": 36,
+        "width_mhz": 80,
+        "mld_id": 17,
+        "second_channel": 149,
+        "second_width_mhz": 20
+      },
+      "result": {
+        "script_completed": true,
+        "script_exit": 1,
+        "saved_configuration_bytes_unchanged": true,
+        "user_checkpoint_bytes_unchanged": true,
+        "output_complete": true,
+        "output_valid": true,
+        "events": [
+          {
+            "stage": "create_interface",
+            "ok": true,
+            "code": 0,
+            "detail": "observed"
+          },
+          {
+            "stage": "start_daemon",
+            "ok": true,
+            "code": 0,
+            "detail": "empty_owned_daemon"
+          },
+          {
+            "stage": "add",
+            "ok": true,
+            "code": 0,
+            "detail": "configuration_loaded"
+          },
+          {
+            "stage": "enable",
+            "ok": true,
+            "code": 0,
+            "detail": "command_accepted"
+          },
+          {
+            "stage": "add_b",
+            "ok": true,
+            "code": 0,
+            "detail": "configuration_loaded"
+          },
+          {
+            "stage": "enable_b",
+            "ok": false,
+            "code": 1,
+            "detail": "rejected"
+          },
+          {
+            "stage": "cleanup_term",
+            "ok": true,
+            "code": 0,
+            "detail": "owned_process_exited"
+          },
+          {
+            "stage": "cleanup_interface",
+            "ok": true,
+            "code": 0,
+            "detail": "removed"
+          },
+          {
+            "stage": "final_baseline",
+            "ok": true,
+            "code": 0,
+            "detail": "no_hostapd_or_ap"
+          }
+        ],
+        "adb_exit": 1
+      },
+      "after": {
+        "status": {
+          "is_running": false,
+          "band": null,
+          "bandwidth_mhz": null,
+          "bandwidth_id": null,
+          "frequency": 0,
+          "channel": 0,
+          "security": null,
+          "reported_standard": null,
+          "wifi7_requested": false,
+          "ap_instance_count": 0,
+          "phy_rate_is_estimate": true,
+          "wifi7": false,
+          "wifi6": false,
+          "phy_rate_mbps": 0
+        },
+        "links": {
+          "schema_version": 1,
+          "executor_uid": 0,
+          "state": "no_ap",
+          "ap_interface_count": 0,
+          "interfaces": [],
+          "ap_mlo_runtime": "unknown",
+          "hbs_runtime": "unknown",
+          "checks": [
+            {
+              "source": "identity",
+              "status": "ok"
+            },
+            {
+              "source": "iw_dev",
+              "status": "ok"
+            }
+          ]
+        },
+        "hostapd_pids": "",
+        "experiment_netdev_exists": false
+      },
+      "ifindex": 41,
+      "commands": {
+        "add_a": "OK\n",
+        "enable_a": "OK\n",
+        "add_b": "OK\n",
+        "enable_b": "FAIL\n"
+      },
+      "initial_native": {
+        "state": "ENABLED",
+        "freq": 5180,
+        "channel": 36,
+        "secondary_channel": 1,
+        "eht_oper_chwidth": 1,
+        "he_oper_chwidth": 1,
+        "vht_oper_chwidth": 1,
+        "vht_oper_centr_freq_seg0_idx": 42,
+        "mld_id[0]": 17,
+        "mld_link_id[0]": 0
+      },
+      "native_a": {},
+      "native_b": {},
+      "initial_kernel": {
+        "schema_version": 1,
+        "read_only": true,
+        "operation": "get_interface",
+        "executor_uid": 0,
+        "status": "observed",
+        "ifindex": 41,
+        "wiphy": 0,
+        "iftype_enum": 3,
+        "mld_addr_present": false,
+        "interface_mac_present": true,
+        "mlo_links_attribute_present": true,
+        "top_level_channel": {
+          "frequency_mhz": null,
+          "channel_width_enum": null,
+          "center_frequency1_mhz": null,
+          "center_frequency2_mhz": null
+        },
+        "links": [
+          {
+            "nested_index": 1,
+            "link_id": 0,
+            "link_mac_present": true,
+            "frequency_mhz": 5180,
+            "channel_width_enum": 3,
+            "center_frequency1_mhz": 5210,
+            "center_frequency2_mhz": null,
+            "attributes": [
+              {
+                "id": 313,
+                "length": 1
+              },
+              {
+                "id": 6,
+                "length": 6
+              },
+              {
+                "id": 38,
+                "length": 4
+              },
+              {
+                "id": 290,
+                "length": 4
+              },
+              {
+                "id": 159,
+                "length": 4
+              },
+              {
+                "id": 160,
+                "length": 4
+              }
+            ]
+          }
+        ],
+        "attributes": [
+          {
+            "id": 3,
+            "length": 4
+          },
+          {
+            "id": 4,
+            "length": 13
+          },
+          {
+            "id": 1,
+            "length": 4
+          },
+          {
+            "id": 5,
+            "length": 4
+          },
+          {
+            "id": 153,
+            "length": 8
+          },
+          {
+            "id": 6,
+            "length": 6
+          },
+          {
+            "id": 46,
+            "length": 4
+          },
+          {
+            "id": 83,
+            "length": 1
+          },
+          {
+            "id": 98,
+            "length": 4
+          },
+          {
+            "id": 52,
+            "length": 20
+          },
+          {
+            "id": 312,
+            "length": 56
+          }
+        ]
+      },
+      "dual_kernels": [
+        {},
+        {}
+      ],
+      "poll_present": false
+    }
+  }
+}

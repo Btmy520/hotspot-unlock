@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "read_only": true,
+  "operation": "get_interface",
+  "executor_uid": 0,
+  "status": "observed",
+  "ifindex": 40,
+  "wiphy": 0,
+  "iftype_enum": 3,
+  "mld_addr_present": false,
+  "interface_mac_present": true,
+  "mlo_links_attribute_present": true,
+  "top_level_channel": {
+    "frequency_mhz": null,
+    "channel_width_enum": null,
+    "center_frequency1_mhz": null,
+    "center_frequency2_mhz": null
+  },
+  "links": [
+    {
+      "nested_index": 1,
+      "link_id": 0,
+      "link_mac_present": true,
+      "frequency_mhz": 5180,
+      "channel_width_enum": 3,
+      "center_frequency1_mhz": 5210,
+      "center_frequency2_mhz": null,
+      "attributes": [
+        {
+          "id": 313,
+          "length": 1
+        },
+        {
+          "id": 6,
+          "length": 6
+        },
+        {
+          "id": 38,
+          "length": 4
+        },
+        {
+          "id": 290,
+          "length": 4
+        },
+        {
+          "id": 159,
+          "length": 4
+        },
+        {
+          "id": 160,
+          "length": 4
+        }
+      ]
+    },
+    {
+      "nested_index": 2,
+      "link_id": 1,
+      "link_mac_present": true,
+      "frequency_mhz": null,
+      "channel_width_enum": null,
+      "center_frequency1_mhz": null,
+      "center_frequency2_mhz": null,
+      "attributes": [
+        {
+          "id": 313,
+          "length": 1
+        },
+        {
+          "id": 6,
+          "length": 6
+        }
+      ]
+    }
+  ],
+  "attributes": [
+    {
+      "id": 3,
+      "length": 4
+    },
+    {
+      "id": 4,
+      "length": 13
+    },
+    {
+      "id": 1,
+      "length": 4
+    },
+    {
+      "id": 5,
+      "length": 4
+    },
+    {
+      "id": 153,
+      "length": 8
+    },
+    {
+      "id": 6,
+      "length": 6
+    },
+    {
+      "id": 46,
+      "length": 4
+    },
+    {
+      "id": 83,
+      "length": 1
+    },
+    {
+      "id": 98,
+      "length": 4
+    },
+    {
+      "id": 52,
+      "length": 20
+    },
+    {
+      "id": 312,
+      "length": 80
+    }
+  ]
+}

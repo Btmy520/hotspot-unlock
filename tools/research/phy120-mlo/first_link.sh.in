@@ -1,0 +1,180 @@
+#!/system/bin/sh
+# Dedicated single-link trial; no framework setter, saved-file edit, country override or REMOVE.
+set -u
+umask 077
+STAGE='@STAGE@'
+exec 2> "$STAGE/script-private.stderr"
+SESSION='@SESSION@'
+IFACE='@IFACE@'
+PID=''
+START=''
+INDEX=''
+PHY=''
+CREATED=0
+STARTED=0
+SOCKET=''
+ENABLE_OK=0
+emit() { printf '{"stage":"%s","ok":%s,"code":%s,"detail":"%s"}\n' "$1" "$2" "$3" "$4"; }
+fail() { emit "$1" false "$2" "$3"; exit 1; }
+runcli() { timeout 4 /vendor/bin/hostapd_cli -p "$SESSION" -i global "$@"; }
+identity_matches() {
+ [ "$(pidof hostapd 2>/dev/null)" = "$PID" ] && [ -n "$PID" ] && [ -r "/proc/$PID/stat" ] && [ "$(readlink /proc/$PID/exe)" = '/vendor/bin/hw/hostapd' ] && [ "$(awk '{print $22}' /proc/$PID/stat)" = "$START" ]
+}
+no_system_ap() {
+ /data/local/tmp/wifi7core status --json > "$STAGE/framework-status-private.out" 2> "$STAGE/framework-status-error.out" || return 1
+ grep -qE '"is_running"[[:space:]]*:[[:space:]]*false[[:space:]]*[,}]' "$STAGE/framework-status-private.out"
+}
+netdev_matches() {
+ [ -n "$INDEX" ] && [ "$(cat /sys/class/net/$IFACE/ifindex 2>/dev/null)" = "$INDEX" ] && [ "$(readlink -f /sys/class/net/$IFACE/phy80211)" = "$PHY" ]
+}
+socket_matches() {
+ [ -S "$SESSION/global" ] && [ ! -L "$SESSION/global" ] && [ "$(stat -c '%u:%d:%i' "$SESSION/global")" = "$SOCKET" ]
+}
+exclusive_interfaces() {
+ runcli raw INTERFACES > "$STAGE/interfaces-current.out" 2>&1 || return 1
+ awk -v iface="$IFACE" 'NF && $0!=iface {bad=1} END {exit bad}' "$STAGE/interfaces-current.out" || return 1
+ iw dev > "$STAGE/iw-current-private.out" 2> "$STAGE/iw-current-error.out" || return 1
+ awk '/Interface / {name=$2} /type AP$/ {print name}' "$STAGE/iw-current-private.out" > "$STAGE/ap-current.out"
+ awk -v iface="$IFACE" 'NF && $0!=iface {bad=1} END {exit bad}' "$STAGE/ap-current.out"
+}
+owned() { identity_matches && socket_matches && netdev_matches && no_system_ap && exclusive_interfaces; }
+capture_logs() {
+ if [ -n "$PID" ]; then
+  logcat -d --pid="$PID" -v brief -t 500 > "$STAGE/logcat-private.out" 2>&1
+  [ ! -f "$STAGE/daemon-private.out" ] || cat "$STAGE/daemon-private.out" >> "$STAGE/logcat-private.out"
+  # Public evidence consists only of fixed classifications, never free-form debug text or keys.
+  awk '
+  /Permission denied/ {print "permission_denied"}
+  /avc:.*denied/ {print "selinux_denial"}
+  /Failed to add link/ {print "driver_link_add_failed"}
+  /Failed to initialize driver interface/ {print "driver_initialization_failed"}
+  /Could not configure driver mode/ {print "driver_mode_rejected"}
+  /Could not set channel for kernel driver/ {print "driver_channel_rejected"}
+  /Failed to set beacon/ {print "driver_beacon_rejected"}
+  /Failed to set freq/ {print "driver_frequency_rejected"}
+  /Operation not supported/ {print "operation_not_supported"}
+  /Invalid argument/ {print "invalid_argument"}
+  /unknown configuration item/ {print "unknown_configuration_item"}
+  /errors found in configuration file/ {print "configuration_parse_failed"}
+  /AP-ENABLED/ {print "ap_enabled_event"}
+  /AP-DISABLED/ {print "ap_disabled_event"}
+  /UNINITIALIZED->/ {print "initialization_transition"}
+  /INTERFACE_DISABLED/ {print "interface_disabled_event"}
+  /MLD not supported/ {print "mld_not_supported"}
+  /Failed to initialize AIDL/ {print "aidl_initialization_failed"}
+  ' "$STAGE/logcat-private.out" | sort -u > "$STAGE/logcat-safe.out"
+ fi
+}
+cleanup() {
+ RESULT=$?
+ trap - EXIT TERM INT
+ capture_logs
+ if [ "$STARTED" -eq 1 ] && identity_matches; then
+  if owned; then
+   kill -TERM "$PID" || RESULT=1
+   for n in 1 2 3 4 5 6 7 8; do identity_matches || break; sleep 0.25; done
+   if identity_matches; then emit cleanup_term false 1 process_still_running; RESULT=1
+   else emit cleanup_term true 0 owned_process_exited; fi
+  else
+   emit cleanup_term false 1 ownership_not_confirmed
+   RESULT=1
+  fi
+ fi
+ if [ "$CREATED" -eq 1 ] && [ -e "/sys/class/net/$IFACE/ifindex" ]; then
+  if [ -z "$(pidof hostapd 2>/dev/null)" ] && no_system_ap && netdev_matches; then
+   iw dev "$IFACE" del > "$STAGE/delete.out" 2>&1
+   RC=$?
+   if [ "$RC" -eq 0 ] && [ ! -e "/sys/class/net/$IFACE" ]; then emit cleanup_interface true 0 removed
+   else emit cleanup_interface false "$RC" not_confirmed; RESULT=1; fi
+  else
+   emit cleanup_interface false 1 active_daemon_or_identity_change
+   RESULT=1
+  fi
+ fi
+ if [ -z "$(pidof hostapd 2>/dev/null)" ] && [ ! -e "/sys/class/net/$IFACE" ] && no_system_ap; then
+  emit final_baseline true 0 no_hostapd_or_ap
+ else
+  emit final_baseline false 1 inspect_required
+  RESULT=1
+ fi
+ exit "$RESULT"
+}
+[ "$(id -u)" = 0 ] || fail root 1 required
+no_system_ap || fail baseline 1 active_system_ap
+[ -z "$(pidof hostapd 2>/dev/null)" ] || fail baseline 1 active_daemon
+/data/local/tmp/wifi7core links --json > "$STAGE/links-before.out" 2> "$STAGE/links-before-error.out" || fail baseline 1 ap_snapshot_unavailable
+grep -qE '"state"[[:space:]]*:[[:space:]]*"no_ap"' "$STAGE/links-before.out" || fail baseline 1 active_ap_interface
+[ ! -e "$SESSION/global" ] && [ ! -e "/sys/class/net/$IFACE" ] && [ ! -e "$SESSION" ] || fail baseline 1 name_collision
+mkdir "$SESSION" || fail prepare 1 mkdir_failed
+chmod 770 "$SESSION" || fail prepare 1 private_storage_failed
+chown wifi:wifi "$SESSION" || fail prepare 1 private_storage_failed
+mkdir "$SESSION/link-a" || fail prepare 1 private_storage_failed
+chmod 770 "$SESSION/link-a" || fail prepare 1 private_storage_failed
+chown wifi:wifi "$SESSION/link-a" || fail prepare 1 private_storage_failed
+cp "$STAGE/link-a.conf" "$SESSION/link-a.conf" || fail prepare 1 private_storage_failed
+chmod 600 "$SESSION/link-a.conf" || fail prepare 1 private_storage_failed
+chown wifi:wifi "$SESSION/link-a.conf" || fail prepare 1 private_storage_failed
+restorecon -R "$SESSION" || fail prepare 1 private_storage_failed
+trap cleanup EXIT
+trap 'exit 1' TERM INT
+# Exactly one newly named netdev is owned by this trial.
+iw phy phy0 interface add "$IFACE" type __ap > "$STAGE/create.out" 2>&1
+RC=$?
+[ "$RC" -eq 0 ] || fail create_interface "$RC" rejected
+CREATED=1
+INDEX=$(cat "/sys/class/net/$IFACE/ifindex")
+PHY=$(readlink -f "/sys/class/net/$IFACE/phy80211")
+[ -n "$INDEX" ] && [ -n "$PHY" ] || fail create_interface 1 missing_identity
+printf '%s\n' "$INDEX" > "$STAGE/owned-ifindex"
+emit create_interface true 0 observed
+# Run the same vendor binary in the caller's domain, with a session-only socket.
+# This remains the sole IHostapd/default instance; it is not a second daemon.
+/vendor/bin/hw/hostapd -dd -g "$SESSION/global" > "$STAGE/daemon-private.out" 2>&1 < /dev/null &
+LAUNCHED=$!
+for n in 1 2 3 4 5 6 7 8 9 10; do
+ PID=$(pidof hostapd 2>/dev/null)
+ [ -n "$PID" ] && break
+ sleep 0.2
+done
+case "$PID" in ''|*' '*) fail start_daemon 1 no_unique_pid;; esac
+[ "$PID" = "$LAUNCHED" ] || fail start_daemon 1 unexpected_child
+[ "$(tr -d '\000' < /proc/$PID/attr/current)" = u:r:magisk:s0 ] || fail start_daemon 1 unexpected_domain
+START=$(awk '{print $22}' "/proc/$PID/stat")
+printf '%s %s\n' "$PID" "$START" > "$STAGE/owned-process"
+identity_matches || fail start_daemon 1 identity_mismatch
+no_system_ap || fail ownership 1 system_started
+# A process can publish its PID before the control socket is ready. Bound the wait and
+# reject replacement instead of treating this normal startup gap as ownership.
+for n in 1 2 3 4 5 6 7 8 9 10; do
+ identity_matches && no_system_ap || fail start_daemon 1 changed_during_startup
+ [ -S "$SESSION/global" ] && break
+ sleep 0.2
+done
+[ "$(awk '/^Uid:/ {print $2}' /proc/$PID/status)" = 1010 ] || fail start_daemon 1 unexpected_uid
+[ -S "$SESSION/global" ] && [ ! -L "$SESSION/global" ] || fail socket 1 invalid_type
+SOCKET=$(stat -c '%u:%d:%i' "$SESSION/global")
+case "$SOCKET" in 1010:*) ;; *) fail socket 1 unexpected_owner;; esac
+runcli ping > "$STAGE/ping.out" 2>&1
+[ "$(cat "$STAGE/ping.out")" = PONG ] || fail ping 1 no_pong
+runcli raw INTERFACES > "$STAGE/interfaces-before.out" 2>&1 || fail ownership 1 interfaces_unavailable
+[ ! -s "$STAGE/interfaces-before.out" ] || fail ownership 1 daemon_not_empty
+STARTED=1
+emit start_daemon true 0 empty_owned_daemon
+owned || fail ownership 1 changed
+runcli raw ADD "$IFACE" "config=$SESSION/link-a.conf" > "$STAGE/add.out" 2>&1
+[ "$(cat "$STAGE/add.out")" = OK ] || fail add 1 rejected
+emit add true 0 configuration_loaded
+owned || fail ownership 1 changed
+timeout 4 /vendor/bin/hostapd_cli -p "$SESSION/link-a" -i "$IFACE" enable > "$STAGE/enable.out" 2>&1
+if [ "$(cat "$STAGE/enable.out")" = OK ]; then ENABLE_OK=1; emit enable true 0 command_accepted; else emit enable false 1 rejected; fi
+sleep 0.5
+timeout 4 /vendor/bin/hostapd_cli -p "$SESSION/link-a" -i "$IFACE" status > "$STAGE/status-private.out" 2>&1
+# Only fixed non-sensitive keys leave the private capture.
+awk -F= '$1 ~ /^(state|freq|channel|secondary_channel|vht_oper_chwidth|vht_oper_centr_freq_seg0_idx|he_oper_chwidth|eht_oper_chwidth|mld_id\[[0-9]+\]|mld_link_id\[[0-9]+\])$/ {print}' "$STAGE/status-private.out" > "$STAGE/status-safe.out"
+iw dev "$IFACE" info > "$STAGE/iw-private.out" 2>&1
+sed -E '/addr |ssid |MLD address|mld_addr|bssid|BSSID|[[:xdigit:]]{2}(:[[:xdigit:]]{2}){5}/d' "$STAGE/iw-private.out" > "$STAGE/iw-safe.out"
+/data/local/tmp/hu-mlo-kernel-read-20261024 "$INDEX" 0 > "$STAGE/kernel-safe.out" 2>/dev/null
+capture_logs
+emit evidence true 0 captured_for_review
+[ "$ENABLE_OK" -eq 1 ] || exit 1
+exit 0

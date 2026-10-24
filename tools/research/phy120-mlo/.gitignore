@@ -1,0 +1,7 @@
+/sessions/
+/checks/
+/guard-build/
+/current-session.json
+/.current-session-*.tmp
+/kernel-probe/target/
+/__pycache__/
