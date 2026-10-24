@@ -57,6 +57,7 @@ public final class CapabilityQueryState {
         status = Status.IDLE;
     }
 
+    public boolean isBusy() { return inFlight; }
     public Status status() { return status; }
     public CapabilityReport report() { return report; }
     public long capturedAtMs() { return capturedAtMs; }

@@ -19,6 +19,7 @@
 mod adb;
 pub(crate) mod netlink;
 mod shell;
+pub(crate) mod wiphy;
 
 #[cfg(test)]
 pub(crate) mod mock;

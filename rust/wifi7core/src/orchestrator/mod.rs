@@ -17,6 +17,8 @@ mod error;
 mod idle_timeout;
 mod links;
 mod mlo_diagnostics;
+mod mlo_experiment;
+mod mlo_preflight;
 mod payload;
 mod stop;
 mod verify;
@@ -42,3 +44,6 @@ pub use idle_timeout::execute_idle_timeout;
 
 /// Read standard AP MLO prerequisites and AP snapshots without changing settings.
 pub use mlo_diagnostics::query_mlo_diagnostics;
+
+/// Plan and observe two-link AP MLO experiments without activating them.
+pub use mlo_experiment::execute_mlo_experiment;

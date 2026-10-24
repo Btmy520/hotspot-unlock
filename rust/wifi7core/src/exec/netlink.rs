@@ -109,7 +109,7 @@ impl Netlink {
             family: 0,
         };
         let request = attribute(CTRL_ATTR_FAMILY_NAME, b"nl80211\0")?;
-        let replies = transport.exchange(GENL_ID_CTRL, CTRL_CMD_GETFAMILY, &request, false)?;
+        let replies = transport.exchange(GENL_ID_CTRL, CTRL_CMD_GETFAMILY, &request, false, None)?;
         let reply = replies
             .first()
             .ok_or(NetlinkError::Malformed("missing family response"))?;
@@ -128,7 +128,18 @@ impl Netlink {
         attrs: &[u8],
         dump: bool,
     ) -> Result<Vec<Vec<u8>>, NetlinkError> {
-        self.exchange(self.family, command, attrs, dump)
+        self.exchange(self.family, command, attrs, dump, None)
+    }
+
+    /// Issue a fixed read whose response command must match its documented UAPI.
+    pub(crate) fn request_checked(
+        &mut self,
+        command: u8,
+        attrs: &[u8],
+        dump: bool,
+        response_command: u8,
+    ) -> Result<Vec<Vec<u8>>, NetlinkError> {
+        self.exchange(self.family, command, attrs, dump, Some(response_command))
     }
 
     fn receive(&self) -> Result<Vec<u8>, NetlinkError> {
@@ -180,6 +191,7 @@ impl Netlink {
         command: u8,
         attrs: &[u8],
         dump: bool,
+        response_command: Option<u8>,
     ) -> Result<Vec<Vec<u8>>, NetlinkError> {
         self.sequence = self.sequence.wrapping_add(1);
         let length = u32::try_from(HEADER_LEN + GENERIC_HEADER_LEN + attrs.len())
@@ -243,17 +255,7 @@ impl Netlink {
                 }
                 let payload = &message[HEADER_LEN..];
                 if kind == NLMSG_ERROR || kind == NLMSG_DONE {
-                    if !payload.is_empty() {
-                        let code = payload.get(..4).ok_or(NetlinkError::Malformed("error code"))?;
-                        let code = i32::from_ne_bytes(
-                            code.try_into()
-                                .map_err(|_| NetlinkError::Malformed("error code"))?,
-                        );
-                        if code < 0 {
-                            return Err(io::Error::from_raw_os_error(code.saturating_neg()).into());
-                        }
-                    }
-                    if kind == NLMSG_DONE {
+                    if validate_completion(kind, payload)? {
                         return Ok(result);
                     }
                     continue;
@@ -261,9 +263,7 @@ impl Netlink {
                 if kind != family {
                     continue;
                 }
-                let data = payload
-                    .get(GENERIC_HEADER_LEN..)
-                    .ok_or(NetlinkError::Malformed("generic header"))?;
+                let data = response_attributes(payload, response_command)?;
                 result.push(data.to_vec());
                 if !dump {
                     return Ok(result);
@@ -271,6 +271,35 @@ impl Netlink {
             }
         }
     }
+}
+
+// An ACK (NLMSG_ERROR with zero status) does not finish a multipart dump.
+// DONE can omit status on older kernels; an ERROR packet cannot omit its code.
+fn validate_completion(kind: u16, payload: &[u8]) -> Result<bool, NetlinkError> {
+    if !(kind == NLMSG_DONE && payload.is_empty()) {
+        let code = payload.get(..4).ok_or(NetlinkError::Malformed("error code"))?;
+        let code = i32::from_ne_bytes(
+            code.try_into()
+                .map_err(|_| NetlinkError::Malformed("error code"))?,
+        );
+        if code < 0 {
+            return Err(io::Error::from_raw_os_error(code.saturating_neg()).into());
+        }
+        if code > 0 {
+            return Err(NetlinkError::Malformed("positive completion status"));
+        }
+    }
+    Ok(kind == NLMSG_DONE)
+}
+
+fn response_attributes(payload: &[u8], expected_command: Option<u8>) -> Result<&[u8], NetlinkError> {
+    let data = payload
+        .get(GENERIC_HEADER_LEN..)
+        .ok_or(NetlinkError::Malformed("generic header"))?;
+    if expected_command.is_some_and(|command| payload[0] != command) {
+        return Err(NetlinkError::Malformed("unexpected generic response command"));
+    }
+    Ok(data)
 }
 
 #[cfg(test)]
@@ -292,5 +321,41 @@ mod tests {
         assert_eq!(parsed.len(), 2);
         assert_eq!(parsed[0].0, 51);
         assert_eq!(parsed[1].1, &[5, 6, 7, 8]);
+    }
+
+    #[test]
+    fn completion_distinguishes_ack_success_error_and_malformed_status() {
+        assert!(validate_completion(NLMSG_DONE, &[]).expect("legacy DONE"));
+        assert!(validate_completion(NLMSG_DONE, &0i32.to_ne_bytes()).expect("DONE"));
+        assert!(!validate_completion(NLMSG_ERROR, &0i32.to_ne_bytes()).expect("ACK"));
+        assert!(validate_completion(NLMSG_ERROR, &[]).is_err());
+        for kind in [NLMSG_DONE, NLMSG_ERROR] {
+            for payload in [&[0u8][..], &[0, 0, 0][..], &1i32.to_ne_bytes()[..]] {
+                assert!(matches!(
+                    validate_completion(kind, payload),
+                    Err(NetlinkError::Malformed(_))
+                ));
+            }
+            let error =
+                validate_completion(kind, &(-libc::EOPNOTSUPP).to_ne_bytes()).expect_err("negative errno");
+            assert!(
+                matches!(error, NetlinkError::Io(error) if error.raw_os_error() == Some(libc::EOPNOTSUPP))
+            );
+        }
+    }
+
+    #[test]
+    fn checked_response_rejects_another_command_and_truncated_generic_header() {
+        let mut payload = vec![3, 1, 0, 0]; // NEW_WIPHY response to GET_WIPHY.
+        payload.extend(attribute(1, &0u32.to_ne_bytes()).expect("attribute"));
+        assert_eq!(
+            response_attributes(&payload, Some(3)).expect("correct response"),
+            &payload[4..]
+        );
+        assert!(response_attributes(&payload, Some(1)).is_err());
+        assert!(response_attributes(&payload, None).is_ok());
+        for length in 0..GENERIC_HEADER_LEN {
+            assert!(response_attributes(&payload[..length], Some(3)).is_err());
+        }
     }
 }

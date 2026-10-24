@@ -9,6 +9,7 @@ use std::str::FromStr;
 
 use clap::{Args, Parser, Subcommand};
 use wifi7core::domain::idle_timeout::{IdleTimeoutDuration, IdleTimeoutRequest};
+use wifi7core::domain::mlo_experiment::{MloExperimentOperation, MloExperimentRequest, MloLinkRequest};
 use wifi7core::domain::{Band, Bandwidth, ChannelPlanner, RadioProfile, Security};
 use wifi7core::exec::{AdbExecutor, PrivilegeExecutor, ShellExecutor};
 use wifi7core::i18n::{Lang, MsgKey};
@@ -62,6 +63,9 @@ enum Commands {
 
     /// Read Root AP MLO prerequisites and AP interfaces without activating a mode.
     MloDiagnostics(CapabilitiesArgs),
+
+    /// Plan two independent 5 GHz links and read prerequisites locally as Root; never activates MLO.
+    MloExperiment(MloExperimentArgs),
 
     /// 查询指定频段与频宽的规划信道集
     Channels(ChannelsArgs),
@@ -142,6 +146,45 @@ struct CapabilitiesArgs {
     /// Path to the existing Binder bridge on the device.
     #[arg(long, default_value = DEFAULT_BRIDGE_PATH)]
     bridge_path: String,
+}
+
+#[derive(Args, Debug)]
+struct MloExperimentArgs {
+    #[command(subcommand)]
+    command: MloExperimentCommand,
+}
+
+#[derive(Subcommand, Debug)]
+enum MloExperimentCommand {
+    /// Validate requested geometry and describe future startup/recovery requirements.
+    Plan(MloExperimentOptions),
+    /// Validate geometry, then read local driver flags and SAP channel membership.
+    Preflight(MloExperimentOptions),
+}
+
+#[derive(Args, Debug)]
+struct MloExperimentOptions {
+    /// Explicit 5 GHz primary for the first link; ACS is not supported.
+    #[arg(long, value_parser = parse_mlo_integer)]
+    link_a_channel: u16,
+    /// Exact first-link width in MHz: 20, 40, 80 or 160.
+    #[arg(long, value_parser = parse_mlo_integer)]
+    link_a_width: u16,
+    /// Explicit 5 GHz primary for the second independent link.
+    #[arg(long, value_parser = parse_mlo_integer)]
+    link_b_channel: u16,
+    /// Exact second-link width in MHz: 20, 40, 80 or 160.
+    #[arg(long, value_parser = parse_mlo_integer)]
+    link_b_width: u16,
+    #[command(flatten)]
+    output: CapabilitiesArgs,
+}
+
+fn parse_mlo_integer(text: &str) -> Result<u16, &'static str> {
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err("expected an unsigned decimal integer");
+    }
+    text.parse().map_err(|_| "integer exceeds 65535")
 }
 
 #[derive(Args, Debug)]
@@ -244,8 +287,11 @@ fn main() -> ExitCode {
     }
     let executor = resolve_executor(cli.adb, cli.adb_serial);
 
-    // ShellSession merges stdout/stderr: a structured idle result must remain one JSON object.
-    let structured_idle = matches!(&cli.command, Commands::IdleTimeout(_));
+    // ShellSession merges stdout/stderr: typed failures must remain one JSON object.
+    let structured_result = matches!(
+        &cli.command,
+        Commands::IdleTimeout(_) | Commands::MloExperiment(_)
+    );
     let result = match cli.command {
         Commands::Apply(args) => run_apply(&args, lang, &*executor),
         Commands::Stop(args) => run_stop(&args, lang, &*executor),
@@ -256,6 +302,7 @@ fn main() -> ExitCode {
         Commands::Capabilities(args) => run_capabilities(&args, &*executor),
         Commands::Links(args) => run_links(&args, &*executor),
         Commands::MloDiagnostics(args) => run_mlo_diagnostics(&args, &*executor),
+        Commands::MloExperiment(args) => run_mlo_experiment(&args, &*executor, !cli.adb),
         Commands::Channels(args) => run_channels(&args, &*executor),
         Commands::IdleTimeout(args) => run_idle_timeout(&args, &*executor),
         Commands::Antisleep(_) | Commands::Watchdog(_) => Err(
@@ -266,7 +313,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            if !structured_idle {
+            if !structured_result {
                 eprintln!("{}{}", lang.msg(MsgKey::OperationFailed), e);
             }
             ExitCode::FAILURE
@@ -407,6 +454,43 @@ fn run_mlo_diagnostics(
     Ok(())
 }
 
+fn run_mlo_experiment(
+    args: &MloExperimentArgs,
+    executor: &dyn PrivilegeExecutor,
+    local_execution: bool,
+) -> Result<(), Box<dyn Error>> {
+    let (operation, options) = match &args.command {
+        MloExperimentCommand::Plan(options) => (MloExperimentOperation::Plan, options),
+        MloExperimentCommand::Preflight(options) => (MloExperimentOperation::Preflight, options),
+    };
+    let request = MloExperimentRequest {
+        link_a: MloLinkRequest {
+            primary_channel: options.link_a_channel,
+            width_mhz: options.link_a_width,
+        },
+        link_b: MloLinkRequest {
+            primary_channel: options.link_b_channel,
+            width_mhz: options.link_b_width,
+        },
+    };
+    let report = wifi7core::orchestrator::execute_mlo_experiment(
+        operation,
+        request,
+        &options.output.bridge_path,
+        executor,
+        local_execution,
+    );
+    if options.output.json {
+        println!("{}", serde_json::to_string(&report)?);
+    } else {
+        println!("{}", serde_json::to_string_pretty(&report)?);
+    }
+    match report.error {
+        Some(error) => Err(error.into()),
+        None => Ok(()),
+    }
+}
+
 fn run_links(args: &StatusArgs, executor: &dyn PrivilegeExecutor) -> Result<(), Box<dyn Error>> {
     let report = wifi7core::orchestrator::query_links(executor);
     let json = if args.json {
@@ -473,6 +557,84 @@ fn run_idle_timeout(args: &IdleTimeoutArgs, executor: &dyn PrivilegeExecutor) ->
         Ok(())
     } else {
         Err("Idle policy was not verified; inspect the structured result. / 自动关闭策略未核对通过，请查看结构化结果。".into())
+    }
+}
+
+#[cfg(test)]
+mod mlo_experiment_cli_tests {
+    use super::*;
+
+    fn arguments(operation: &str) -> Vec<&str> {
+        vec![
+            "wifi7core",
+            "mlo-experiment",
+            operation,
+            "--link-a-channel",
+            "36",
+            "--link-a-width",
+            "160",
+            "--link-b-channel",
+            "149",
+            "--link-b-width",
+            "80",
+            "--json",
+        ]
+    }
+
+    #[test]
+    fn two_explicit_links_and_read_only_operation_are_required() {
+        for operation in ["plan", "preflight"] {
+            let args = arguments(operation);
+            let cli = Cli::try_parse_from(&args).expect("complete read-only request");
+            let Commands::MloExperiment(MloExperimentArgs { command }) = cli.command else {
+                panic!("experiment expected")
+            };
+            let (actual_operation, options) = match command {
+                MloExperimentCommand::Plan(options) => ("plan", options),
+                MloExperimentCommand::Preflight(options) => ("preflight", options),
+            };
+            assert_eq!(actual_operation, operation);
+            assert_eq!((options.link_a_channel, options.link_a_width), (36, 160));
+            assert_eq!((options.link_b_channel, options.link_b_width), (149, 80));
+            assert!(options.output.json);
+            for index in [3, 5, 7, 9] {
+                let mut incomplete = args.clone();
+                incomplete.drain(index..index + 2);
+                assert!(Cli::try_parse_from(incomplete).is_err());
+            }
+        }
+        for operation in ["apply", "start", "enable", "rollback", "add-link"] {
+            assert!(Cli::try_parse_from(arguments(operation)).is_err());
+        }
+    }
+
+    #[test]
+    fn decimal_input_has_no_shell_payload_and_geometry_errors_remain_typed() {
+        for invalid in [
+            "-1", "+36", "36.0", "3e1", "0x24", " 36", "36 ", "$(id)", "36;id", "65536", "",
+        ] {
+            let mut args = arguments("preflight");
+            args[4] = invalid;
+            assert!(Cli::try_parse_from(args).is_err(), "{invalid}");
+        }
+        // Exact geometry validation belongs to the domain so JSON callers receive
+        // invalid_width/invalid_channel instead of silently rounded parameters.
+        let mut args = arguments("preflight");
+        args[6] = "100";
+        assert!(Cli::try_parse_from(args).is_ok());
+        let mut duplicate = arguments("plan");
+        duplicate.extend(["--link-a-channel", "40"]);
+        assert!(Cli::try_parse_from(duplicate).is_err());
+        let mut write_option = arguments("plan");
+        write_option.push("--apply");
+        assert!(Cli::try_parse_from(write_option).is_err());
+    }
+
+    #[test]
+    fn global_adb_is_parsed_for_structured_local_execution_rejection() {
+        let mut args = arguments("preflight");
+        args.push("--adb");
+        assert!(Cli::try_parse_from(args).expect("wrapper rejects with JSON").adb);
     }
 }
 

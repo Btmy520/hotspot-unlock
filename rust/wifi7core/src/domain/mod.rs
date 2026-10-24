@@ -44,3 +44,6 @@ pub mod idle_timeout;
 
 /// Root-only AP MLO prerequisite and AP-interface diagnostics.
 pub mod mlo_diagnostics;
+
+/// Pure two-link AP MLO geometry and read-only experiment reports.
+pub mod mlo_experiment;
