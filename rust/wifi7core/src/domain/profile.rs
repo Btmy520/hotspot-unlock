@@ -212,20 +212,26 @@ mod tests {
 
     #[test]
     fn normalize_forces_wpa3_on_6g() {
-        let p = RadioProfile {
-            band: Band::B6G,
-            security: Security::Wpa2Psk,
-            ..RadioProfile::default()
-        };
-        assert_eq!(p.normalized().security, Security::Wpa3Sae);
-
-        // 5G 不受影响
-        let q = RadioProfile {
-            band: Band::B5G,
-            security: Security::Wpa2Psk,
-            ..RadioProfile::default()
-        };
-        assert_eq!(q.normalized().security, Security::Wpa2Psk);
+        for security in [
+            Security::Open,
+            Security::Wpa2Psk,
+            Security::Wpa2Wpa3Transition,
+            Security::Wpa3Sae,
+        ] {
+            for band in [Band::B2G4, Band::B5G, Band::B6G] {
+                let profile = RadioProfile {
+                    band,
+                    security,
+                    ..RadioProfile::default()
+                };
+                let expected = if band == Band::B6G {
+                    Security::Wpa3Sae
+                } else {
+                    security
+                };
+                assert_eq!(profile.normalized().security, expected);
+            }
+        }
     }
 
     #[test]

@@ -71,6 +71,7 @@ public class MainActivity extends Activity {
 
     private TextView chipSecWpa3;
     private TextView chipSecWpa2;
+    private TextView chipSecMixed;
 
     private View layoutWifi7Toggle;
     private TextView tvWifi7SwitchStatus;
@@ -428,6 +429,7 @@ public class MainActivity extends Activity {
 
         chipSecWpa3 = findViewById(R.id.chip_sec_wpa3);
         chipSecWpa2 = findViewById(R.id.chip_sec_wpa2);
+        chipSecMixed = findViewById(R.id.chip_sec_mixed);
 
         layoutWifi7Toggle = findViewById(R.id.layout_wifi7_toggle);
         tvWifi7SwitchStatus = findViewById(R.id.tv_wifi7_switch_status);
@@ -505,22 +507,9 @@ public class MainActivity extends Activity {
         });
 
         // Security chips
-        chipSecWpa3.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                selectSecurity(RadioConfig.Security.WPA3_SAE);
-            }
-        });
-        chipSecWpa2.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (currentRadio.selectedBand == RadioConfig.Band.BAND_6G) {
-                    Toast.makeText(MainActivity.this, R.string.warn_6g_requires_wpa3, Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                selectSecurity(RadioConfig.Security.WPA2_PSK);
-            }
-        });
+        chipSecWpa2.setOnClickListener(v -> selectSecurity(RadioConfig.Security.WPA2_PSK));
+        chipSecMixed.setOnClickListener(v -> selectSecurity(RadioConfig.Security.WPA2_WPA3_MIXED));
+        chipSecWpa3.setOnClickListener(v -> selectSecurity(RadioConfig.Security.WPA3_SAE));
 
         // Wi-Fi 7 Switch
         layoutWifi7Toggle.setOnClickListener(new View.OnClickListener() {
@@ -597,7 +586,10 @@ public class MainActivity extends Activity {
     }
 
     private void selectSecurity(RadioConfig.Security sec) {
-        currentRadio.selectedSecurity = sec;
+        if (!currentRadio.selectSecurity(sec)) {
+            Toast.makeText(this, R.string.warn_6g_requires_wpa3, Toast.LENGTH_SHORT).show();
+            return;
+        }
         updateSecurityUI();
     }
 
@@ -717,9 +709,11 @@ public class MainActivity extends Activity {
     }
 
     private void updateSecurityUI() {
-        boolean allowWpa2 = currentRadio.selectedBand != RadioConfig.Band.BAND_6G;
         setChipStyle(chipSecWpa3, currentRadio.selectedSecurity == RadioConfig.Security.WPA3_SAE, true);
-        setChipStyle(chipSecWpa2, currentRadio.selectedSecurity == RadioConfig.Security.WPA2_PSK, allowWpa2);
+        setChipStyle(chipSecWpa2, currentRadio.selectedSecurity == RadioConfig.Security.WPA2_PSK,
+                RadioConfig.Security.WPA2_PSK.allowedOn(currentRadio.selectedBand));
+        setChipStyle(chipSecMixed, currentRadio.selectedSecurity == RadioConfig.Security.WPA2_WPA3_MIXED,
+                RadioConfig.Security.WPA2_WPA3_MIXED.allowedOn(currentRadio.selectedBand));
         renderLinkDraft();
     }
 
@@ -1372,19 +1366,8 @@ public class MainActivity extends Activity {
 
                 // Metric 4: Security
                 if (isRunning) {
-                    if ("wpa3".equalsIgnoreCase(sec)) {
-                        tvMetricSecurity.setText(R.string.sec_wpa3_sae);
-                        tvMetricSecDesc.setText(R.string.metric_sec_desc_wpa3);
-                    } else if ("wpa2".equalsIgnoreCase(sec)) {
-                        tvMetricSecurity.setText(R.string.sec_wpa2_psk);
-                        tvMetricSecDesc.setText(R.string.metric_sec_desc_wpa2);
-                    } else if ("open".equalsIgnoreCase(sec)) {
-                        tvMetricSecurity.setText(R.string.sec_open);
-                        tvMetricSecDesc.setText(R.string.metric_sec_desc_open);
-                    } else {
-                        tvMetricSecurity.setText(R.string.security_unknown);
-                        tvMetricSecDesc.setText(R.string.security_unconfirmed);
-                    }
+                    tvMetricSecurity.setText(RadioConfig.Security.statusLabelResource(sec));
+                    tvMetricSecDesc.setText(RadioConfig.Security.statusDescriptionResource(sec));
                 } else {
                     tvMetricSecurity.setText(R.string.placeholder_dash);
                     tvMetricSecDesc.setText(R.string.placeholder_dash);

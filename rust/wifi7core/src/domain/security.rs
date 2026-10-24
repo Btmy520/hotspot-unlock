@@ -6,7 +6,7 @@
 /// 热点安全认证模式。
 ///
 /// 映射 AOSP `SoftApConfiguration.SECURITY_TYPE_*`；
-/// 口令合规规则收敛于 [`Security::passphrase_valid`] 唯一入口。
+/// [`Security::passphrase_valid`] 仅保留项目旧 ASCII 兼容规则，不代替 Android 的口令校验。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Security {
     /// 开放网络（免密，仅调试用）
@@ -15,30 +15,34 @@ pub enum Security {
     /// WPA2-PSK (AES-CCMP)
     #[serde(rename = "wpa2")]
     Wpa2Psk,
+    /// WPA2-PSK / WPA3-SAE 混合模式，允许两类客户端连接。
+    #[serde(rename = "wpa2_wpa3", alias = "wpa3_transition")]
+    Wpa2Wpa3Transition,
     /// WPA3-SAE（6GHz 频段强制；Wi-Fi 7 推荐）
     #[serde(rename = "wpa3")]
     Wpa3Sae,
 }
 
 impl Security {
-    /// 映射 AOSP 常量：`OPEN=0`、`WPA2_PSK=1`、`WPA3_SAE=3`。
-    /// 值 2 是 `WPA3_SAE_TRANSITION`，不能用于请求纯 WPA2。
+    /// 映射 AOSP 常量：`OPEN=0`、`WPA2_PSK=1`、`WPA3_SAE_TRANSITION=2`、`WPA3_SAE=3`。
     #[must_use]
     pub const fn aosp_id(self) -> u8 {
         match self {
             Self::Open => 0,
             Self::Wpa2Psk => 1,
+            Self::Wpa2Wpa3Transition => 2,
             Self::Wpa3Sae => 3,
         }
     }
 
     /// 从 AOSP `SecurityType` 常量值反解支持的安全模式。
-    /// 混合模式等未建模类型返回 `None`，不能误报为纯 WPA2。
+    /// 未建模的安全类型返回 `None`，不能误报为纯 WPA2 或混合模式。
     #[must_use]
     pub const fn from_aosp_id(id: u8) -> Option<Self> {
         match id {
             0 => Some(Self::Open),
             1 => Some(Self::Wpa2Psk),
+            2 => Some(Self::Wpa2Wpa3Transition),
             3 => Some(Self::Wpa3Sae),
             _ => None,
         }
@@ -50,11 +54,12 @@ impl Security {
         match self {
             Self::Open => "open",
             Self::Wpa2Psk => "wpa2",
+            Self::Wpa2Wpa3Transition => "wpa2_wpa3",
             Self::Wpa3Sae => "wpa3",
         }
     }
 
-    /// 从 CLI 键名解析（对齐旧代码别名：`open/none`、`wpa2`、`wpa3`）。
+    /// 从 CLI 键名解析，混合模式同时接受 `wpa2_wpa3` 和 `wpa3_transition`。
     ///
     /// ```
     /// use wifi7core::domain::Security;
@@ -67,6 +72,7 @@ impl Security {
         match key.to_ascii_lowercase().as_str() {
             "open" | "none" => Some(Self::Open),
             "wpa2" | "wpa2-psk" => Some(Self::Wpa2Psk),
+            "wpa2_wpa3" | "wpa3_transition" => Some(Self::Wpa2Wpa3Transition),
             "wpa3" | "sae" | "wpa3-sae" => Some(Self::Wpa3Sae),
             _ => None,
         }
@@ -78,16 +84,17 @@ impl Security {
         !matches!(self, Self::Open)
     }
 
-    /// 校验口令在本模式下是否合规。
+    /// 检查口令是否符合项目原有的 ASCII 兼容规则。
     ///
-    /// 规则（IEEE 802.11i）：WPA2/WPA3 口令须为 **8..=63 个 ASCII 字符**；
-    /// 开放网络恒合法。取代旧代码 `pass == null || pass.length() < 8`
-    /// 的三段式兜底（旧逻辑还会静默回退到当前系统配置密码，见编排层处理）。
+    /// 旧规则为 **8..=63 个 ASCII 字符**，开放网络恒返回 true。
+    /// 这不是平台合法性判断：Android 支持 UTF-8 口令，发送配置时不调用本方法拒绝输入。
     #[must_use]
     pub fn passphrase_valid(self, passphrase: &str) -> bool {
         match self {
             Self::Open => true,
-            Self::Wpa2Psk | Self::Wpa3Sae => (8..=63).contains(&passphrase.len()) && passphrase.is_ascii(),
+            Self::Wpa2Psk | Self::Wpa2Wpa3Transition | Self::Wpa3Sae => {
+                (8..=63).contains(&passphrase.len()) && passphrase.is_ascii()
+            }
         }
     }
 }
@@ -98,8 +105,10 @@ mod tests {
 
     #[test]
     fn aosp_id_matches_android_security_contract() {
+        // Paired with app/.../SecurityPlatformContractTest.java's bundled SDK constants.
         assert_eq!(Security::Open.aosp_id(), 0);
         assert_eq!(Security::Wpa2Psk.aosp_id(), 1);
+        assert_eq!(Security::Wpa2Wpa3Transition.aosp_id(), 2);
         assert_eq!(Security::Wpa3Sae.aosp_id(), 3);
     }
 
@@ -107,8 +116,10 @@ mod tests {
     fn platform_readback_does_not_mislabel_transition_mode() {
         assert_eq!(Security::from_aosp_id(0), Some(Security::Open));
         assert_eq!(Security::from_aosp_id(1), Some(Security::Wpa2Psk));
-        assert_eq!(Security::from_aosp_id(2), None);
+        assert_eq!(Security::from_aosp_id(2), Some(Security::Wpa2Wpa3Transition));
         assert_eq!(Security::from_aosp_id(3), Some(Security::Wpa3Sae));
+        assert_eq!(Security::from_aosp_id(4), None);
+        assert_eq!(Security::from_aosp_id(5), None);
         assert_eq!(Security::from_aosp_id(255), None);
     }
 
@@ -117,26 +128,54 @@ mod tests {
         assert_eq!(Security::from_key("open"), Some(Security::Open));
         assert_eq!(Security::from_key("NONE"), Some(Security::Open));
         assert_eq!(Security::from_key("wpa2"), Some(Security::Wpa2Psk));
+        assert_eq!(
+            Security::from_key("WPA2_WPA3"),
+            Some(Security::Wpa2Wpa3Transition)
+        );
+        assert_eq!(
+            Security::from_key("wpa3_transition"),
+            Some(Security::Wpa2Wpa3Transition)
+        );
         assert_eq!(Security::from_key("Wpa3"), Some(Security::Wpa3Sae));
         assert_eq!(Security::from_key("sae"), Some(Security::Wpa3Sae));
         assert_eq!(Security::from_key("wpa"), None);
     }
 
     #[test]
-    fn passphrase_rules() {
+    fn legacy_ascii_passphrase_compatibility() {
         assert!(Security::Open.passphrase_valid(""));
         assert!(Security::Open.passphrase_valid("whatever"));
-        assert!(!Security::Wpa3Sae.passphrase_valid("1234567")); // 7 位，过短
-        assert!(Security::Wpa3Sae.passphrase_valid("12345678")); // 8 位，下限
-        assert!(Security::Wpa2Psk.passphrase_valid(&"a".repeat(63))); // 上限
-        assert!(!Security::Wpa2Psk.passphrase_valid(&"a".repeat(64))); // 超长
-        assert!(!Security::Wpa3Sae.passphrase_valid("密码八个字符长度")); // 非 ASCII
+        for security in [Security::Wpa2Psk, Security::Wpa2Wpa3Transition, Security::Wpa3Sae] {
+            assert!(security.requires_passphrase());
+            for invalid in ["", "1234567", &"a".repeat(64), "密码八个字符长度"] {
+                assert!(!security.passphrase_valid(invalid));
+            }
+            for valid in ["12345678", &"a".repeat(63)] {
+                assert!(security.passphrase_valid(valid));
+            }
+        }
     }
 
     #[test]
     fn key_roundtrip() {
-        for sec in [Security::Open, Security::Wpa2Psk, Security::Wpa3Sae] {
+        for sec in [
+            Security::Open,
+            Security::Wpa2Psk,
+            Security::Wpa2Wpa3Transition,
+            Security::Wpa3Sae,
+        ] {
             assert_eq!(Security::from_key(sec.key()), Some(sec));
+            let json = serde_json::to_string(&sec).expect("security JSON");
+            assert_eq!(json, format!("\"{}\"", sec.key()));
+            assert_eq!(
+                serde_json::from_str::<Security>(&json).expect("security decode"),
+                sec
+            );
         }
+        assert_eq!(
+            serde_json::from_str::<Security>("\"wpa3_transition\"").expect("alias"),
+            Security::Wpa2Wpa3Transition
+        );
+        assert!(serde_json::from_str::<Security>("\"unknown\"").is_err());
     }
 }

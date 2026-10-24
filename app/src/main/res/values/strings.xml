@@ -23,7 +23,7 @@
     <string name="metric_sec_desc_wpa3">High-strength encryption</string>
     <string name="metric_sec_desc_wpa2">Standard compatibility</string>
     <string name="metric_sec_desc_open">Open network</string>
-    <string name="metric_sec_desc_mixed">Adaptive mixed</string>
+    <string name="metric_sec_desc_mixed">WPA2-PSK or WPA3-SAE clients</string>
 
     <!-- Radio form · pending apply -->
     <string name="console_section_title">Radio form · pending apply</string>
@@ -44,8 +44,9 @@
     <string name="hint_channel_24g">2.4GHz channels 1, 6, 11 are non-overlapping with best penetration</string>
     <string name="hint_channel_6g">Lists currently usable 6 GHz hotspot primaries for this width. PSC marks preferred scanning channels, not every channel.</string>
     <string name="subheader_security">Security Mode</string>
-    <string name="chip_sec_wpa3">WPA3-SAE (Recommended)</string>
-    <string name="chip_sec_wpa2">WPA2-PSK (Compatible)</string>
+    <string name="chip_sec_wpa3">WPA3-SAE</string>
+    <string name="chip_sec_wpa2">WPA2-PSK</string>
+    <string name="chip_sec_mixed">WPA2/WPA3\nMixed</string>
     <string name="wifi7_toggle_title">Wi-Fi 7 Protocol (802.11be)</string>
     <string name="wifi7_toggle_desc">Request 802.11be; verify the result through client association.</string>
     <string name="wifi7_status_enabled">Requested</string>
@@ -64,7 +65,7 @@
     <string name="warn_6g_locked">6 GHz is locked by Qualcomm firmware regulations on this device.</string>
     <string name="warn_320m_locked">320 MHz requires 6 GHz band, which is currently unavailable.</string>
     <string name="warn_bw_unsupported">Current band does not support %1$d MHz bandwidth.</string>
-    <string name="warn_6g_requires_wpa3">6 GHz band strictly requires WPA3-SAE security.</string>
+    <string name="warn_6g_requires_wpa3">6 GHz requires pure WPA3-SAE. WPA2 and mixed mode are unavailable.</string>
     <string name="warn_shizuku_not_found">Shizuku not found. Please install Shizuku first.</string>
     <string name="warn_shizuku_permission">Shizuku permission not granted. Unable to execute privileged commands.</string>
 
@@ -114,7 +115,7 @@
     <string name="sec_wpa3_sae">WPA3-SAE</string>
     <string name="sec_wpa2_psk">WPA2-PSK</string>
     <string name="sec_open">Open</string>
-    <string name="sec_mixed">WPA2/WPA3</string>
+    <string name="sec_mixed">WPA2/WPA3 Mixed</string>
     <string name="security_unknown">Unknown</string>
     <string name="security_unconfirmed">Security type not confirmed</string>
 

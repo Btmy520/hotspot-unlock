@@ -227,16 +227,20 @@ mod tests {
     use crate::exec::Output;
 
     #[test]
-    fn device_security_fields_distinguish_psk_from_unmodeled_transition() {
+    fn device_security_fields_distinguish_psk_transition_and_sae() {
         let psk = HotspotState::parse(include_str!("../tests/fixtures/softap-security-wpa2.txt"));
         assert_eq!(psk.security, Some(Security::Wpa2Psk));
         let transition =
             HotspotState::parse(include_str!("../tests/fixtures/softap-security-transition.txt"));
-        assert_eq!(transition.security, None);
+        assert_eq!(transition.security, Some(Security::Wpa2Wpa3Transition));
         assert!(transition
             .to_json()
             .expect("status JSON")
-            .contains("\"security\": null"));
+            .contains("\"security\": \"wpa2_wpa3\""));
+        assert_eq!(
+            HotspotState::parse("SecurityType = 3").security,
+            Some(Security::Wpa3Sae)
+        );
         assert_eq!(HotspotState::parse("SecurityType = 255").security, None);
     }
 

@@ -38,24 +38,50 @@ public class RadioConfig {
     }
 
     public enum Security {
-        WPA3_SAE("wpa3"),
-        WPA2_PSK("wpa2");
+        WPA2_PSK("wpa2", R.string.chip_sec_wpa2, R.string.sec_wpa2_psk, R.string.metric_sec_desc_wpa2),
+        WPA2_WPA3_MIXED("wpa2_wpa3", R.string.chip_sec_mixed, R.string.sec_mixed, R.string.metric_sec_desc_mixed),
+        WPA3_SAE("wpa3", R.string.chip_sec_wpa3, R.string.sec_wpa3_sae, R.string.metric_sec_desc_wpa3);
 
+        private static final String OPEN_KEY = "open";
         public final String key;
+        private final int choiceLabel;
+        private final int statusLabel;
+        private final int statusDescription;
 
-        Security(String key) {
+        Security(String key, int choiceLabel, int statusLabel, int statusDescription) {
             this.key = key;
+            this.choiceLabel = choiceLabel;
+            this.statusLabel = statusLabel;
+            this.statusDescription = statusDescription;
         }
 
         public String getDisplayName(Context context) {
-            if (context == null) {
-                return key.toUpperCase();
+            return context == null ? key.toUpperCase(java.util.Locale.ROOT) : context.getString(choiceLabel);
+        }
+
+        /** 6 GHz permits pure SAE; transition mode still permits WPA2 clients. */
+        public boolean allowedOn(Band band) {
+            return band != null && (band != Band.BAND_6G || this == WPA3_SAE);
+        }
+
+        /** Stored drafts and CLI commands use one canonical key per security mode. */
+        public static Security fromKey(String key) {
+            for (Security mode : values()) {
+                if (mode.key.equals(key)) return mode;
             }
-            if (this == WPA3_SAE) {
-                return context.getString(R.string.chip_sec_wpa3);
-            } else {
-                return context.getString(R.string.chip_sec_wpa2);
-            }
+            return null;
+        }
+
+        public static int statusLabelResource(String key) {
+            Security mode = fromKey(key);
+            if (mode != null) return mode.statusLabel;
+            return OPEN_KEY.equals(key) ? R.string.sec_open : R.string.security_unknown;
+        }
+
+        public static int statusDescriptionResource(String key) {
+            Security mode = fromKey(key);
+            if (mode != null) return mode.statusDescription;
+            return OPEN_KEY.equals(key) ? R.string.metric_sec_desc_open : R.string.security_unconfirmed;
         }
     }
 
@@ -83,17 +109,23 @@ public class RadioConfig {
     /** Restore only a complete, valid UI draft. This does not issue any device command. */
     public boolean restoreDraft(String bandKey, int width, int channel, String securityKey, boolean enabled) {
         Band band = null;
-        Security security = null;
+        Security security = Security.fromKey(securityKey);
         for (Band item : Band.values()) if (item.key.equals(bandKey)) band = item;
-        for (Security item : Security.values()) if (item.key.equals(securityKey)) security = item;
         if (band == null || security == null || !getAvailableBandwidths(band).contains(width)
                 || channel < 0 || channel > 233 || (band == Band.BAND_24G && channel > 14)
-                || (band == Band.BAND_6G && security != Security.WPA3_SAE)) return false;
+                || !security.allowedOn(band)) return false;
         selectedBand = band;
         selectedBandwidth = width;
         selectedChannel = channel;
         selectedSecurity = security;
         wifi7Enabled = enabled;
+        return true;
+    }
+
+    /** Reject a disallowed selection without changing the current draft. */
+    public boolean selectSecurity(Security security) {
+        if (security == null || !security.allowedOn(selectedBand)) return false;
+        selectedSecurity = security;
         return true;
     }
 
@@ -125,6 +157,9 @@ public class RadioConfig {
     }
 
     public String buildShellCommand(Context context) {
+        if (selectedSecurity == null || !selectedSecurity.allowedOn(selectedBand)) {
+            throw new IllegalStateException("Security mode is not allowed on the selected band");
+        }
         String lang = context != null && "zh".equals(context.getResources().getConfiguration().getLocales().get(0).getLanguage()) ? "zh" : "en";
         return String.format(java.util.Locale.ROOT,
                 "/data/local/tmp/wifi7core apply --band %s --width %d --channel %d --sec %s --be %s --lang %s",

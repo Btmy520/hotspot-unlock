@@ -23,7 +23,7 @@
     <string name="metric_sec_desc_wpa3">高强度认证加密</string>
     <string name="metric_sec_desc_wpa2">标准兼容加密</string>
     <string name="metric_sec_desc_open">无密码开放网络</string>
-    <string name="metric_sec_desc_mixed">自适应混合加密</string>
+    <string name="metric_sec_desc_mixed">兼容 WPA2-PSK 与 WPA3-SAE 客户端</string>
 
     <!-- RF Tuning Console -->
     <string name="console_section_title">射频表单 · 待应用</string>
@@ -44,8 +44,9 @@
     <string name="hint_channel_24g">2.4GHz 推荐信道 1、6、11，互不干扰穿透力最强</string>
     <string name="hint_channel_6g">列出当前频宽下设备可用的 6 GHz 热点主信道；PSC 仅标记首选扫描信道，并非全部信道。</string>
     <string name="subheader_security">安全认证方式 (Security)</string>
-    <string name="chip_sec_wpa3">WPA3-SAE (强化推荐)</string>
-    <string name="chip_sec_wpa2">WPA2-PSK (标准兼容)</string>
+    <string name="chip_sec_wpa3">WPA3-SAE</string>
+    <string name="chip_sec_wpa2">WPA2-PSK</string>
+    <string name="chip_sec_mixed">WPA2/WPA3\n混合</string>
     <string name="wifi7_toggle_title">Wi-Fi 7 协议 (802.11be)</string>
     <string name="wifi7_toggle_desc">请求启用 802.11be；以终端关联结果验证是否生效</string>
     <string name="wifi7_status_enabled">请求开启</string>
@@ -64,7 +65,7 @@
     <string name="warn_6g_locked">当前机型固件受高通底层监管锁定，6 GHz 频段暂不可用</string>
     <string name="warn_320m_locked">320 MHz 仅支持 6 GHz 频段，当前不可用</string>
     <string name="warn_bw_unsupported">当前频段不支持 %1$d MHz 频宽</string>
-    <string name="warn_6g_requires_wpa3">6 GHz 频段强制要求 WPA3-SAE 安全认证</string>
+    <string name="warn_6g_requires_wpa3">6 GHz 仅支持纯 WPA3-SAE，不能使用 WPA2 或混合模式。</string>
     <string name="warn_shizuku_not_found">未找到 Shizuku，请先安装 Shizuku</string>
     <string name="warn_shizuku_permission">未获得 Shizuku 授权，无法执行高权限指令</string>
 

@@ -24,18 +24,18 @@ use wifi7core::status::HotspotState;
 #[command(
     name = "wifi7core",
     version,
-    about = "hotspot unlock Native Core Engine (OPPO / OnePlus / Qualcomm)"
+    about = "hotspot unlock core (OPPO / OnePlus / Qualcomm)"
 )]
 struct Cli {
     /// 强制界面与日志语言 (zh | en)
     #[arg(long, global = true)]
     lang: Option<String>,
 
-    /// 使用 PC 端 ADB 远程执行器（替代本机 Shell 执行器）
+    /// PC ADB 执行，替代本机 Shell
     #[arg(long, global = true)]
     adb: bool,
 
-    /// 指定 ADB 设备序列号（多设备环境用，如 359a1c59）
+    /// ADB 设备序列号（多设备选择）
     #[arg(long, global = true)]
     adb_serial: Option<String>,
 
@@ -56,22 +56,22 @@ enum Commands {
     /// 查询当前热点射频状态
     Status(StatusArgs),
 
-    /// Read actual client PHY samples locally (Root required).
+    /// Local Root: read actual client PHY samples.
     Clients(StatusArgs),
 
-    /// Read-only framework/driver capability diagnostics (never activates MLO/HBS).
+    /// Read-only framework/driver capabilities; no MLO/HBS activation.
     Capabilities(CapabilitiesArgs),
 
-    /// Observe current AP-role interfaces locally (Root required; not MLO evidence).
+    /// Local Root AP-interface snapshot; not MLO evidence.
     Links(StatusArgs),
 
-    /// Read Root AP MLO prerequisites and AP interfaces without activating a mode.
+    /// Root AP MLO prerequisites/interfaces; no activation.
     MloDiagnostics(CapabilitiesArgs),
 
-    /// Plan two independent 5 GHz links and read prerequisites locally as Root; never activates MLO.
+    /// Plan/preflight two independent 5 GHz links (local Root); no MLO activation.
     MloExperiment(MloExperimentArgs),
 
-    /// Save/check a Root-private configuration checkpoint; never restores or activates MLO.
+    /// Save/check Root-private config; no restore or MLO activation.
     MloCheckpoint(MloCheckpointArgs),
 
     /// Saved idle-flag transaction (local Root).
@@ -80,13 +80,13 @@ enum Commands {
     /// 查询指定频段与频宽的规划信道集
     Channels(ChannelsArgs),
 
-    /// Read/change only saved idle-shutdown policy; does not restart the hotspot.
+    /// Read/set saved idle-shutdown policy; no hotspot restart.
     IdleTimeout(IdleTimeoutArgs),
 
     /// Deprecated: use idle-timeout; never changes policy.
     Antisleep(AntiSleepArgs),
 
-    /// Deprecated: no watchdog loop or policy writes are performed
+    /// Deprecated: no watchdog loop or policy writes.
     Watchdog(WatchdogArgs),
 }
 
@@ -110,7 +110,7 @@ struct ApplyArgs {
     #[arg(short, long, default_value_t = 0)]
     channel: u8,
 
-    /// 安全加密认证协议: open | wpa2 | wpa3
+    /// Security: open | wpa2 | `wpa2_wpa3` | wpa3
     #[arg(short, long, visible_alias = "security", default_value = "wpa3")]
     sec: String,
 
@@ -124,7 +124,7 @@ struct ApplyArgs {
     )]
     be: bool,
 
-    /// 热点密码 (至少 8 位，未指定时沿用当前配置)
+    /// Passphrase; omit to keep current.
     #[arg(short = 'p', long, visible_alias = "password")]
     pass: Option<String>,
 
@@ -166,9 +166,9 @@ struct MloExperimentArgs {
 
 #[derive(Subcommand, Debug)]
 enum MloExperimentCommand {
-    /// Validate requested geometry and describe future startup/recovery requirements.
+    /// Validate geometry and future startup/recovery requirements.
     Plan(MloExperimentOptions),
-    /// Validate geometry, then read local driver flags and SAP channel membership.
+    /// Check geometry; read local driver flags/SAP channel membership.
     Preflight(MloExperimentOptions),
 }
 
@@ -211,7 +211,7 @@ enum MloCheckpointCommand {
     Status(CapabilitiesArgs),
     /// Compare saved config/checkpoint; no writes.
     Check(CapabilitiesArgs),
-    /// Remove only a valid checkpoint owned by this app; no hotspot changes.
+    /// Remove this app's valid checkpoint only; no hotspot change.
     Discard(CapabilitiesArgs),
 }
 
@@ -245,7 +245,7 @@ struct ChannelsArgs {
     )]
     width: u16,
 
-    /// Query current SAP availability instead of only the standard channel plan.
+    /// Query current SAP channels instead of the static plan.
     #[arg(long)]
     device: bool,
 
@@ -262,9 +262,9 @@ struct IdleTimeoutArgs {
 
 #[derive(Subcommand, Debug)]
 enum IdleTimeoutCommand {
-    /// Read saved configuration and independently observe the active policy.
+    /// Read saved and active idle policies independently.
     Status(IdleTimeoutStatusArgs),
-    /// Save the flag and an optional explicit duration, preserving other settings.
+    /// Save flag/optional duration; keep other settings.
     Set(IdleTimeoutSetArgs),
 }
 
@@ -280,10 +280,10 @@ struct IdleTimeoutStatusArgs {
 
 #[derive(Args, Debug)]
 struct IdleTimeoutSetArgs {
-    /// Explicit boolean; duration is preserved unless --timeout-ms is supplied.
+    /// Explicit boolean; keep duration unless --timeout-ms is set.
     #[arg(long, action = clap::ArgAction::Set)]
     enabled: bool,
-    /// Omit to preserve; -1 requests system default; otherwise 60000..86400000 ms.
+    /// Omit: keep; -1: system default; else 60000..86400000 ms.
     #[arg(long, allow_hyphen_values = true)]
     timeout_ms: Option<IdleTimeoutDuration>,
     #[command(flatten)]
@@ -376,7 +376,7 @@ fn run_apply(args: &ApplyArgs, lang: Lang, executor: &dyn PrivilegeExecutor) -> 
 
     let security = Security::from_key(&args.sec).ok_or_else(|| {
         format!(
-            "unsupported security: '{}' (expected: open, wpa2, wpa3)",
+            "unsupported security: '{}' (open, wpa2, wpa2_wpa3, wpa3)",
             args.sec
         )
     })?;
@@ -743,6 +743,27 @@ mod mlo_experiment_cli_tests {
         let mut args = arguments("preflight");
         args.push("--adb");
         assert!(Cli::try_parse_from(args).expect("wrapper rejects with JSON").adb);
+    }
+}
+
+#[cfg(test)]
+mod security_cli_tests {
+    use super::*;
+
+    #[test]
+    fn secured_modes_and_transition_alias_reach_the_domain_parser() {
+        for (key, expected) in [
+            ("wpa2", Security::Wpa2Psk),
+            ("wpa2_wpa3", Security::Wpa2Wpa3Transition),
+            ("wpa3_transition", Security::Wpa2Wpa3Transition),
+            ("wpa3", Security::Wpa3Sae),
+        ] {
+            let cli = Cli::try_parse_from(["wifi7core", "apply", "--sec", key]).expect("security flag");
+            let Commands::Apply(options) = cli.command else {
+                panic!("apply expected")
+            };
+            assert_eq!(Security::from_key(&options.sec), Some(expected));
+        }
     }
 }
 

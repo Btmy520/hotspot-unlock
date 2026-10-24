@@ -129,15 +129,45 @@ mod tests {
     use crate::domain::{Band, Bandwidth, Security};
 
     #[test]
-    fn wpa2_request_uses_psk_not_sae_transition() {
+    fn secured_modes_keep_distinct_android_ids_and_passphrases() {
+        for (security, expected_id) in [
+            (Security::Wpa2Psk, 1),
+            (Security::Wpa2Wpa3Transition, 2),
+            (Security::Wpa3Sae, 3),
+        ] {
+            let profile = RadioProfile {
+                security,
+                ..RadioProfile::default()
+            };
+            // Android accepts UTF-8; do not turn the legacy ASCII helper into a transport gate.
+            for passphrase in [
+                None,
+                Some("sample-password".to_owned()),
+                Some("密码八个字符长度".to_owned()),
+            ] {
+                let payload = ApplyPayload::from_profile(&profile, &[36, 40, 44, 48], passphrase.clone())
+                    .expect("valid secured profile");
+                let value = serde_json::to_value(BridgeRequest::Apply(payload)).expect("apply JSON");
+                assert_eq!(value["security"], expected_id);
+                assert_eq!(
+                    value["passphrase"],
+                    serde_json::to_value(passphrase).expect("passphrase JSON")
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn normalized_six_ghz_transition_request_sends_sae_only() {
         let profile = RadioProfile {
-            security: Security::Wpa2Psk,
+            band: Band::B6G,
+            security: Security::Wpa2Wpa3Transition,
             ..RadioProfile::default()
-        };
-        let payload =
-            ApplyPayload::from_profile(&profile, &[36, 40, 44, 48], None).expect("valid WPA2 profile");
-        let value = serde_json::to_value(BridgeRequest::Apply(payload)).expect("apply JSON");
-        assert_eq!(value["security"], 1);
+        }
+        .normalized();
+        let payload = ApplyPayload::from_profile(&profile, &[1, 5, 9, 13, 17, 21, 25, 29], None)
+            .expect("normalized six GHz");
+        assert_eq!(payload.security, 3);
     }
 
     #[test]
