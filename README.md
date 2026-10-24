@@ -2,6 +2,8 @@
 
 原项目名 wifi7hotspot；应用显示名称统一为 `hotspot unlock`。目录、Android 包名和 `wifi7core` 命令保持兼容。当前开发基线与历史文档差异见 [项目接手说明](docs/PROJECT-STATUS.md)。
 
+1.7.0 新增 Root 私密保存配置检查点（保存／查看／校验／清除），以及只发送 PING 的原生控制通道检查，入口继续放在调试中心。完整副本仅留在手机 Root 私有目录，报告脱敏；自动恢复和 MLO/HBS 启动仍未实现。详见 [1.7.0 设计](docs/tasks/DESIGN-APP-MLO-CHECKPOINT-20261024.md) 与 [验证报告](docs/tasks/REPORT-APP-MLO-CHECKPOINT-20261024.md)。
+
 1.6.0 将分散的诊断和日志入口收进默认折叠的调试中心，新增 Root 专用双 5 GHz AP MLO 实验计划与只读预检。两条链路独立校验频宽、主信道和频谱重叠；驱动 MLO 标志、命令声明及当前 SAP 信道分别展示。此版本不执行 MLD/link 创建或恢复，也不表示 HBS 已启用。详见 [1.6.0 报告](docs/tasks/REPORT-APP-MLO-EXPERIMENT-20261024.md)。
 
 1.5.0 新增 Root 专用“MLO / 热点链路诊断”，分别读取系统热点声明、标准 Wi-Fi/hostapd 接口版本和当前 AP 接口快照；部分失败独立显示，未取得的运行证据保持未知。PHY120 当前标准接口均为 v1，系统未报告热点 MLO。实现与验证范围见 [1.5.0 报告](docs/tasks/REPORT-APP-MLO-DIAGNOSTICS-20261023.md)。

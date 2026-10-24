@@ -1,5 +1,7 @@
 # hotspot unlock (OPPO Find X7 Ultra) 会话核心上下文与交接文档
 
+> **2026-10-24 当前 1.7.0**：独立 App 已有 Root 双链路预检、统一调试面板及私密保存配置检查点；可保存／查看／逐字节校验／清除，不能自动恢复或启动 MLO/HBS。当前 PHY120 实测系统为 Android 16。以 [最新检查点报告](docs/tasks/REPORT-APP-MLO-CHECKPOINT-20261024.md) 为准，以下旧实验描述不代表当前产品能力。
+
 > **2026-10-22 接手说明**：项目及应用显示名已统一为 `hotspot unlock`，包名和目录不变。当前基线与文档差异见 [PROJECT-STATUS.md](docs/PROJECT-STATUS.md)。下文旧 MLO、Android 14、2882 Mbps 和 BDF 归因不能作为当前实现或已验证事实。
 
 > **2026-10-19 最新 6 GHz 测试**：完整信道模型与查询兼容已部署；Root 20 MHz 启动请求因当前 SAP 6 GHz 列表为空，在写入前拒绝。5 GHz 161／80 MHz 与 USB 共享保持，实际 6 GHz 发射尚未实现。详见 `docs/tasks/REPORT-6GHZ-CHANNELS-STARTUP-20261019.md`。
