@@ -98,11 +98,17 @@ and diagnostic sanitization/strict JSON parsing.
 
 These 10 checks are saved in `test_runner.py` and can be rerun with
 `python3 test_runner.py`. Together with 15 result-evaluator tests and two recorded
-kernel-fixture tests, this directory contains 27 host-only Python tests. Run the
-whole suite here with `python3 -m unittest discover -p 'test_*.py'`. The 27-test
+kernel-fixture tests, the original runner suite contains 27 host-only Python
+tests. The Root tracing work adds 15 tests in test_kernel_trace.py, for 42 in
+this directory. Run the whole suite here with `python3 -m unittest discover -p 'test_*.py'`. The 27-test
 total does not include the separate Rust kernel-reader tests or Java compilation.
 
-The tests used temporary local files and mocked device responses. This revised
-runner has **not received a device regression run**. Earlier native experiments
-used an earlier runner and cannot validate this revision. No new ADB call,
-session generation, or device experiment was performed for this refactor.
+The host tests use temporary files and mocked responses. The original refactor
+was delivered without a new device run. The following runtime investigation
+then exercised one same-netdev MLO failure and one independent-AP channel
+mismatch with normal cleanup; saved configuration and checkpoint bytes were
+unchanged. The latter used the rebuilt 120-second trial / 75-second TERM grace
+guard and the shared 225-second host wait. Timeout and interruption paths have
+not received complete device fault-injection coverage. Final diagnostic-only
+collector changes have host coverage; they were not a new radio experiment.
+See docs/tasks/REPORT-MLO-RUNTIME-20261024.md from the repository root.
