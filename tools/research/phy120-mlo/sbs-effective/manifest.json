@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "purpose": "observe_effective_sbs_during_fixed_root_reload_trial",
+  "device_family": "PHY120",
+  "root_only": true,
+  "executor_uid_required": 0,
+  "module": {
+    "name": "qca_cld3_kiwi_v2",
+    "load_path": "/vendor/lib/modules/qca_cld3_kiwi_v2.ko",
+    "host_preflight_hash_path": "/vendor_dlkm/lib/modules/qca_cld3_kiwi_v2.ko",
+    "sha256": "e600a28ee8c4f5e3dd50b33237c278f776cce3d7d2cb4a58dde0e570f8825185",
+    "loaded_build_id": "1baf6ae581cd9c2716cc2b424818b3fa4ed11dbe",
+    "build_id_check": "policy-reader loaded-module gate at configuration readback",
+    "insmod_extra_arguments": [],
+    "force_unload": false
+  },
+  "configuration": {
+    "path": "/mnt/vendor/persist/wlan/WCNSS_qcom_cfg.ini",
+    "original_sha256": "015879dc234594e7c2ea2cb8ec7fa58e2f1cdd909dc8c2b651414fd10e67e4d7",
+    "candidate_sha256": "979f7c7abd766510e50ff042b73905d8337865a573c745ecf58e5f7f7d63753f",
+    "key": "enable_sbs",
+    "original": 0,
+    "candidate": 1,
+    "changed_bytes": 1,
+    "application": "temporary_bind_mount",
+    "in_place_edit": false,
+    "required_restored_store_value": 0
+  },
+  "phases": [
+    "baseline-reload",
+    "candidate-runtime",
+    "restored"
+  ],
+  "timeouts_seconds": {
+    "remote_term": 300,
+    "remote_kill_grace": 180,
+    "host_execution_wait": 510
+  },
+  "trace": {
+    "root": "/sys/kernel/tracing",
+    "private_instance": true,
+    "buffer_size_kib": 128,
+    "changes_global_tracing": false,
+    "registration": "module-qualified_pending_after_unload_before_insmod",
+    "remove_before_every_unload": true,
+    "probes": [
+      {
+        "event": "init_before",
+        "kind": "entry",
+        "symbol": "policy_mgr_init_sbs_fw_config",
+        "function_offset": "0x20",
+        "section_offset": "0x15d450",
+        "instruction_bytes": "08c06339",
+        "instruction": "0x15d450: ldrb     w8, [x0, #0x8f0]",
+        "fields": "policy_sbs=+2288(%x0):u8 initial_fw=%x20:u32 current_fw=+1580(%x0):u32",
+        "definition": "p:{group}/init_before qca_cld3_kiwi_v2:policy_mgr_init_sbs_fw_config+0x20 policy_sbs=+2288(%x0):u8 initial_fw=%x20:u32 current_fw=+1580(%x0):u32"
+      },
+      {
+        "event": "init_after",
+        "kind": "entry",
+        "symbol": "policy_mgr_init_sbs_fw_config",
+        "function_offset": "0x58",
+        "section_offset": "0x15d488",
+        "instruction_bytes": "682e46b9",
+        "instruction": "0x15d488: ldr      w8, [x19, #0x62c]",
+        "fields": "policy_sbs=+2288(%x19):u8 initial_fw=%x20:u32 current_fw=+1580(%x19):u32",
+        "definition": "p:{group}/init_after qca_cld3_kiwi_v2:policy_mgr_init_sbs_fw_config+0x58 policy_sbs=+2288(%x19):u8 initial_fw=%x20:u32 current_fw=+1580(%x19):u32"
+      },
+      {
+        "event": "capable_snapshot",
+        "kind": "entry",
+        "symbol": "policy_mgr_is_hw_sbs_capable",
+        "function_offset": "0x1c",
+        "section_offset": "0x15a50c",
+        "instruction_bytes": "08bc5839",
+        "instruction": "0x15a50c: ldrb     w8, [x0, #0x62f]",
+        "fields": "policy_sbs=+2288(%x0):u8 current_fw=+1580(%x0):u32",
+        "definition": "p:{group}/capable_snapshot qca_cld3_kiwi_v2:policy_mgr_is_hw_sbs_capable+0x1c policy_sbs=+2288(%x0):u8 current_fw=+1580(%x0):u32"
+      },
+      {
+        "event": "capable_ret",
+        "kind": "return",
+        "symbol": "policy_mgr_is_hw_sbs_capable",
+        "fields": "supported=$retval:u8",
+        "definition": "r:{group}/capable_ret qca_cld3_kiwi_v2:policy_mgr_is_hw_sbs_capable supported=$retval:u8"
+      }
+    ]
+  },
+  "pending_registration_validation": {
+    "verified": true,
+    "attempt": "attempt-1",
+    "date": "2026-10-24",
+    "observed_phases": [
+      "baseline-reload",
+      "candidate-runtime"
+    ],
+    "early_initialization_hits_observed": true,
+    "phase_capture_quality_ok": [
+      true,
+      true
+    ],
+    "whole_trial_succeeded": false,
+    "whole_trial_exit": 1,
+    "restored_phase_trace_available": false,
+    "limitation": "Registration and phase hits verified on this kernel; attempt-1 did not complete the three-phase measurement. No later attempt result is asserted here."
+  },
+  "outputs": {
+    "public_report": "checks/effective.json",
+    "private_directory": "private",
+    "publish_private_directory": false,
+    "summary_on_quality_failure": null,
+    "raw_trace_prefixes_exported": false
+  },
+  "semantics": {
+    "policy_sbs": "policy context bool, not config-store text",
+    "initial_fw": "initialization input word",
+    "current_fw": "driver configuration cache, not independent hardware readback",
+    "supported": "driver combined SBS-capability result",
+    "bit26_expression": "(word >> 26) & 1",
+    "desired_pending_word_observed": false,
+    "cross_thread_call_pairing_claimed": false,
+    "independent_hardware_readback": false,
+    "hbs_or_mlo_verified": false
+  },
+  "dependencies": [
+    "../sbs-switch/run_trial.py",
+    "../policy-reader/collect_policy_config.py",
+    "../policy-reader/target/aarch64-unknown-linux-musl/release/hu-root-policy-read"
+  ],
+  "static_evidence_document": "FIELD-AUDIT.md"
+}
