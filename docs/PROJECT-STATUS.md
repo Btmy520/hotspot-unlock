@@ -147,3 +147,14 @@ PHY120 的 keep 全流程 14 步通过，所有 write_attempted=false，完整�
 全部设备实验已清理，最终无AP/daemon/socket，国家码CN和SELinux Enforcing保持，用户检查点与保存配置完整比对通过。App仍1.8.0/code10，产品core799984字节未变。新增隔离研究工具及独立证据评估，修正旧采集平目录残留风险；最后runner/guard可读性重构未做新真机激活回归。
 
 下一轮围绕第二条START_AP实际link ID/ACK及Qualcomm SAP/vdev映射定位-114；扫描事件分派另有静态疑点，15秒未完成不等于永久卡死。完整结果、限制、代码位置及验证见[真机开启研究报告](tasks/REPORT-MLO-ACTIVATION-20261024.md)。
+
+
+## Root运行时定位与独立双AP对照（2026-10-24）
+
+本轮Root kprobe实测明确：同netdev的第二条START_AP请求link1已抵达QCA，但仍选择vdev2/SAP link0，命中已有beacon分支并返回-114。不是cfg80211丢失link ID，不能通过跳过已有beacon检查补齐MLD生命周期。
+
+两个独立AP的对照成功取得不同vdev2/3和两接口ENABLED；但第二份149/20配置实际落在36/20，两接口native/kernel均5180/20，未得到双高频。SCC/信道策略具体分支仍待定位，不能据此判定硬件不支持HBS。
+
+新增可移除内核探针、只跟踪自有子进程的Rust Netlink观察器、双AP对照及主机回归。观察器真机仅只读self-test通过，hostapd模式未验收。63项Python与7项Rust通过，1项主机ptrace集成忽略，fmt/Clippy/ARM64及guard构建通过。两次真机实验正常失败收尾，保存配置/checkpoint保持，临时资源已清理，CN/Enforcing保持。
+
+正式仓库已导入上轮2ef51e3/0c5787a；产品仍1.8.0/code10，core799984字节，MLO/HBS仍未实现。下一轮定位149→36的信道重选，继续查不同vdev加入共同AP MLD的有效入口及成对销毁，再考虑App接入。详见[Root运行时研究报告](tasks/REPORT-MLO-RUNTIME-20261024.md)。
