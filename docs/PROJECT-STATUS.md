@@ -38,7 +38,7 @@ Rust 门禁：`cargo fmt --all -- --check`、`cargo clippy --all-targets -- -D w
 1. `context-summary.md`、旧实施报告及 `REWRITE_ANALYSIS.md` 存在已被后续报告纠正的“2882 实测”、MLO 成功、BDF 硬件锁死等说法。BDF/OTP 根因未由现有运行证据证明；读取时优先采用最新报告与实际代码，历史原文保留。
 2. 6 GHz 深层研究已有静态分支定位，缺活跃驱动对象、选表、power type、请求 mask 等关联运行证据。标准信道补全不等于设备解锁；Root 也不自动补齐能力。
 3. 历史独立补丁取消了完整 dumpsys 周期采集，但当前 MainActivity 仍有 15 秒 status 轮询。不能把未合入补丁当当前功能；完整 dumpsys 可能更新诊断队列，后续可单独评估。
-4. `windows/一键开启6GHz热点.bat` 使用兼容别名 `wifi7.sh 6g`，但经普通 adb shell 执行，缺少直接 Root 通道，且未核退出码即打印成功；其成功提示与当前 Root/SAP 门禁不一致；本轮仅记录，未执行。
+4. 接手时 `windows/一键开启6GHz热点.bat` 使用兼容别名 `wifi7.sh 6g`，但经普通 adb shell 执行，缺少直接 Root 通道，且未核退出码即打印成功。这是历史审计；2026-10-24 该脚本与另四个 Windows 脚本已被用户/外部暂存删除，后续提交保留该状态，不恢复或混入本轮提交。
 5. 接手时主分支 HEAD 为 `844ca00`，大量实际功能位于未提交工作树；后续已用 `2f66685` 记录正式源码基线。未来改动仍需先核对当前工作树，不能丢弃未提交内容。
 6. README 仍含历史性能/兼容性宣传；冷启动、普遍兼容和真实吞吐需要独立测量，不由构建成功推导。
 
@@ -183,3 +183,12 @@ PHY120 的 keep 全流程 14 步通过，所有 write_attempted=false，完整�
 MLO推进新增scc与sap_freq两组固定版本探针及77项Python回归。第一组证实早期MCC检查允许5745、并未触发早期覆盖；第二组32事件定位sap_validate_chan+0x358将vdev3从5745改为5180，模式值3与强制同信道路径一致。SBS启用位采样为关闭，这不证明芯片缺能力。两AP均5180/20，没有共同MLD/links，MLO/HBS仍未开启。
 
 真机自有探针/daemon/接口及8个临时路径已清理，完整当前配置、相关厂商状态恢复；用户旧checkpoint在本轮开始前就不匹配，内容/metadata原样保留，未恢复旧快照。下一轮验证SCC/MCC与SBS的实际运行时控制入口、读回与回滚，再进入不同频率与共同MLD生命周期实验。详见[1.9.0与MLO策略报告](tasks/REPORT-SECURITY-MLO-20261024.md)。
+
+
+## Root 策略配置读取与下一步控制边界
+
+2026-10-24 新增独立 Rust `policy-reader` 和 Root 私有部署采集器，实际读到当前 PSOC 配置 `gWlanMccToSccSwitchMode=3`、`enable_sbs=0`。挂载仅存在于 helper 私有 namespace，输出仅白名单字段；未开启射频、修改 INI 或重载驱动。磁盘 kiwi_v2 INI 缺 SBS 项，当前缓存 0 的加载/覆盖来源仍待确认。App 保持 1.9.0/code12，产品 core 799480 字节。
+
+SCC 0..6 已确认，初始化 1/2 归一为3；普通热点重启不能证明重新解析 INI。SBS 配置 true 只允许复制固件初始 bit26，不保证位为1；WMI成功响应缓存也不等于独立硬件读回。仍缺可恢复的用户态控制入口、高频物理并发、共同 AP MLD 与客户端 MLO。已有普通 UID 门禁有效，但 App 的 Root runtime 仍位于 shell 可替换的 `/data/local/tmp`，迁入可信私有目录尚待独立修复。
+
+从本轮起每轮明确列出已完成、未实现、技术难点/证据缺口和下一轮目标，收尾复读日志与 Git 状态。下一轮优先迁移 Root runtime 并追查 SBS 配置来源，建立真正的策略重载/恢复契约；MLO/HBS 激活继续保持 Root-only。详情见 [Root 策略控制报告](tasks/REPORT-ROOT-POLICY-CONTROL-20261024.md)。
