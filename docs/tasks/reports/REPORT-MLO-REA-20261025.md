@@ -1,5 +1,9 @@
 # B HT_SCAN 的底层核对与 REA 可用性 · 2026-10-25
 
+> 后续已安装 Ghidra 12.1.4 并完成 REA 分析；实际 Evidence 见
+> [REA/Ghidra 报告](REPORT-MLO-REA-GHIDRA-20261025.md)。本文件保留首次
+> REA 不可用时的边界说明。
+
 设备 PHY120 / Android 16 / API 36；UID 0；分支 `dev`；产品 1.10.0/code13。
 本轮目标：在共同 MLD 36/80 + 149/80 仍让 B 停在 `HT_SCAN` 后，用 REA
 读取底层实现；若 REA 不可用，退回已有 ELF/Capstone 证据并说明边界。
