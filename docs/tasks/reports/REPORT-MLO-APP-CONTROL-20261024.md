@@ -86,7 +86,16 @@
 - 失败路径安装 `cleanup_failed_start` trap，清理已创建的进程/接口/配置。
 - 不写保存热点配置、checkpoint、厂商 INI、国家码或 SELinux。
 
-### 3.4 双链路的 UI 说明
+### 3.4 图标
+
+- 第一版直接把源图放进自适应图标，圆形遮罩只显示头部，下半身被裁掉。
+- 源图本身是头部/上身的特写，没有完整下半身；因此用源图头部 + 同色渐变
+  合成完整的身体、手臂和腿，再按自适应安全区缩放。
+- 结果是完整 Android 小人：头部保留源图的 3D 质感，身体/四肢补齐；圆形、
+  方形 legacy 和 round 图标都重新生成。
+- 资源位置：`app/src/main/res/mipmap-*/ic_launcher*.png`；背景仍为黑色。
+
+### 3.5 双链路的 UI 说明
 
 面板明确显示：当前 QCA 构建的 `cfg80211 add_link` 为空实现，hostapd 会把第二条
 `START_AP` 发到第一个 netdev，因此双链路不可用。App 不提供伪造的“双链路开启”。
@@ -134,6 +143,13 @@
    未增加 core；现有 Root 运行时仍在 `/data/local/tmp`，迁移未完成。
 
 ## 6. 下一轮唯一目标
+
+聚合规格与强制调用的设计见
+[DESIGN-MLO-AGGREGATION-20261024](../designs/DESIGN-MLO-AGGREGATION-20261024.md)：
+当前主攻 5.2 + 5.8，预留 2.4 + 5、160 MHz 和三链路；双链路先试自写 netlink
+强制调用，而不是继续改 hostapd 配置。
+
+### 6.1 原始计划
 
 先做**客户端 L4 验收**：用支持 Wi-Fi 7 MLO 的客户端连接 App 启动的单链路 AP，记录关联、
 MLD/MLO 声明、频段/信道/速率与 `iperf3` 吞吐。单链路只有一条 link，不能宣称多链路 MLO，
@@ -190,6 +206,7 @@ App：
 文档：
 
 - `docs/tasks/reports/REPORT-MLO-APP-CONTROL-20261024.md`（本文）
+- `docs/tasks/designs/DESIGN-MLO-AGGREGATION-20261024.md`（下一轮聚合/强制调用设计）
 - `docs/PROJECT-STATUS.md`
 - `docs/notes/CAPABILITY-MATRIX.md`
 - `README.md`
