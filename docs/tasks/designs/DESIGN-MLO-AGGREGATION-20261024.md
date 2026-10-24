@@ -140,8 +140,11 @@ A/B/C 都必须在**两个 vdev 已存在**的前提下做；不能回到“同 
   [报告](../reports/REPORT-MLO-SECOND-HOSTAPD-20261024.md)）：显式共同
   `mld_addr` 在 init 阶段被 QCA 拒绝设置 MAC；去掉后 B 成为另一个 MLD link0，
   且 149/80 beacon 失败。该路径不能产生共同 link1。
-- 下一轮先做 **SCC `3→0→3`** 单变量重载，确认 5.8 不再被改写；通过后再回到
-  link1 的 `START_AP` 强制调用或等价入口。
+- SCC `3→0→3` 已执行（见
+  [SCC 报告](../reports/REPORT-MLO-SCC-20261025.md)）：cfg store 三阶段
+  3→0→3 成功，SBS 全程 0；恢复阶段一次 enable retry。**有效策略字节尚未观测**。
+- 下一步：在候选阶段加只读 kprobe 读取 `[psoc+0x8c8]` 有效 SCC；再做
+  SCC=0 保持会话下的 5.8 AP 对照；通过后才回到 link1 的 `START_AP` 强制调用。
 
 ## 8. 安全与非目标
 
