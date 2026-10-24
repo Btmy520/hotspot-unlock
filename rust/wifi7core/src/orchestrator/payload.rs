@@ -32,6 +32,17 @@ pub enum BridgeRequest {
         /// Fixed Wi-Fi or hostapd target; no arbitrary service or transaction.
         target: crate::domain::mlo_diagnostics::HalTarget,
     },
+    /// Guarded transaction for only the saved idle auto-shutdown flag.
+    ConfigTransaction {
+        /// Validated operation.
+        operation: crate::domain::config_transaction::TransactionOperation,
+        /// Present only during preparation.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        auto_shutdown: Option<crate::domain::config_transaction::AutoShutdown>,
+        /// Present only for apply, restore and discard.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        transaction_id: Option<crate::domain::config_transaction::TransactionId>,
+    },
     /// Save, inspect, compare or discard a private configuration checkpoint.
     MloCheckpoint {
         /// Fixed operation; no file path or configuration is accepted.

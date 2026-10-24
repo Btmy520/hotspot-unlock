@@ -24,7 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Android syscall adapter. Fixed storage policy is enforced by CheckpointStorage. */
-public final class CheckpointAndroidFiles implements CheckpointStorage.FileSystem {
+public final class CheckpointAndroidFiles implements TransactionStorage.FileSystem {
     @Override public CheckpointStorage.Metadata metadata(String path) throws Exception {
         try { return metadata(Os.lstat(path)); }
         catch (ErrnoException failure) {
@@ -65,6 +65,12 @@ public final class CheckpointAndroidFiles implements CheckpointStorage.FileSyste
             if (failure.errno == OsConstants.EEXIST) throw new CheckpointStorage.Exists();
             throw translate(failure);
         }
+    }
+
+    /** Transaction updates use same-directory atomic rename while the shared lock is held. */
+    @Override public void atomicReplace(String from, String to) throws Exception {
+        try { Os.rename(from, to); }
+        catch (ErrnoException failure) { throw translate(failure); }
     }
 
     @Override public void unlink(String path) throws Exception {

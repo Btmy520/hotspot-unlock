@@ -14,7 +14,8 @@ workspace = true
 # 新增依赖的 PR 必须说明该 crate 的 C 依赖情况与体积影响。
 # -----------------------------------------------------------------------------
 [dependencies]
-clap = { version = "4", features = ["derive"] }   # 声明式 CLI（替代手工 getArg 循环）
+# Keep text help and errors; disable color and spelling suggestions to meet the 800 KB ELF budget.
+clap = { version = "4", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }   # 声明式 CLI（替代手工 getArg 循环）
 serde = { version = "1", features = ["derive"] }  # status --json 强类型序列化
 serde_json = "1"                                  # 与 UI / binderbridge 的 JSON 协议
 thiserror = "2"                                   # 类型化错误域（替代裸 Exception）

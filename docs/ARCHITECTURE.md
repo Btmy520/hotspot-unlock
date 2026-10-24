@@ -44,7 +44,7 @@
 │    rust/.../vendor/    VendorAdapter trait + 有序 REGISTRY          │
 │      ├─ oplus.rs       OplusAdapter（ColorOS 160M routine 101/102） │
 │      └─ generic_qcom.rs 高通兜底（恒真，必居末尾）                  │
-│    binderbridge/       Java JSON 传输层（唯一 Binder 胶水，零业务） │
+│    binderbridge/       Java Android 配置适配（Binder / Parcel / 事务） │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -94,7 +94,7 @@ cargo build --release --target aarch64-unknown-linux-musl
 
 | 指标 | 当前值 | 预算 |
 |---|---|---|
-| ARM64 静态 ELF 体积 | ~600KB | ≤ 800KB |
+| ARM64 静态 ELF 体积（1.8.0） | 799984 字节 | ≤ 800000 字节 |
 | CLI 冷启动 | < 5ms | 远低于旧 ART 方案 ~300ms |
 | status 查询 | 零 ART（纯原生 dumpsys 解析） | — |
 | 信道/速率表 | 零堆分配（`&'static` 切片 + const fn） | — |
@@ -189,3 +189,10 @@ Binder 频率数组响应保持兼容；仅 `NoSuchMethodException` 或实际调
 
 界面仅对真正的 PSC 主信道标注 PSC，特殊信道 2 显示 5935 MHz；成功查询为空与查询
 失败分别显示提示，并禁用信道选择。Root 专用入口及实际 UID 0 的执行门禁保持有效。
+
+
+## 十一、保存闲置设置事务（1.8.0）
+
+Rust `domain/config_transaction.rs` 与 `orchestrator/config_transaction.rs` 负责请求、门禁、超时和严格结果校验；Java `TransactionBackend` 在同一锁和进程内处理完整 Parcelable、持久阶段、单次写入及读回。该 Android 适配承担本地事务职责，不能再描述为零业务转发。事务仅允许修改闲置开关，不启停热点。App 通过独立请求/报告/状态/面板类接入统一调试中心。
+
+不确定意图不授予恢复写入权限；没有可信桥回复时保留写入未知，而非误报未写。完整设计与竞争窗口见 [1.8.0 事务设计](tasks/DESIGN-APP-CONFIG-TRANSACTION-20261024.md)。

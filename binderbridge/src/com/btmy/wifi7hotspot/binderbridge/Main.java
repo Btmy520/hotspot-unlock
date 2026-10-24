@@ -48,6 +48,23 @@ public class Main {
             return;
         }
         String op = json.optString("op", "");
+        if ("config_transaction".equalsIgnoreCase(op)) {
+            Map<String, Object> request = new HashMap<>();
+            Iterator<?> keys = json.keys();
+            while (keys.hasNext()) {
+                String key = (String) keys.next();
+                Object value = json.opt(key);
+                request.put(key, value == JSONObject.NULL ? null : value);
+            }
+            System.out.println(TransactionBridge.execute(request, android.os.Process.myUid(), () ->
+                    new TransactionBackend(new TransactionStorage(new CheckpointAndroidFiles()),
+                            new TransactionConfiguration(Main::getWifiService,
+                                    Class.forName("android.net.wifi.SoftApConfiguration"),
+                                    Class.forName("android.os.Parcel"),
+                                    Class.forName("android.os.Parcelable$Creator")),
+                            android.os.Build.FINGERPRINT, CheckpointAndroidFiles.bootId())).toJson());
+            return;
+        }
         if ("mlo_checkpoint".equalsIgnoreCase(op)) {
             Map<String, Object> request = new HashMap<>();
             Iterator<?> keys = json.keys();

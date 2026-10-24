@@ -8,6 +8,9 @@ use std::process::ExitCode;
 use std::str::FromStr;
 
 use clap::{Args, Parser, Subcommand};
+use wifi7core::domain::config_transaction::{
+    AutoShutdown, TransactionId, TransactionOperation, TransactionRequest,
+};
 use wifi7core::domain::idle_timeout::{IdleTimeoutDuration, IdleTimeoutRequest};
 use wifi7core::domain::mlo_checkpoint::CheckpointOperation;
 use wifi7core::domain::mlo_experiment::{MloExperimentOperation, MloExperimentRequest, MloLinkRequest};
@@ -70,6 +73,9 @@ enum Commands {
 
     /// Save/check a Root-private configuration checkpoint; never restores or activates MLO.
     MloCheckpoint(MloCheckpointArgs),
+
+    /// Saved idle-flag transaction (local Root).
+    ConfigTransaction(ConfigTransactionArgs),
 
     /// 查询指定频段与频宽的规划信道集
     Channels(ChannelsArgs),
@@ -210,6 +216,20 @@ enum MloCheckpointCommand {
 }
 
 #[derive(Args, Debug)]
+struct ConfigTransactionArgs {
+    /// prepare/status/apply/restore/discard
+    operation: TransactionOperation,
+    /// prepare: keep (default), enabled, disabled
+    #[arg(long)]
+    auto_shutdown: Option<AutoShutdown>,
+    /// apply/restore/discard: canonical lowercase UUID
+    #[arg(long)]
+    transaction_id: Option<TransactionId>,
+    #[command(flatten)]
+    output: CapabilitiesArgs,
+}
+
+#[derive(Args, Debug)]
 struct ChannelsArgs {
     /// 目标频段: 2.4g | 5g | 6g
     #[arg(short, long, default_value = "5g")]
@@ -312,7 +332,10 @@ fn main() -> ExitCode {
     // ShellSession merges stdout/stderr: typed failures must remain one JSON object.
     let structured_result = matches!(
         &cli.command,
-        Commands::IdleTimeout(_) | Commands::MloExperiment(_) | Commands::MloCheckpoint(_)
+        Commands::IdleTimeout(_)
+            | Commands::MloExperiment(_)
+            | Commands::MloCheckpoint(_)
+            | Commands::ConfigTransaction(_)
     );
     let result = match cli.command {
         Commands::Apply(args) => run_apply(&args, lang, &*executor),
@@ -326,6 +349,7 @@ fn main() -> ExitCode {
         Commands::MloDiagnostics(args) => run_mlo_diagnostics(&args, &*executor),
         Commands::MloExperiment(args) => run_mlo_experiment(&args, &*executor, !cli.adb),
         Commands::MloCheckpoint(args) => run_mlo_checkpoint(&args, &*executor, !cli.adb),
+        Commands::ConfigTransaction(args) => run_config_transaction(args, &*executor, !cli.adb),
         Commands::Channels(args) => run_channels(&args, &*executor),
         Commands::IdleTimeout(args) => run_idle_timeout(&args, &*executor),
         Commands::Antisleep(_) | Commands::Watchdog(_) => Err(
@@ -540,6 +564,38 @@ fn run_mlo_checkpoint(
         Ok(())
     } else {
         Err("Checkpoint operation failed; inspect the structured result.".into())
+    }
+}
+
+fn run_config_transaction(
+    args: ConfigTransactionArgs,
+    executor: &dyn PrivilegeExecutor,
+    local_execution: bool,
+) -> Result<(), Box<dyn Error>> {
+    let request = TransactionRequest {
+        operation: args.operation,
+        auto_shutdown: if args.operation == TransactionOperation::Prepare {
+            Some(args.auto_shutdown.unwrap_or(AutoShutdown::Keep))
+        } else {
+            args.auto_shutdown
+        },
+        transaction_id: args.transaction_id,
+    };
+    let report = wifi7core::orchestrator::execute_config_transaction(
+        &request,
+        &args.output.bridge_path,
+        executor,
+        local_execution,
+    );
+    if args.output.json {
+        println!("{}", serde_json::to_string(&report)?);
+    } else {
+        println!("{}", serde_json::to_string_pretty(&report)?);
+    }
+    if report.status.is_success() {
+        Ok(())
+    } else {
+        Err("Transaction failed; inspect status before retrying.".into())
     }
 }
 

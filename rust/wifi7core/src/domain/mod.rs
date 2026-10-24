@@ -50,3 +50,6 @@ pub mod mlo_experiment;
 
 /// Root-private saved-configuration checkpoint protocol.
 pub mod mlo_checkpoint;
+
+/// Guarded saved-idle configuration transaction protocol.
+pub mod config_transaction;
