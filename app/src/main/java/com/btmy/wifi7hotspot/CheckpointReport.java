@@ -1,14 +1,9 @@
 package com.btmy.wifi7hotspot;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /** Flat, strict wire contract. No configuration content or raw error can be exported. */
 public final class CheckpointReport {
-    private static final Pattern FIELD = Pattern.compile(
-            "\\s*\"([a-z_]+)\"\\s*:\\s*(null|true|false|0|[1-9][0-9]*|\"[a-z_]+\")\\s*([,}])");
     public final String operation, status, controlStatus;
     public final int executorUid;
     public final Integer parcelBytes;
@@ -47,38 +42,8 @@ public final class CheckpointReport {
                 && !"not_checked".equals(controlStatus)) throw invalid();
     }
 
-    /** Reject Android JSON extensions, duplicate fields and nesting before parsing values. */
     public static CheckpointReport parse(String raw) {
-        if (raw == null || raw.length() > 4096) throw invalid();
-        for (int i = 0; i < raw.length(); i++) {
-            char character = raw.charAt(i);
-            if (character < 32 && character != '\t' && character != '\r' && character != '\n') throw invalid();
-        }
-        String input = raw.trim();
-        if (!input.startsWith("{")) throw invalid();
-        Map<String, Object> values = new LinkedHashMap<>();
-        Matcher matcher = FIELD.matcher(input);
-        int offset = 1;
-        while (offset < input.length()) {
-            matcher.region(offset, input.length());
-            if (!matcher.lookingAt() || values.containsKey(matcher.group(1))) throw invalid();
-            String token = matcher.group(2);
-            Object value;
-            if (token.startsWith("\"")) value = token.substring(1, token.length() - 1);
-            else if ("null".equals(token)) value = null;
-            else if ("true".equals(token) || "false".equals(token)) value = Boolean.valueOf(token);
-            else {
-                try { value = Long.valueOf(token); }
-                catch (NumberFormatException invalidNumber) { throw invalid(); }
-            }
-            values.put(matcher.group(1), value);
-            offset = matcher.end();
-            if ("}".equals(matcher.group(3))) {
-                if (offset != input.length()) throw invalid();
-                return new CheckpointReport(values);
-            }
-        }
-        throw invalid();
+        return new CheckpointReport(FlatReportJson.parse(raw));
     }
     public static String operation(Object value) { return choice(value, "create", "status", "check", "discard"); }
     public static String command(String operation) { return "mlo-checkpoint " + operation(operation) + " --json"; }

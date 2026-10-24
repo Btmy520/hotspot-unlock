@@ -1234,6 +1234,49 @@
                         android:textAllCaps="false" />
                 </LinearLayout>
 
+                <!-- Single-field saved configuration transactions; no AP lifecycle calls. -->
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp" android:background="@drawable/md_card_surface"
+                    android:orientation="vertical" android:padding="20dp">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:text="@string/transaction_title" android:textColor="@color/md_theme_on_surface"
+                        android:textSize="18sp" android:textStyle="bold" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp" android:text="@string/transaction_description"
+                        android:textColor="@color/md_theme_on_surface_variant" android:textSize="13sp" />
+                    <Spinner android:id="@+id/spinner_transaction_policy"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:minHeight="48dp" android:contentDescription="@string/transaction_title" />
+                    <Button android:id="@+id/btn_transaction_prepare"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:minHeight="48dp" android:text="@string/transaction_prepare" android:textAllCaps="false" />
+                    <Button android:id="@+id/btn_transaction_status"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:minHeight="48dp" android:text="@string/transaction_status_action" android:textAllCaps="false" />
+                    <Button android:id="@+id/btn_transaction_apply"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:minHeight="48dp" android:text="@string/transaction_apply" android:textAllCaps="false" />
+                    <Button android:id="@+id/btn_transaction_restore"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:minHeight="48dp" android:text="@string/transaction_restore" android:textAllCaps="false" />
+                    <Button android:id="@+id/btn_transaction_discard"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:minHeight="48dp" android:text="@string/transaction_discard" android:textAllCaps="false" />
+                    <ProgressBar android:id="@+id/progress_transaction" style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent" android:layout_height="4dp"
+                        android:indeterminate="true" android:visibility="gone" />
+                    <TextView android:id="@+id/tv_transaction_status"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp" android:text="@string/transaction_idle"
+                        android:textColor="@color/md_theme_on_surface_variant" android:textSize="13sp" />
+                    <TextView android:id="@+id/tv_transaction_result"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp" android:textColor="@color/md_theme_on_surface" android:textSize="13sp" />
+                    <Button android:id="@+id/btn_transaction_copy"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:minHeight="48dp" android:text="@string/transaction_copy" android:textAllCaps="false" />
+                </LinearLayout>
+
                 <!-- Planning and metadata reads only; no experimental activation action. -->
 
                 <LinearLayout

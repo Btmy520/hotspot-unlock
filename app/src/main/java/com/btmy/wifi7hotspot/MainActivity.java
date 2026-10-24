@@ -96,6 +96,7 @@ public class MainActivity extends Activity {
     private MloExperimentPanel mloExperimentPanel;
     private DiagnosticsCenter diagnosticsCenter;
     private CheckpointPanel checkpointPanel;
+    private TransactionPanel transactionPanel;
 
     // Process-local facts survive Activity recreation without retaining any Activity reference.
     private static final ControlOperationState CONTROL = new ControlOperationState();
@@ -203,6 +204,7 @@ public class MainActivity extends Activity {
         outState.putBundle("radio_draft", draft);
         diagnosticsCenter.save(outState);
         mloExperimentPanel.saveDraft(outState);
+        transactionPanel.saveDraft(outState);
         super.onSaveInstanceState(outState);
     }
 
@@ -226,7 +228,7 @@ public class MainActivity extends Activity {
         idleTimeoutPanel = new IdleTimeoutPanel(this, new IdleTimeoutPanel.Host() {
             @Override public boolean isForeground() { return isForeground; }
             @Override public boolean hasOtherOperation() {
-                return operationInProgress || capabilityQuery.isBusy() || CONTROL.isBusy() || MloDiagnosticsPanel.isBusy() || MloExperimentPanel.isBusy() || CheckpointPanel.isBusy();
+                return operationInProgress || capabilityQuery.isBusy() || CONTROL.isBusy() || MloDiagnosticsPanel.isBusy() || MloExperimentPanel.isBusy() || CheckpointPanel.isBusy() || TransactionPanel.isBusy();
             }
             @Override public void onIdleRequestStarted(boolean saving) {
                 statusQueryGeneration++;
@@ -239,6 +241,7 @@ public class MainActivity extends Activity {
                     mloDiagnosticsPanel.expireSnapshot();
                     mloExperimentPanel.expireSnapshot();
                     checkpointPanel.expireSnapshot();
+                    transactionPanel.expireSnapshot();
                     mloDiagnosticsPanel.render();
                 }
                 updateActionAvailability();
@@ -250,7 +253,7 @@ public class MainActivity extends Activity {
         mloDiagnosticsPanel = new MloDiagnosticsPanel(this, new MloDiagnosticsPanel.Host() {
             @Override public boolean isForeground() { return isForeground; }
             @Override public boolean hasOtherOperation() {
-                return operationInProgress || capabilityQuery.isBusy() || CONTROL.isBusy() || IdleTimeoutPanel.isBusy() || MloExperimentPanel.isBusy() || CheckpointPanel.isBusy();
+                return operationInProgress || capabilityQuery.isBusy() || CONTROL.isBusy() || IdleTimeoutPanel.isBusy() || MloExperimentPanel.isBusy() || CheckpointPanel.isBusy() || TransactionPanel.isBusy();
             }
             @Override public void onDiagnosticsStarted() {
                 statusQueryGeneration++;
@@ -267,7 +270,7 @@ public class MainActivity extends Activity {
         mloExperimentPanel = new MloExperimentPanel(this, new MloExperimentPanel.Host() {
             @Override public boolean isForeground() { return isForeground; }
             @Override public boolean hasOtherOperation() {
-                return operationInProgress || capabilityQuery.isBusy() || CONTROL.isBusy() || IdleTimeoutPanel.isBusy() || MloDiagnosticsPanel.isBusy() || CheckpointPanel.isBusy();
+                return operationInProgress || capabilityQuery.isBusy() || CONTROL.isBusy() || IdleTimeoutPanel.isBusy() || MloDiagnosticsPanel.isBusy() || CheckpointPanel.isBusy() || TransactionPanel.isBusy();
             }
             @Override public void onExperimentStarted() {
                 statusQueryGeneration++;
@@ -285,7 +288,7 @@ public class MainActivity extends Activity {
             @Override public boolean isForeground() { return isForeground; }
             @Override public boolean hasOtherOperation() {
                 return operationInProgress || capabilityQuery.isBusy() || CONTROL.isBusy()
-                        || IdleTimeoutPanel.isBusy() || MloDiagnosticsPanel.isBusy() || MloExperimentPanel.isBusy();
+                        || IdleTimeoutPanel.isBusy() || MloDiagnosticsPanel.isBusy() || MloExperimentPanel.isBusy() || TransactionPanel.isBusy();
             }
             @Override public void onCheckpointStarted() {
                 statusQueryGeneration++;
@@ -299,6 +302,27 @@ public class MainActivity extends Activity {
                 renderPrivilege(ShellUtils.getPrivilegeState());
             }
         });
+        transactionPanel = new TransactionPanel(this, new TransactionPanel.Host() {
+            @Override public boolean isForeground() { return isForeground; }
+            @Override public boolean hasOtherOperation() {
+                return operationInProgress || capabilityQuery.isBusy() || CONTROL.isBusy() || IdleTimeoutPanel.isBusy()
+                        || MloDiagnosticsPanel.isBusy() || MloExperimentPanel.isBusy() || CheckpointPanel.isBusy();
+            }
+            @Override public void onTransactionStarted() {
+                statusQueryGeneration++;
+                statusQueryInProgress = false;
+                invalidateRuntimeSnapshot();
+                mloDiagnosticsPanel.expireSnapshot();
+                channelQueryGeneration++;
+                pendingChannelProfileKey = null;
+                clearClientTelemetry(HotspotCardState.Status.EXPIRED);
+                idleTimeoutPanel.expireSnapshot();
+                checkpointPanel.expireSnapshot();
+                mloExperimentPanel.expireSnapshot();
+                updateActionAvailability();
+            }
+            @Override public void onTransactionFinished() { renderPrivilege(ShellUtils.getPrivilegeState()); }
+        }, savedInstanceState);
         diagnosticsCenter = new DiagnosticsCenter(this, savedInstanceState);
         setupRadioTuningUI();
         setupListeners();
@@ -334,6 +358,7 @@ public class MainActivity extends Activity {
         mloDiagnosticsPanel.expireSnapshot();
         mloExperimentPanel.expireSnapshot();
         checkpointPanel.expireSnapshot();
+        transactionPanel.expireSnapshot();
         statusQueryGeneration++;
         statusQueryInProgress = false;
         pollHandler.removeCallbacks(pollRunnable);
@@ -349,6 +374,7 @@ public class MainActivity extends Activity {
         mloDiagnosticsPanel.expireSnapshot();
         mloExperimentPanel.expireSnapshot();
         checkpointPanel.expireSnapshot();
+        transactionPanel.expireSnapshot();
         operationGeneration++;
         statusQueryGeneration++;
         pollHandler.removeCallbacks(pollRunnable);
@@ -830,6 +856,7 @@ public class MainActivity extends Activity {
         mloDiagnosticsPanel.observeIdentity(state);
         mloExperimentPanel.observeIdentity(state);
         checkpointPanel.observeIdentity(state);
+        transactionPanel.observeIdentity(state);
         boolean resetSixGhzDraft = !state.canUse6Ghz()
                 && currentRadio.selectedBand == RadioConfig.Band.BAND_6G;
         if (resetSixGhzDraft) {
@@ -846,6 +873,7 @@ public class MainActivity extends Activity {
             mloDiagnosticsPanel.expireSnapshot();
             mloExperimentPanel.expireSnapshot();
             checkpointPanel.expireSnapshot();
+            transactionPanel.expireSnapshot();
             displayedPrivilege = state;
             channelQueryGeneration++;
             channelProfileKey = null;
@@ -877,6 +905,7 @@ public class MainActivity extends Activity {
         mloDiagnosticsPanel.render();
         mloExperimentPanel.render();
         checkpointPanel.render();
+        transactionPanel.render();
         renderControlOperation();
         tvPrivilegeStatus.setBackgroundResource(state.isReady()
                 ? R.drawable.md_badge_green : R.drawable.md_badge_gray);
@@ -920,6 +949,7 @@ public class MainActivity extends Activity {
         if (mloDiagnosticsPanel != null) mloDiagnosticsPanel.render();
         if (mloExperimentPanel != null) mloExperimentPanel.render();
         if (checkpointPanel != null) checkpointPanel.render();
+        if (transactionPanel != null) transactionPanel.render();
     }
 
     private void renderLinkDraft() {
@@ -1098,7 +1128,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean operationBusy() {
-        return operationInProgress || capabilityQuery.isBusy() || CONTROL.isBusy() || IdleTimeoutPanel.isBusy() || MloDiagnosticsPanel.isBusy() || MloExperimentPanel.isBusy() || CheckpointPanel.isBusy();
+        return operationInProgress || capabilityQuery.isBusy() || CONTROL.isBusy() || IdleTimeoutPanel.isBusy() || MloDiagnosticsPanel.isBusy() || MloExperimentPanel.isBusy() || CheckpointPanel.isBusy() || TransactionPanel.isBusy();
     }
 
     private void ensureDeployedAndRun(String command, ControlOperationState.Kind kind) {
@@ -1116,6 +1146,7 @@ public class MainActivity extends Activity {
         mloDiagnosticsPanel.expireSnapshot();
         mloExperimentPanel.expireSnapshot();
         checkpointPanel.expireSnapshot();
+        transactionPanel.expireSnapshot();
         mloDiagnosticsPanel.render();
         clearClientTelemetry(HotspotCardState.Status.EXPIRED);
         invalidateRuntimeSnapshot();

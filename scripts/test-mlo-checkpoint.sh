@@ -6,6 +6,7 @@ TEST_DIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_DIR"' EXIT
 javac --release 8 -d "$TEST_DIR" \
   "$PROJECT_DIR/app/src/main/java/com/btmy/wifi7hotspot/PrivilegeState.java" \
+  "$PROJECT_DIR/app/src/main/java/com/btmy/wifi7hotspot/FlatReportJson.java" \
   "$PROJECT_DIR/app/src/main/java/com/btmy/wifi7hotspot/CheckpointReport.java" \
   "$PROJECT_DIR/app/src/main/java/com/btmy/wifi7hotspot/CheckpointState.java" \
   "$PROJECT_DIR/app/src/test/java/com/btmy/wifi7hotspot/CheckpointTest.java"
