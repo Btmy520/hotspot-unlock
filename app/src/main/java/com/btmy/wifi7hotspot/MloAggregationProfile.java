@@ -51,6 +51,8 @@ public final class MloAggregationProfile {
                 link(Band.BAND_5G, 36, 80, 5210), link(Band.BAND_5G, 149, 80, 5775)),
         DUAL_2G4_5G("dual_2g4_5g",
                 link(Band.BAND_2G4, 6, 20, 2437), link(Band.BAND_5G, 36, 80, 5210)),
+        // Reserved: 36/160 needs DFS 52-64 and dual-5GHz concurrency; not a
+        // current acceptance target.
         DUAL_5G_LOW_HIGH_160("dual_5g_low_high_160",
                 link(Band.BAND_5G, 36, 160, 5250), link(Band.BAND_5G, 149, 80, 5775)),
         TRIPLE_5G("triple_5g",
