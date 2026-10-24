@@ -1,0 +1,115 @@
+{
+  "analysis": "Ordinary ELF/Capstone; not REA; static only. Instruction probes fire before the selected instruction. Return sites use the function symbol.",
+  "module_sha256": "e600a28ee8c4f5e3dd50b33237c278f776cce3d7d2cb4a58dde0e570f8825185",
+  "loaded_build_id_required": "1baf6ae581cd9c2716cc2b424818b3fa4ed11dbe",
+  "probes": [
+    {
+      "name": "scc_decision",
+      "definition": "p:{group}/scc_decision qca_cld3_kiwi_v2:wlan_hdd_cfg80211_start_ap+0x2f8 vdev=+8(%x20):u8 requested_freq=%x24:u32 mcc_allowed=%x0:u8 peer_vdev=-92(%x29):u8 peer_freq=-96(%x29):u32",
+      "symbol": "wlan_hdd_cfg80211_start_ap",
+      "function_text_offset": "0x21cd98",
+      "relative_offset": "0x2f8",
+      "text_offset": "0x21d090",
+      "file_offset": "0x304738",
+      "instruction_bytes_hex": "800d0036",
+      "instruction": "tbz w0, #0, #0x21d240",
+      "kind": "instruction"
+    },
+    {
+      "name": "scc_override",
+      "definition": "p:{group}/scc_override qca_cld3_kiwi_v2:wlan_hdd_cfg80211_start_ap+0xfbc vdev=+8(%x20):u8 override_freq=%x24:u32 peer_vdev=-92(%x29):u8",
+      "symbol": "wlan_hdd_cfg80211_start_ap",
+      "function_text_offset": "0x21cd98",
+      "relative_offset": "0xfbc",
+      "text_offset": "0x21dd54",
+      "file_offset": "0x3053fc",
+      "instruction_bytes_hex": "fae30091",
+      "instruction": "add x26, sp, #0x38",
+      "kind": "instruction"
+    },
+    {
+      "name": "sap_mcc_service",
+      "definition": "p:{group}/sap_mcc_service qca_cld3_kiwi_v2:policy_mgr_allow_sap_go_concurrency+0xc8 requested_freq=%x19:u32 peer_freq=%x27:u32 supported=%x0:u8",
+      "symbol": "policy_mgr_allow_sap_go_concurrency",
+      "function_text_offset": "0x16ad6c",
+      "relative_offset": "0xc8",
+      "text_offset": "0x16ae34",
+      "file_offset": "0x2524dc",
+      "instruction_bytes_hex": "1f000072",
+      "instruction": "tst w0, #1",
+      "kind": "instruction"
+    },
+    {
+      "name": "sap_scc_service",
+      "definition": "p:{group}/sap_scc_service qca_cld3_kiwi_v2:policy_mgr_allow_sap_go_concurrency+0x154 requested_freq=%x19:u32 peer_freq=%x27:u32 supported=%x0:u8",
+      "symbol": "policy_mgr_allow_sap_go_concurrency",
+      "function_text_offset": "0x16ad6c",
+      "relative_offset": "0x154",
+      "text_offset": "0x16aec0",
+      "file_offset": "0x252568",
+      "instruction_bytes_hex": "1f000072",
+      "instruction": "tst w0, #1",
+      "kind": "instruction"
+    },
+    {
+      "name": "sap_same_mac",
+      "definition": "p:{group}/sap_same_mac qca_cld3_kiwi_v2:policy_mgr_allow_sap_go_concurrency+0x1e0 requested_freq=%x19:u32 peer_freq=%x27:u32 same_mac=%x0:u8 dbs_capable=%x23:u8",
+      "symbol": "policy_mgr_allow_sap_go_concurrency",
+      "function_text_offset": "0x16ad6c",
+      "relative_offset": "0x1e0",
+      "text_offset": "0x16af4c",
+      "file_offset": "0x2525f4",
+      "instruction_bytes_hex": "a0f30736",
+      "instruction": "tbz w0, #0, #0x16adc0",
+      "kind": "instruction"
+    },
+    {
+      "name": "sbs_config",
+      "definition": "p:{group}/sbs_config qca_cld3_kiwi_v2:policy_mgr_is_hw_sbs_capable+0x20 config_byte=%x8:u8",
+      "symbol": "policy_mgr_is_hw_sbs_capable",
+      "function_text_offset": "0x15a4f0",
+      "relative_offset": "0x20",
+      "text_offset": "0x15a510",
+      "file_offset": "0x241bb8",
+      "instruction_bytes_hex": "e8031036",
+      "instruction": "tbz w8, #2, #0x15a58c",
+      "kind": "instruction"
+    },
+    {
+      "name": "sbs_fw_service",
+      "definition": "p:{group}/sbs_fw_service qca_cld3_kiwi_v2:policy_mgr_is_hw_sbs_capable+0x4c supported=%x0:u8",
+      "symbol": "policy_mgr_is_hw_sbs_capable",
+      "function_text_offset": "0x15a4f0",
+      "relative_offset": "0x4c",
+      "text_offset": "0x15a53c",
+      "file_offset": "0x241be4",
+      "instruction_bytes_hex": "60060036",
+      "instruction": "tbz w0, #0, #0x15a608",
+      "kind": "instruction"
+    },
+    {
+      "name": "sbs_ret",
+      "definition": "r:{group}/sbs_ret qca_cld3_kiwi_v2:policy_mgr_is_hw_sbs_capable supported=$retval:u8",
+      "symbol": "policy_mgr_is_hw_sbs_capable",
+      "function_text_offset": "0x15a4f0",
+      "relative_offset": "0x0",
+      "text_offset": "0x15a4f0",
+      "file_offset": "0x241b98",
+      "instruction_bytes_hex": "3f2303d5",
+      "instruction": "paciasp ",
+      "kind": "return"
+    },
+    {
+      "name": "start_ret",
+      "definition": "r:{group}/start_ret qca_cld3_kiwi_v2:wlan_hdd_cfg80211_start_ap result=$retval:s32",
+      "symbol": "wlan_hdd_cfg80211_start_ap",
+      "function_text_offset": "0x21cd98",
+      "relative_offset": "0x0",
+      "text_offset": "0x21cd98",
+      "file_offset": "0x304440",
+      "instruction_bytes_hex": "3f2303d5",
+      "instruction": "paciasp ",
+      "kind": "return"
+    }
+  ]
+}

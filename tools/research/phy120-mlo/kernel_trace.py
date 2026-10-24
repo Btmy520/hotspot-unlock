@@ -26,7 +26,66 @@ PROBES = {
     "beacon_exists": "p:{group}/beacon_exists " + MODULE + ":wlan_hdd_cfg80211_start_ap+0x8cc vdev=+8(%x20):u8 sap_link=+2143(%x20):u8 requested_link=+32(%x19):u32",
     "start_ret": "r:{group}/start_ret " + MODULE + ":wlan_hdd_cfg80211_start_ap result=$retval:s32",
 }
-FIELDS = {"requested_link", "vdev", "sap_link", "result"}
+# All sites are SHA/Build-ID bound and independently instruction-audited.
+# See SCC-PROBE-PLAN.md. No generic address or expression input is accepted.
+SCC_PROBES = {
+    "scc_decision": "p:{group}/scc_decision " + MODULE + ":wlan_hdd_cfg80211_start_ap+0x2f8 vdev=+8(%x20):u8 requested_freq=%x24:u32 mcc_allowed=%x0:u8 peer_vdev=-92(%x29):u8 peer_freq=-96(%x29):u32",
+    "scc_override": "p:{group}/scc_override " + MODULE + ":wlan_hdd_cfg80211_start_ap+0xfbc vdev=+8(%x20):u8 override_freq=%x24:u32 peer_vdev=-92(%x29):u8",
+    "sap_mcc_service": "p:{group}/sap_mcc_service " + MODULE + ":policy_mgr_allow_sap_go_concurrency+0xc8 requested_freq=%x19:u32 peer_freq=%x27:u32 supported=%x0:u8",
+    "sap_scc_service": "p:{group}/sap_scc_service " + MODULE + ":policy_mgr_allow_sap_go_concurrency+0x154 requested_freq=%x19:u32 peer_freq=%x27:u32 supported=%x0:u8",
+    "sap_same_mac": "p:{group}/sap_same_mac " + MODULE + ":policy_mgr_allow_sap_go_concurrency+0x1e0 requested_freq=%x19:u32 peer_freq=%x27:u32 same_mac=%x0:u8 dbs_capable=%x23:u8",
+    "sbs_config": "p:{group}/sbs_config " + MODULE + ":policy_mgr_is_hw_sbs_capable+0x20 config_byte=%x8:u8",
+    "sbs_fw_service": "p:{group}/sbs_fw_service " + MODULE + ":policy_mgr_is_hw_sbs_capable+0x4c supported=%x0:u8",
+    "sbs_ret": "r:{group}/sbs_ret " + MODULE + ":policy_mgr_is_hw_sbs_capable supported=$retval:u8",
+    "start_ret": PROBES["start_ret"],
+}
+# Trace frequency handoff and later SAP validation without changing driver policy.
+# All fields and instruction sites are documented in SAP-FREQ-PROBE-PLAN.md.
+SAP_FREQ_PROBES = {
+    "hdd_channel_set": "p:{group}/hdd_channel_set " + MODULE + ":wlan_hdd_cfg80211_start_ap+0xadc vdev=+8(%x20):u8 config_freq=+720(%x20):u32 result=%x0:s32",
+    "hdd_dfs_done": "p:{group}/hdd_dfs_done " + MODULE + ":wlan_hdd_cfg80211_start_bss+0x328 vdev=+8(%x22):u8 config_freq=+720(%x22):u32 result=%x0:s32",
+    "hdd_ll_override": "p:{group}/hdd_ll_override " + MODULE + ":wlan_hdd_cfg80211_start_bss+0x340 vdev=+8(%x22):u8 old_freq=+720(%x22):u32 new_freq=%x0:u32",
+    "hdd_sap_handoff": "p:{group}/hdd_sap_handoff " + MODULE + ":wlan_hdd_cfg80211_start_bss+0xf5c vdev=+8(%x22):u8 config_freq=+720(%x22):u32 sap_config_freq=+440(%x2):u32",
+    "sap_fsm_start": "p:{group}/sap_fsm_start " + MODULE + ":wlansap_start_bss+0x310 vdev=+12(%x19):u8 current_freq=+0(%x19):u32",
+    "sap_validate_entry": "p:{group}/sap_validate_entry " + MODULE + ":sap_validate_chan vdev=+12(%x0):u8 current_freq=+0(%x0):u32 cc_switch_mode=+1296(%x0):u8",
+    "sap_overlap_done": "p:{group}/sap_overlap_done " + MODULE + ":sap_validate_chan+0x1a8 vdev=+12(%x19):u8 current_freq=+0(%x19):u32 candidate_freq=%x5:u32",
+    "policy_scc_mode": "p:{group}/policy_scc_mode " + MODULE + ":policy_mgr_is_force_scc+0x18 switch_mode=%x8:u8",
+    "sap_cc_override": "p:{group}/sap_cc_override " + MODULE + ":sap_validate_chan+0x358 vdev=+12(%x19):u8 old_freq=+0(%x19):u32 new_freq=%x8:u32",
+    "sap_validate_done": "p:{group}/sap_validate_done " + MODULE + ":sap_fsm+0x840 vdev=+12(%x19):u8 current_freq=+0(%x19):u32 status=%x0:u32",
+    "start_ret": PROBES["start_ret"],
+}
+PROBE_SETS = {"mlo": PROBES, "scc": SCC_PROBES, "sap_freq": SAP_FREQ_PROBES}
+ALL_PROBES = PROBES | SCC_PROBES | SAP_FREQ_PROBES
+STRICT_EVENTS = (SCC_PROBES.keys() | SAP_FREQ_PROBES.keys()) - {"start_ret"}
+EVENT_FIELDS = {
+    "add_link": {"requested_link"},
+    "start_entry": {"requested_link"},
+    "start_ctx": {"requested_link", "vdev", "sap_link"},
+    "beacon_exists": {"requested_link", "vdev", "sap_link"},
+    "start_ret": {"result"},
+    "scc_decision": {"vdev", "requested_freq", "mcc_allowed", "peer_vdev", "peer_freq"},
+    "scc_override": {"vdev", "override_freq", "peer_vdev"},
+    "sap_mcc_service": {"requested_freq", "peer_freq", "supported"},
+    "sap_scc_service": {"requested_freq", "peer_freq", "supported"},
+    "sap_same_mac": {"requested_freq", "peer_freq", "same_mac", "dbs_capable"},
+    "sbs_config": {"config_byte"},
+    "sbs_fw_service": {"supported"},
+    "sbs_ret": {"supported"},
+    "hdd_channel_set": {"vdev", "config_freq", "result"},
+    "hdd_dfs_done": {"vdev", "config_freq", "result"},
+    "hdd_ll_override": {"vdev", "old_freq", "new_freq"},
+    "hdd_sap_handoff": {"vdev", "config_freq", "sap_config_freq"},
+    "sap_fsm_start": {"vdev", "current_freq"},
+    "sap_validate_entry": {"vdev", "current_freq", "cc_switch_mode"},
+    "sap_overlap_done": {"vdev", "current_freq", "candidate_freq"},
+    "policy_scc_mode": {"switch_mode"},
+    "sap_cc_override": {"vdev", "old_freq", "new_freq"},
+    "sap_validate_done": {"vdev", "current_freq", "status"},
+}
+FIELDS = set().union(*EVENT_FIELDS.values())
+BOOLEAN_FIELDS = {"mcc_allowed", "supported", "same_mac", "dbs_capable"}
+BYTE_FIELDS = {"vdev", "sap_link", "peer_vdev", "config_byte", "cc_switch_mode", "switch_mode"}
+
 MODULE_IDENTITIES = {MODULE: MODULE_HASH, "cfg80211": CFG_HASH}
 MODULE_BUILD_IDS = {
     MODULE: "1baf6ae581cd9c2716cc2b424818b3fa4ed11dbe",
@@ -62,8 +121,11 @@ def validate_state(state, serial):
         raise ValueError("trace session belongs to another device")
     if not isinstance(state.get("group"), str) or not re.fullmatch(r"hu_mlo_[0-9a-f]{12}", state["group"]):
         raise ValueError("invalid trace identity")
+    profile = state.get("profile", "mlo")
+    if not isinstance(profile, str) or profile not in PROBE_SETS:
+        raise ValueError("invalid trace profile")
     names = state.get("registered")
-    if (not isinstance(names, list) or any(not isinstance(name, str) or name not in PROBES for name in names)
+    if (not isinstance(names, list) or any(not isinstance(name, str) or name not in PROBE_SETS[profile] for name in names)
             or len(set(names)) != len(names)):
         raise ValueError("invalid event identity")
     if type(state.get("instance_created")) is not bool:
@@ -85,7 +147,9 @@ def write(serial, path, content):
     checked(serial, "printf '%s\\n' " + shlex.quote(content) + " > " + shlex.quote(path))
 
 
-def prepare(serial, path):
+def prepare(serial, path, profile="mlo"):
+    if not isinstance(profile, str) or profile not in PROBE_SETS:
+        raise ValueError("invalid trace profile")
     if path.exists():
         raise ValueError("trace session already exists")
     for module, digest in ((MODULE, MODULE_HASH), ("cfg80211", CFG_HASH)):
@@ -98,7 +162,7 @@ def prepare(serial, path):
         if "".join(note.split()) != "040000001400000003000000474e5500" + build_id:
             raise ValueError("loaded module identity changed")
     group = "hu_mlo_" + uuid.uuid4().hex[:12]
-    state = {"version": STATE_VERSION, "device_serial": serial,
+    state = {"version": STATE_VERSION, "device_serial": serial, "profile": profile,
              "module_sha256": dict(MODULE_IDENTITIES),
              "module_build_ids": dict(MODULE_BUILD_IDS), "group": group,
              "registered": [], "instance_created": False,
@@ -113,7 +177,7 @@ def prepare(serial, path):
         save(path, state)
         write(serial, instance + "/tracing_on", "0")
         write(serial, instance + "/buffer_size_kb", "64")
-        for name, definition in PROBES.items():
+        for name, definition in PROBE_SETS[profile].items():
             # Persist the precise cleanup identity before registration.
             state["registered"].append(name)
             save(path, state)
@@ -130,19 +194,31 @@ def prepare(serial, path):
         raise
 
 
-def parse_trace(text):
+def parse_trace(text, allowed_events=None):
+    """Export numeric event-specific fields only; never retain trace prefixes."""
+    allowed = set(ALL_PROBES) if allowed_events is None else set(allowed_events)
+    if not allowed <= ALL_PROBES.keys():
+        raise ValueError("invalid event identity")
     events = []
     rejected = 0
     for line in text.splitlines():
         if not line.strip() or line.startswith("#"):
             continue
         match = re.search(r"-(\d+)\s+\[\d+\].*?\s(\d+\.\d+):\s+(\w+):", line)
-        if not match or match[3] not in PROBES:
+        if not match or match[3] not in allowed:
             rejected += 1
             continue
+        event = match[3]
+        expected = EVENT_FIELDS[event]
         values = {}
         invalid_field = False
-        for key, value in re.findall(r"(?<!\S)(requested_link|vdev|sap_link|result)=([^\s]+)", line):
+        for key, value in re.findall(r"(?<!\S)([A-Za-z_][A-Za-z_0-9]*)=([^\s]+)", line[match.end():]):
+            if key not in expected:
+                # Preserve the existing MLO parser's discard-only treatment of
+                # extra private fields; the SCC/SAP schemas fail closed.
+                if key in FIELDS or event in STRICT_EVENTS:
+                    invalid_field = True
+                continue
             if key in values:
                 raise ValueError("duplicate trace field")
             if not re.fullmatch(r"-?(?:0x[0-9a-fA-F]+|\d+)", value):
@@ -150,14 +226,12 @@ def parse_trace(text):
                 continue
             number = int(value, 16 if "0x" in value else 10)
             minimum, maximum = ((-2**31, 2**31 - 1) if key == "result"
-                                else (0, 255) if key in {"vdev", "sap_link"}
+                                else (0, 1) if key in BOOLEAN_FIELDS
+                                else (0, 255) if key in BYTE_FIELDS
                                 else (0, 2**32 - 1))
             if not minimum <= number <= maximum:
                 invalid_field = True
             values[key] = number
-        expected = ({"requested_link"} if match[3] in {"add_link", "start_entry"}
-                    else {"result"} if match[3] == "start_ret"
-                    else {"requested_link", "vdev", "sap_link"})
         if invalid_field or set(values) != expected:
             rejected += 1
             continue
@@ -165,8 +239,7 @@ def parse_trace(text):
         if not 0 < pid < 2**31 or not math.isfinite(timestamp):
             rejected += 1
             continue
-        events.append({"pid": pid, "boot_seconds": timestamp,
-                       "event": match[3], **values})
+        events.append({"pid": pid, "boot_seconds": timestamp, "event": event, **values})
     return {"events": events, "unparsed_line_count": rejected}
 
 
@@ -180,7 +253,7 @@ def capture(serial, path):
         text = checked(serial, f"head -c 1048576 {instance}/trace")
         if len(text.encode()) >= 1048576:
             raise ValueError("trace capture truncated")
-        result = parse_trace(text)
+        result = parse_trace(text, state["registered"])
         result["group"] = state["group"]
         after = checked(serial, f"cat {TRACE}/tracing_on").strip()
         if after not in ("0", "1"):
@@ -249,5 +322,11 @@ if __name__ == "__main__":
     parser.add_argument("operation", choices=("prepare", "capture", "cleanup"))
     parser.add_argument("--serial", required=True)
     parser.add_argument("--state", type=Path, required=True)
+    parser.add_argument("--profile", choices=tuple(PROBE_SETS), default=None,
+                        help="Prepare only: choose a fixed probe set (default: mlo)")
     args = parser.parse_args()
-    print(json.dumps(globals()[args.operation](args.serial, args.state), indent=2))
+    if args.operation != "prepare" and args.profile is not None:
+        parser.error("--profile is only accepted for prepare")
+    result = (prepare(args.serial, args.state, args.profile or "mlo")
+              if args.operation == "prepare" else globals()[args.operation](args.serial, args.state))
+    print(json.dumps(result, indent=2))

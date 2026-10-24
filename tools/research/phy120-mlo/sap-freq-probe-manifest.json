@@ -1,0 +1,139 @@
+{
+  "analysis": "Ordinary ELF/Capstone; not REA. All text offsets are section-relative. Probes observe before the selected instruction. No runtime addresses or writes.",
+  "module_sha256": "e600a28ee8c4f5e3dd50b33237c278f776cce3d7d2cb4a58dde0e570f8825185",
+  "loaded_build_id_required": "1baf6ae581cd9c2716cc2b424818b3fa4ed11dbe",
+  "probes": [
+    {
+      "name": "hdd_channel_set",
+      "definition": "p:{group}/hdd_channel_set qca_cld3_kiwi_v2:wlan_hdd_cfg80211_start_ap+0xadc vdev=+8(%x20):u8 config_freq=+720(%x20):u32 result=%x0:s32",
+      "symbol": "wlan_hdd_cfg80211_start_ap",
+      "function_text_offset": "0x21cd98",
+      "relative_offset": "0xadc",
+      "text_offset": "0x21d874",
+      "file_offset": "0x304f1c",
+      "instruction_bytes_hex": "680240f9",
+      "instruction": "ldr x8, [x19]",
+      "kind": "instruction"
+    },
+    {
+      "name": "hdd_dfs_done",
+      "definition": "p:{group}/hdd_dfs_done qca_cld3_kiwi_v2:wlan_hdd_cfg80211_start_bss+0x328 vdev=+8(%x22):u8 config_freq=+720(%x22):u32 result=%x0:s32",
+      "symbol": "wlan_hdd_cfg80211_start_bss",
+      "function_text_offset": "0x21a7c8",
+      "relative_offset": "0x328",
+      "text_offset": "0x21aaf0",
+      "file_offset": "0x302198",
+      "instruction_bytes_hex": "fc03002a",
+      "instruction": "mov w28, w0",
+      "kind": "instruction"
+    },
+    {
+      "name": "hdd_ll_override",
+      "definition": "p:{group}/hdd_ll_override qca_cld3_kiwi_v2:wlan_hdd_cfg80211_start_bss+0x340 vdev=+8(%x22):u8 old_freq=+720(%x22):u32 new_freq=%x0:u32",
+      "symbol": "wlan_hdd_cfg80211_start_bss",
+      "function_text_offset": "0x21a7c8",
+      "relative_offset": "0x340",
+      "text_offset": "0x21ab08",
+      "file_offset": "0x3021b0",
+      "instruction_bytes_hex": "c0d202b9",
+      "instruction": "str w0, [x22, #0x2d0]",
+      "kind": "instruction"
+    },
+    {
+      "name": "hdd_sap_handoff",
+      "definition": "p:{group}/hdd_sap_handoff qca_cld3_kiwi_v2:wlan_hdd_cfg80211_start_bss+0xf5c vdev=+8(%x22):u8 config_freq=+720(%x22):u32 sap_config_freq=+440(%x2):u32",
+      "symbol": "wlan_hdd_cfg80211_start_bss",
+      "function_text_offset": "0x21a7c8",
+      "relative_offset": "0xf5c",
+      "text_offset": "0x21b724",
+      "file_offset": "0x302dcc",
+      "instruction_bytes_hex": "00000094",
+      "instruction": "bl #0x21b724",
+      "kind": "instruction"
+    },
+    {
+      "name": "sap_fsm_start",
+      "definition": "p:{group}/sap_fsm_start qca_cld3_kiwi_v2:wlansap_start_bss+0x310 vdev=+12(%x19):u8 current_freq=+0(%x19):u32",
+      "symbol": "wlansap_start_bss",
+      "function_text_offset": "0x336054",
+      "relative_offset": "0x310",
+      "text_offset": "0x336364",
+      "file_offset": "0x41da0c",
+      "instruction_bytes_hex": "e1430091",
+      "instruction": "add x1, sp, #0x10",
+      "kind": "instruction"
+    },
+    {
+      "name": "sap_validate_entry",
+      "definition": "p:{group}/sap_validate_entry qca_cld3_kiwi_v2:sap_validate_chan vdev=+12(%x0):u8 current_freq=+0(%x0):u32 cc_switch_mode=+1296(%x0):u8",
+      "symbol": "sap_validate_chan",
+      "function_text_offset": "0x32f09c",
+      "relative_offset": "0x0",
+      "text_offset": "0x32f09c",
+      "file_offset": "0x416744",
+      "instruction_bytes_hex": "3f2303d5",
+      "instruction": "paciasp ",
+      "kind": "instruction"
+    },
+    {
+      "name": "sap_overlap_done",
+      "definition": "p:{group}/sap_overlap_done qca_cld3_kiwi_v2:sap_validate_chan+0x1a8 vdev=+12(%x19):u8 current_freq=+0(%x19):u32 candidate_freq=%x5:u32",
+      "symbol": "sap_validate_chan",
+      "function_text_offset": "0x32f09c",
+      "relative_offset": "0x1a8",
+      "text_offset": "0x32f244",
+      "file_offset": "0x4168ec",
+      "instruction_bytes_hex": "640240b9",
+      "instruction": "ldr w4, [x19]",
+      "kind": "instruction"
+    },
+    {
+      "name": "policy_scc_mode",
+      "definition": "p:{group}/policy_scc_mode qca_cld3_kiwi_v2:policy_mgr_is_force_scc+0x18 switch_mode=%x8:u8",
+      "symbol": "policy_mgr_is_force_scc",
+      "function_text_offset": "0x16e2ec",
+      "relative_offset": "0x18",
+      "text_offset": "0x16e304",
+      "file_offset": "0x2559ac",
+      "instruction_bytes_hex": "080d0051",
+      "instruction": "sub w8, w8, #3",
+      "kind": "instruction"
+    },
+    {
+      "name": "sap_cc_override",
+      "definition": "p:{group}/sap_cc_override qca_cld3_kiwi_v2:sap_validate_chan+0x358 vdev=+12(%x19):u8 old_freq=+0(%x19):u32 new_freq=%x8:u32",
+      "symbol": "sap_validate_chan",
+      "function_text_offset": "0x32f09c",
+      "relative_offset": "0x358",
+      "text_offset": "0x32f3f4",
+      "file_offset": "0x416a9c",
+      "instruction_bytes_hex": "680200b9",
+      "instruction": "str w8, [x19]",
+      "kind": "instruction"
+    },
+    {
+      "name": "sap_validate_done",
+      "definition": "p:{group}/sap_validate_done qca_cld3_kiwi_v2:sap_fsm+0x840 vdev=+12(%x19):u8 current_freq=+0(%x19):u32 status=%x0:u32",
+      "symbol": "sap_fsm",
+      "function_text_offset": "0x3323bc",
+      "relative_offset": "0x840",
+      "text_offset": "0x332bfc",
+      "file_offset": "0x41a2a4",
+      "instruction_bytes_hex": "c0000034",
+      "instruction": "cbz w0, #0x332c14",
+      "kind": "instruction"
+    },
+    {
+      "name": "start_ret",
+      "definition": "r:{group}/start_ret qca_cld3_kiwi_v2:wlan_hdd_cfg80211_start_ap result=$retval:s32",
+      "symbol": "wlan_hdd_cfg80211_start_ap",
+      "function_text_offset": "0x21cd98",
+      "relative_offset": "0x0",
+      "text_offset": "0x21cd98",
+      "file_offset": "0x304440",
+      "instruction_bytes_hex": "3f2303d5",
+      "instruction": "paciasp ",
+      "kind": "return"
+    }
+  ]
+}

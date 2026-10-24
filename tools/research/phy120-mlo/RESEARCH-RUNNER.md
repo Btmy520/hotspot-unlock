@@ -112,3 +112,22 @@ guard and the shared 225-second host wait. Timeout and interruption paths have
 not received complete device fault-injection coverage. Final diagnostic-only
 collector changes have host coverage; they were not a new radio experiment.
 See docs/tasks/REPORT-MLO-RUNTIME-20261024.md from the repository root.
+
+
+## SCC and later SAP frequency profiles (2026-10-24)
+
+`kernel_trace.py prepare --profile scc --serial SERIAL --state /private/state.json`
+observes the early AP/AP decision and SBS gate. `--profile sap_freq` observes
+HDD-to-SAP frequency handoff and the later concurrent-channel overwrite.
+Capture and cleanup use the same state file; do not pass a profile to those
+operations. See `SCC-PROBE-PLAN.md`, `SAP-FREQ-PROBE-PLAN.md` and their instruction
+manifests before any use. All sites are specific to the bound module hashes
+and loaded Build IDs. These are supervised research tools outside the App.
+
+The new profiles add fourteen host tests: 56 tests in this directory, plus
+21 independent-AP runner tests. Two fresh device trials confirmed the early
+MCC check allowed 5745 MHz, while a later `sap_validate_chan+0x358` write changed
+it to 5180 MHz under mode 3. Both runs cleaned up and preserved saved config and
+checkpoint bytes. Trace loss and rejected-line counts were zero. Distinct
+frequencies, AP MLD and client MLO/HBS were not verified. Full results and next
+control-interface work are in `docs/tasks/REPORT-SECURITY-MLO-20261024.md`.
