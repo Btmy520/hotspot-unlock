@@ -84,6 +84,8 @@ pub static REGISTRY: &[&dyn VendorAdapter] = &[
 
 ## 五、提交信息
 
+用户自 2026-10-24 起指定日常开发分支为 `dev`。开发前检查当前分支，后续功能、修复与文档提交默认写入 `dev`。本分支从 `a1e96be` 创建，`master` 保留该基线。
+
 格式：`type(scope): summary`，如 `feat(vendor): add Xiaomi HyperOS adapter`、
 `fix(status): correct 6GHz channel reverse mapping`。
 
