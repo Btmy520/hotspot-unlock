@@ -38,6 +38,11 @@ AP_FILES = (
     "ap-result.json",
     "dual-a-status.txt", "dual-b-status.txt", "dual-iw-before.txt",
     "mld-a-status.txt", "mld-b-status.txt", "mld-iw-before.txt",
+    "patch-a-status.txt", "patch-b-status.txt", "patch-iw-before.txt",
+    "patch-add-a.txt", "patch-add-b.txt", "patch-enable-a.txt", "patch-enable-b.txt",
+        "patch-daemon.log.stdout", "patch-dmesg.txt", "patch-logcat.txt", "patch-trace.txt", "patch-kprobe.txt", "patch-kprobe.err",
+    "patch-daemon.log", "patch-daemon.log.stdout", "patch-dmesg.txt", "patch-logcat.txt", "patch-trace.txt", "patch-kprobe.txt", "patch-kprobe.err",
+    "patch-dmesg.txt", "patch-logcat.txt", "patch-trace.txt", "patch-kprobe.txt", "patch-kprobe.err", "patch-trace.txt",
 )
 COMMON_FILES = (
     "baseline.json", "mounted.json", "candidate-runtime.json", "restored.json",
@@ -318,6 +323,8 @@ def remove_restored_stage(client, owned, stage, names, report):
         "reader", "candidate.ini", "trial.sh", "ap_5g8.sh", "dual_ap_5g.sh", "mld_dual_5g.sh",
         "cleanup-state", "post-toggle.json", "ap-private.stderr", "ap-daemon.log",
         "dual-private.stderr", "dual-daemon.log", "mld-private.stderr", "mld-daemon.log",
+        "patch-private.stderr", "patch-daemon.log", "patch-add-a.txt", "patch-add-b.txt", "patch-enable-a.txt", "patch-enable-b.txt",
+        "patch-daemon.log.stdout", "patch-dmesg.txt", "patch-logcat.txt", "patch-trace.txt", "patch-kprobe.txt", "patch-kprobe.err",
         "restored.failed-wifi-status.txt", "baseline-reload.failed-wifi-status.txt",
         "candidate-runtime.failed-wifi-status.txt",
     )
@@ -363,9 +370,10 @@ def prepare_stage(client, collector, private, trigger, reader):
     ap_script = (BASE / "ap_5g8.sh").read_bytes()
     dual_script = (BASE / "dual_ap_5g.sh").read_bytes()
     mld_script = (BASE / "mld_dual_5g.sh").read_bytes()
+    patch_script = (BASE / "mld_patch_5g.sh").read_bytes()
     for name, data in (("reader", reader), ("candidate.ini", changed), ("trial.sh", script),
                        ("ap_5g8.sh", ap_script), ("dual_ap_5g.sh", dual_script),
-                       ("mld_dual_5g.sh", mld_script)):
+                       ("mld_dual_5g.sh", mld_script), ("mld_patch_5g.sh", patch_script)):
         deploy = owned + (
             f"test ! -e {stage}/{name} && test ! -L {stage}/{name}\n"
             f"set -C\ncat > {stage}/{name}\nchmod 500 {stage}/{name}\n"

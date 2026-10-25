@@ -221,7 +221,7 @@ printf 'candidate_bound\n'
 reload_policy candidate-runtime
 policy_is_candidate "$STAGE/candidate-runtime.json" || exit 1
 printf 'candidate_readback_complete\n'
-# Hold SCC=0 and try common-MLD 36/80 + 149/80 before restore.
-/system/bin/sh "$STAGE/mld_dual_5g.sh" "$STAGE" > "$STAGE/ap-result.json" 2>&1 || exit 1
-printf 'scc0_mld_dual_80_enabled\n'
+# Hold SCC=0 and try common-MLD with the patched hostapd copy.
+/system/bin/sh "$STAGE/mld_patch_5g.sh" "$STAGE" > "$STAGE/ap-result.json" 2>&1 || exit 1
+printf 'scc0_mld_patch_80_enabled\n'
 # EXIT restores the original view, reloads if needed, and verifies SCC=3/SBS=0.
