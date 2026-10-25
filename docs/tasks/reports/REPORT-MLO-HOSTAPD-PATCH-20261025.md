@@ -119,3 +119,34 @@ scan-skip 已排除。按用户确认的备选顺序，下一轮优先：
 - `tools/research/phy120-mlo/scc-switch/mld_patch_5g.sh`
 - `tools/research/phy120-mlo/scc-switch/reload.sh`
 - `tools/research/phy120-mlo/scc-switch/run_trial.py`
+
+## 8. B enable 崩溃（2026-10-25 14:55）
+
+A 5 GHz link0 起来后，对 B 2.4 执行 `enable`，hostapd 直接退出。tombstone：
+
+```text
+signal 11 SIGSEGV, fault addr 0x0
+#00 wpa_driver_nl80211_get_capa.cfi+4
+#01 hostapd_driver_init.cfi+1116
+#02 hostapd_enable_iface+276
+#03 hostapd_ctrl_iface_receive_process
+#04 hostapd_ctrl_iface_receive
+#05 main
+```
+
+根因是之前的二进制补丁：
+
+- offset `0x6676c` 原指令 `str x9,[x19,#0x950]`，把 fallback driver
+  写入 B iface；
+- 补丁 NOP 后，B 的 `iface->drv_priv` 为 null；
+- `hostapd_driver_init` 随后调用 `get_capa`，`x0=0`，崩溃。
+
+结论：
+
+1. 这个 **NOP 补丁不安全，不能继续用于 B enable**；
+2. 原厂指令虽然不崩，但会把 A 的 driver wrapper 复用到 B，导致 B ADD
+   失败/行为不对；
+3. 共同 hostapd 的 B 启动问题在 **hostapd driver wrapper 初始化**，不是
+   QCA 的 START_AP；需要源码级修改/替换 hostapd，而不是 NOP 单条指令。
+
+当前设备已恢复：无 hostapd、无 AP、SCC=3、无 stage。
