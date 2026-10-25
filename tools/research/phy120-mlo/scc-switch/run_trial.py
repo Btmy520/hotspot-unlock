@@ -77,7 +77,7 @@ TRIGGERS = {
             "final-iw.txt", "rmmod.txt", "insmod.txt", "reload-journal",
             "failed-enable.txt", "failed-wifi-status.txt",
         ),
-        300, 180, 510,
+        1800, 180, 2100,
     ),
 }
 
