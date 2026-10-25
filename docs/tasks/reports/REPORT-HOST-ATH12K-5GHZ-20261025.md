@@ -98,3 +98,15 @@ radio's range” 把 5 GHz 全部过滤掉。启动参数/`iw reg set` 只能短
   可以保持连接，说明 B link1 的初始 DP peer 建立仍不完整；
 - NCM865 单 5 GHz 射频无法做 5.2+5.8 双 5 客户端 MLO，端到端双 5 需要另找
   双 5 GHz 客户端或只做 AP 侧结构验证。
+
+## 7. 持久化安装（2026-10-25）
+
+- 将补丁模块安装到：
+  - `/lib/modules/7.2.11-200.fc44.x86_64/updates/ath12k/ath12k.ko`
+  - `/lib/modules/7.2.11-200.fc44.x86_64/updates/ath12k/wifi7/ath12k_wifi7.ko`
+- `depmod -a 7.2.11-200.fc44.x86_64` 后：
+  - `modinfo -n ath12k` → updates 路径
+  - `modinfo -n ath12k_wifi7` → updates 路径
+- 卸载/重载后 5 GHz 扫描正常：36/52/149 均出现；
+- 重启后由 `updates` 优先加载补丁模块，不再回到 CN 过滤版本；
+- 保留原厂 `kernel/drivers/.../ath12k.ko.xz`，可随时移除 `updates` 目录恢复。
