@@ -20,7 +20,7 @@ SESSION=/data/vendor/wifi/hostapd/hu-scc-dual-$(basename "$STAGE" | cut -c1-24)
 LOG=$SESSION/patch-daemon.log
 TRACE=/sys/kernel/tracing
 GROUP="hu_patch_$TOKEN"
-TRACE_ON='' 
+INSTANCE="$TRACE/instances/$GROUP"
 A_INDEX=''
 B_INDEX=''
 PID=''
@@ -48,25 +48,27 @@ stop_ap() {
 }
 trace_setup() {
     [ -d "$TRACE" ] || return 0
-    TRACE_ON=$(cat "$TRACE/tracing_on" 2>/dev/null || echo 0)
+    mkdir -p "$INSTANCE" 2>/dev/null || return 0
+    echo 0 > "$INSTANCE/tracing_on" 2>/dev/null || true
     printf '%s\n' "p:$GROUP/start qca_cld3_kiwi_v2:wlan_hdd_cfg80211_start_ap requested_link=+32(%x2):u32" >> "$TRACE/kprobe_events" 2>>"$STAGE/patch-kprobe.err" || true
     printf '%s\n' "p:$GROUP/update qca_cld3_kiwi_v2:wlan_hdd_mlo_update" >> "$TRACE/kprobe_events" 2>>"$STAGE/patch-kprobe.err" || true
     printf '%s\n' "p:$GROUP/getlink qca_cld3_kiwi_v2:wlan_hdd_get_mlo_link_id" >> "$TRACE/kprobe_events" 2>>"$STAGE/patch-kprobe.err" || true
     printf '%s\n' "p:$GROUP/attach qca_cld3_kiwi_v2:mlo_ap_vdev_attach" >> "$TRACE/kprobe_events" 2>>"$STAGE/patch-kprobe.err" || true
     printf '%s\n' "r:$GROUP/start_ret qca_cld3_kiwi_v2:wlan_hdd_cfg80211_start_ap result=\$retval:s32" >> "$TRACE/kprobe_events" 2>>"$STAGE/patch-kprobe.err" || true
     printf '%s\n' "r:$GROUP/attach_ret qca_cld3_kiwi_v2:mlo_ap_vdev_attach result=\$retval:u32" >> "$TRACE/kprobe_events" 2>>"$STAGE/patch-kprobe.err" || true
-    : > "$TRACE/trace" 2>/dev/null || true
-    [ -d "$TRACE/events/$GROUP" ] && echo 1 > "$TRACE/events/$GROUP/enable" 2>/dev/null || true
-    echo 1 > "$TRACE/tracing_on" 2>/dev/null || true
+    : > "$INSTANCE/trace" 2>/dev/null || true
+    [ -d "$INSTANCE/events/$GROUP" ] && echo 1 > "$INSTANCE/events/$GROUP/enable" 2>/dev/null || true
+    echo 1 > "$INSTANCE/tracing_on" 2>/dev/null || true
     grep "$GROUP" "$TRACE/kprobe_events" > "$STAGE/patch-kprobe.txt" 2>/dev/null || true
 }
 trace_stop() {
-    [ -d "$TRACE" ] || return 0
-    echo 0 > "$TRACE/tracing_on" 2>/dev/null || true
+    [ -d "$INSTANCE" ] || return 0
+    echo 0 > "$INSTANCE/tracing_on" 2>/dev/null || true
+    [ -d "$INSTANCE/events/$GROUP" ] && echo 0 > "$INSTANCE/events/$GROUP/enable" 2>/dev/null || true
     for e in start update getlink attach start_ret attach_ret; do
         printf '%s\n' "-:$GROUP/$e" >> "$TRACE/kprobe_events" 2>/dev/null || true
     done
-    [ "$TRACE_ON" = 1 ] && echo 1 > "$TRACE/tracing_on" 2>/dev/null || true
+    rmdir "$INSTANCE" 2>/dev/null || true
 }
 cleanup() { R=$?; trap - EXIT HUP INT TERM; trace_stop; stop_ap; exit "$R"; }
 trap cleanup EXIT
@@ -172,7 +174,7 @@ for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27
 done
 [ "$STATE" = ENABLED ] && B_ENABLED=1
 
-cat "$TRACE/trace" 2>/dev/null > "$STAGE/patch-trace.txt" || true
+cat "$INSTANCE/trace" 2>/dev/null > "$STAGE/patch-trace.txt" || true
 trace_stop
 dmesg 2>/dev/null | tail -300 > "$STAGE/patch-dmesg.txt" || true
 logcat -d -v brief -t 300 2>/dev/null > "$STAGE/patch-logcat.txt" || true

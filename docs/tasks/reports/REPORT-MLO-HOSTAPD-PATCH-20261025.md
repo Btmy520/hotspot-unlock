@@ -54,7 +54,30 @@
    - `insmod /vendor/lib/modules/qca_cld3_kiwi_v2.ko` → `rc=0`，`initstate=live`；
    - 启用 Wi-Fi → `Wifi is enabled`；
    - reader 读回 **SCC=3、SBS=0**。
-5. 删除残留 stage/kprobe；最终无 AP、无 bind、SCC=3、SBS=0、Enforcing。
+5. 删除残留 stage/kprobe；用独立 policy reader 复核 **SCC=3 / SBS=0**；
+6. 最终无 AP、无 bind、无 kprobe、无 stage，Wi-Fi enabled，Enforcing。
+
+## 4.1 私有 trace 的决定性结果
+
+修正为私有 trace instance 后，A 单链路先验证了通道：
+`start: ... requested_link=0` 正常抓到。
+
+补丁版 A+B 的 trace 只有 **A 的一次 start**：
+
+```text
+start: (wlan_hdd_cfg80211_start_ap+0x0/0x102c) requested_link=0
+update: (wlan_hdd_mlo_update+0x0/0x180)
+getlink: (wlan_hdd_get_mlo_link_id+0x0/0xe8)
+attach: (mlo_ap_vdev_attach+0x0/0x90)
+attach_ret: ... result=1
+start_ret: ... result=0
+```
+
+- 这条链是 **A 的 link0**：requested_link=0，attach 返回 1，START_AP 返回 0；
+- **没有第二条 `start`（requested_link=1）**；
+- 所以 B 的 `enable` 超时发生在 **B 进入 `wlan_hdd_cfg80211_start_ap` 之前**；
+- 补丁虽然让 B 的 ADD 成功，但没有让 B 进入 START_AP；
+- QCA `mlo_ap_vdev_attach` 不是当前阻塞点。
 
 ## 5. 结论
 
@@ -65,14 +88,14 @@
 
 ## 6. 下一步
 
-1. 修 kprobe：使用私有 trace instance（参照 `kernel_trace.py`），
-   `events/$group/enable=1`、`tracing_on=1`，捕获后先 disable 再删除；
-2. 同时用 `-dd` 前台运行 hostapd，把 stdout/stderr 重定向到可写文件
-   （vendor hostapd 不支持 `-f`，不要再用 `-f`）；
-3. 重新跑补丁版；若 `start_ap` 进入但 `mlo_update`/`attach` 未进入，
-   说明 B 的 beacon 没带 0x6b ML IE；若 `attach` 进入但 link1 失败，转
-   QCA `wlan_mlo_mgr_mld_vdev_attach`/DP 路径；
-4. 修 SCC 脚本的 `insmod` 参数：当前 `PARAMS` 含未定义参数，重载失败时
+1. 继续用私有 trace，在 hostapd B enable 期间抓
+   `wlan_hdd_cfg80211_scan`/`wlan_hdd_scan` 或 hostapd 的 scan 事件，
+   确认 B 的 scan 是否仍落到 A；
+2. 若 B scan 走 A，补 hostapd 的 scan 接口选择（同一 MLD 复用之外的第二处
+   路径），不要继续改 QCA attach；
+3. 若 B scan 已走 B 但 enable 仍阻塞，检查 hostapd B 的 `hostapd_cli enable`
+   等待的 netlink ACK/事件；
+4. 修 SCC 脚本的 insmod 参数：当前 `PARAMS` 含未定义参数，重载失败时
    应回退到无参数 insmod，或直接用无参数加载。
 
 ## 7. 代码
