@@ -57,10 +57,32 @@ radio's range” 把 5 GHz 全部过滤掉。启动参数/`iw reg set` 只能短
 结论：**主机驱动修复完成；当前阻塞转移到 AP 的 B link1 MLO/DP 4-way
 阶段，不是主机 5 GHz。**
 
+## 4.1 进一步归因（B 独立 → 转 link1）
+
+- B 独立 AP（149/80，`mld_ap=0`）：
+  - 主机 `iw dev wlp4s0 link` 显示 **Connected 5745 / 80 MHz EHT**；
+  - 4-way 成功，AP station `authorized: yes`；
+  - 只是 AP 没有 DHCP，NM 停在 getting IP，不影响链路。
+- 在主机已连上 B 后，对 B 发 `add-link` 转回 link1：
+  - 主机 **没有掉线**，仍保持 5745/80；
+  - B 内核出现 link1 5745/80；
+  - A link0 5180/80 与 B link1 同时存在；
+  - 但 A 的 station dump 为空，主机只使用 B 一条 link。
+
+结论：
+
+- 主机 NCM865 只有一个 5 GHz 射频，只能选 5.2 或 5.8 其中一条；
+- **5.2+5.8 双 5 GHz 客户端 MLO 不能在这块网卡上验证**；
+- AP 的结构性双 80 MLD 已成立，但端到端双 5 link 需要双 5 GHz 客户端；
+- “先 B 独立连上，再 add-link 转 link1”可以避免初次 4-way 断开，但不是客户端 MLO。
+
 ## 5. 遗留
 
 - 补丁模块只在当前运行内核生效，重启后回原版；
 - 若要持久化，需要把模块安装到 `/lib/modules` 或等内核修复；
 - AP 侧 B link1 需要补真正的 MLD/DP peer 建立，或改走 A link0 的有效 link
   BSSID；
-- 客户端 4-way 失败与 SAE/MLO peer 强相关，需继续看 hostapd/QCA 侧。
+- 客户端 4-way 失败只发生在“B 先作为 link1 再关联”的顺序；先独立连上再转 link1
+  可以保持连接，说明 B link1 的初始 DP peer 建立仍不完整；
+- NCM865 单 5 GHz 射频无法做 5.2+5.8 双 5 客户端 MLO，端到端双 5 需要另找
+  双 5 GHz 客户端或只做 AP 侧结构验证。
