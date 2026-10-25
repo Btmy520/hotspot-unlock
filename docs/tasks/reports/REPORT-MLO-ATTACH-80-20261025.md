@@ -53,9 +53,15 @@
   重复/占位项；
 - 双 80 AP MLD 的 **内核拓扑**已经成立：link0 5180/80 + link1 5745/80。
 
-仍未完成：客户端端到端 MLO。主机 WCN785x 的 `nmcli` 扫描只返回 2.4 GHz，
-目标 5 GHz SSID 未出现；非 root 下无法用 `iw scan` 进一步确认，因此没有
-客户端协商两条 link 的证据。
+仍未完成：客户端端到端 MLO。主机 WCN785x（`wlp4s0`，EHT）的验证尝试：
+
+- `nmcli` 扫描只返回 2.4 GHz，5 GHz 目标 SSID 不出现；
+- 非 root `iw dev wlp4s0 scan` 返回 `Operation not permitted`；
+- 用 `band a` + 定向 BSSID 的 NM profile 仍然报
+  `The Wi-Fi network could not be found`。
+
+因此没有客户端协商两条 link 的证据。这是主机 Wi-Fi 扫描/权限限制，不是
+AP 侧失败；结构性 link MAC 验证不受影响。
 
 ## 4. 下一步（按优先级）
 

@@ -120,6 +120,8 @@ EOF
     chown wifi:wifi "$SESSION/$side.conf" || fail prepare storage_failed
     chmod 600 "$SESSION/$side.conf" || fail prepare storage_failed
 }
+printf 'ssid=%s\npassword=%s\n' "$SSID" "$PASSWORD" > "$STAGE/attach-credentials.txt"
+chmod 600 "$STAGE/attach-credentials.txt"
 make_conf a "$A_IFACE" 36 42
 make_conf b "$B_IFACE" 149 155
 sed -i 's/^mld_ap=1/mld_ap=0/; /^mld_id=17/d' "$SESSION/b.conf"
@@ -208,7 +210,7 @@ A_KERNEL=$(timeout 5 "$KR" "$A_INDEX" "$WIPHY" 2>/dev/null || echo null)
 B_KERNEL=$(timeout 5 "$KR" "$B_INDEX" "$WIPHY" 2>/dev/null || echo null)
 
 touch "$STAGE/attach-hold-ready"
-sleep 90
+sleep 600
 cat "$INSTANCE/trace" 2>/dev/null > "$STAGE/attach-trace.txt" || true
 trace_stop
 dmesg 2>/dev/null | tail -300 > "$STAGE/attach-dmesg.txt" || true
