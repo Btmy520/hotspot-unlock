@@ -65,11 +65,12 @@ public final class MloActivationTest {
     }
 
     private static void profiles() {
-        check("dual_5g_low_high".equals(MloAggregationProfile.primary().key), "primary is 5.2+5.8");
+        check("dual_2g4_5g".equals(MloAggregationProfile.primary().key), "primary is 2.4+5");
         check(MloAggregationProfile.primary().links.size() == 2, "dual primary link count");
-        check(MloAggregationProfile.primary().links.get(0).band == MloAggregationProfile.Band.BAND_5G
-                && MloAggregationProfile.primary().links.get(0).channel == 36, "5.2 link");
-        check(MloAggregationProfile.primary().links.get(1).channel == 149, "5.8 link");
+        check(MloAggregationProfile.primary().links.get(0).band == MloAggregationProfile.Band.BAND_2G4
+                && MloAggregationProfile.primary().links.get(0).channel == 6, "2.4 link");
+        check(MloAggregationProfile.primary().links.get(1).band == MloAggregationProfile.Band.BAND_5G
+                && MloAggregationProfile.primary().links.get(1).channel == 36, "5.2 link");
         MloAggregationProfile.Profile twoFour = MloAggregationProfile.fromKey("dual_2g4_5g");
         check(twoFour.links.get(0).band == MloAggregationProfile.Band.BAND_2G4, "2.4 link");
         check(twoFour.links.get(0).widthMhz == 20, "2.4 width");

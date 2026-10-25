@@ -7,7 +7,8 @@ import java.util.List;
 /**
  * Fixed MLO aggregation profiles shared by the App and the root control script.
  * Channel/width values are table-driven; callers never submit arbitrary radio
- * parameters. The 5.2 + 5.8 profile is the current target.
+ * parameters. The primary target is 2.4 GHz + 5 GHz; 5.2 + 5.8 is retired,
+ * and 5 + 6 is reserved until 6 GHz is enabled.
  */
 public final class MloAggregationProfile {
     public enum Band {
@@ -47,6 +48,8 @@ public final class MloAggregationProfile {
 
     public enum Profile {
         SINGLE_5G_LOW("single_5g_low", link(Band.BAND_5G, 36, 80, 5210)),
+        // Retired: dual-5 GHz has no independent 5 GHz client path on the
+        // current hardware; kept only for historical experiments.
         DUAL_5G_LOW_HIGH("dual_5g_low_high",
                 link(Band.BAND_5G, 36, 80, 5210), link(Band.BAND_5G, 149, 80, 5775)),
         DUAL_2G4_5G("dual_2g4_5g",
@@ -72,9 +75,9 @@ public final class MloAggregationProfile {
 
     private MloAggregationProfile() {}
 
-    /** Current main target: 5.2 GHz + 5.8 GHz. */
+    /** Current main target: 2.4 GHz + 5.2 GHz. */
     public static Profile primary() {
-        return Profile.DUAL_5G_LOW_HIGH;
+        return Profile.DUAL_2G4_5G;
     }
 
     public static Profile fromKey(String key) {
