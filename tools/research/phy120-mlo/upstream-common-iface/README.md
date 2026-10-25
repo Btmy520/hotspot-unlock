@@ -4,7 +4,27 @@ Research only: PHY120, Android 16, QCA kiwi_v2. The intended radio profile is
 link 0 = channel 36 / 80 MHz / center 5210 MHz, link 1 = channel 6 / 20 MHz /
 center 2437 MHz. Non-MLO AP remains the product default and fallback.
 
-## Observed result on 2026-10-25
+## Latest A+B-first trial on 2026-10-25
+
+After the user explicitly requested A+B before further single-A diagnosis,
+`--sequence ab-only` ran one combined phase with all other gates intact.
+The zero-config PING and cleanup passed on the phone. Both link setup events
+appeared and userspace masks reached 3. One AP-ENABLED was followed by
+`Beacon set failed: -114 (Operation already in progress)` and daemon exit.
+Kernel logs show the same vdev 2 receiving START AP first at 5180/bw3, then
+at 2437/bw1. A+B did not pass; STATUS/kernel-link snapshots and client
+association were not reached. The runner removed its interface and stages.
+Fresh REA analysis of the matching module confirms ADD_LINK returns zero
+without allocating a link, and START_AP returns -114 when the default
+netdev context already holds a beacon. These are static findings consistent
+with the live same-vdev logs, not new in-function runtime tracing.
+
+The new trial added one diff-context and one TWT peer-not-found message,
+with no new MLO SAP concurrency rejection. The diff-context message preceded
+B startup and must not be attributed solely to B. Full diagnosis and the
+independent final state are in REPORT-MLO-HOSTAPD-AB-FIRST-20261025.md.
+
+## Earlier single-A result on 2026-10-25
 
 The user approved the temporary test. The first invocation timed out during a
 read-only process scan and never created an AP. After replacing per-process
@@ -26,12 +46,10 @@ private setup. This proves a working alternative client, not the underlying
 cause of the vendor client's failure. SELinux remained Enforcing; permissions
 were not widened. All temporary resources were removed.
 
-The updated runner deploys both local binaries, verifies their hashes, uses
-an explicit private CLI socket directory, and gates radio creation on a
-zero-config PING. This integration has only offline coverage this round;
-there was no second RF attempt after the failure. The current report records
-exact evidence and final independent device readback. Client MLO and a shared
-QCA MLD context remain unverified.
+The runner deploys both local binaries, verifies their hashes, uses an explicit
+private CLI socket directory, and gates radio creation on a zero-config PING.
+That integration was subsequently exercised in the A+B-first trial above.
+Client MLO and a shared QCA MLD context remain unverified.
 
 ## What the source establishes
 
@@ -85,10 +103,12 @@ Scope of the approved temporary experiment:
    server exit before creating an AP netdev. Vendor files, the
    original temporary binary, policy values, kernel modules and persistent
    settings are not modified.
-3. Start one short single-link A trial. Require hostapd ENABLED and kernel
+3. By default (`--sequence a-then-ab`), start one short single-link A trial. Require hostapd ENABLED and kernel
    link 0 at 5180/80/5210. Stop it, delete owned resources, and independently
    recheck the baseline before attempting A+B in a new stage.
-4. Start one process with two configs naming the same netdev. A is listed
+4. Start one process with two configs naming the same netdev. An explicitly
+   authorized `--sequence ab-only` selects only this combined phase, without
+   relaxing its PING, identity, channel, cleanup or QCA error gates. A is listed
    first; B uses channel 6 and no HT40 capability. No automatic retry or
    fallback to an independent B/add-link experiment.
 5. Both configs reject all stations (`macaddr_acl=1`, no accepted addresses,
@@ -152,6 +172,7 @@ nor installs a binary on the host or phone.
 ```sh
 bash build.sh /tmp/hostapd-2.12.tar.gz /absolute/new-build-directory
 python3 probe.py --plan
+python3 probe.py --plan --sequence ab-only
 python3 -m unittest discover -s . -p test_probe.py -v
 ```
 
@@ -162,8 +183,8 @@ single-A startup and a separate upstream CLI PING have now run on Android,
 while full link readback and broader runtime behavior remain unverified. No
 kernel module was built. Offline regression checks cover the no-ADB default,
 approval/CLI gates, privacy projections, actual errno and invalid schema
-rejection. The revised preflight integration is not yet hardware-tested; its
-mocked coverage does not establish watchdog recovery from driver faults.
+rejection. The preflight integration passed on the phone in the A+B-first trial; mocked
+coverage and ordinary cleanup do not establish recovery from driver faults.
 
 The executable probe requires both `--execute` and an explicit acknowledgement
 flag, local `--binary` and `--cli-binary` paths, and a new evidence directory. Review `--help` after the

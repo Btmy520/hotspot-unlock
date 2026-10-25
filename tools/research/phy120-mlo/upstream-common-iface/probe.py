@@ -751,13 +751,16 @@ exec {shlex.join(command)}
             binary = Path(self.args.binary).read_bytes()
             cli_binary = Path(self.args.cli_binary).read_bytes()
             self.emit("execution_approval_recorded", scope=APPROVAL,
+                      sequence=self.args.sequence,
                       binary_sha256=hashlib.sha256(binary).hexdigest(),
                       cli_binary_sha256=hashlib.sha256(cli_binary).hexdigest(),
                       approval_is_external_human_decision=True)
             self.baseline()
             self.root(f"set -e; test -x {KERNEL_READER}; "
                       "command -v nohup >/dev/null; command -v setsid >/dev/null")
-            self.run_phase("single_A", False, self.baseline(), binary, cli_binary)
+            # ab-only is an explicit experiment-order choice, not a relaxed gate.
+            if self.args.sequence == "a-then-ab":
+                self.run_phase("single_A", False, self.baseline(), binary, cli_binary)
             self.run_phase("shared_interface_A_B", True, self.baseline(), binary, cli_binary)
             self.emit("result", ap_structure_verified=True, client_mlo_verified=False,
                       qca_internal_shared_mld_proven=False)
@@ -772,10 +775,12 @@ exec {shlex.join(command)}
             self.log.close()
 
 
-def plan():
+def plan(sequence="a-then-ab"):
     return {"mode": "plan", "adb_called": False, "device_writes": False,
             "requires_explicit_user_confirmation": True,
-            "phases": ["single_A_36_80_center42", "same_interface_A_link0_B_6_20_link1"],
+            "sequence": sequence,
+            "phases": (["single_A_36_80_center42"] if sequence == "a-then-ab" else [])
+                      + ["same_interface_A_link0_B_6_20_link1"],
             "control_preflight": "zero-config global socket PONG and verified cleanup before each radio phase",
             "cli_timeout_policy": "local ADB deadline only; live owned CLI or failed baseline retains stage and blocks radio",
             "preflight_watchdog_term_seconds": 10,
@@ -801,13 +806,15 @@ def main():
     mode.add_argument("--plan", action="store_true")
     mode.add_argument("--execute", action="store_true")
     parser.add_argument("--approval", choices=[APPROVAL])
+    parser.add_argument("--sequence", choices=["a-then-ab", "ab-only"], default="a-then-ab",
+                        help="ab-only requires authorization for a combined-link trial before single-A validation")
     parser.add_argument("--binary")
     parser.add_argument("--cli-binary", help="local upstream static hostapd_cli binary; required for --execute")
     parser.add_argument("--evidence-dir")
     parser.add_argument("--adb", default="adb")
     args = parser.parse_args()
     if not args.execute:
-        print(json.dumps(plan(), ensure_ascii=False, indent=2))
+        print(json.dumps(plan(args.sequence), ensure_ascii=False, indent=2))
         return 0
     if args.approval != APPROVAL or not all((args.binary, args.cli_binary, args.evidence_dir)):
         parser.error("--execute requires explicit approval, --binary, --cli-binary and --evidence-dir")

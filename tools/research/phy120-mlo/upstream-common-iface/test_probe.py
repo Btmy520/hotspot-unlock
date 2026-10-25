@@ -39,6 +39,13 @@ class SafetyTests(unittest.TestCase):
             self.invoke_without_subprocess(["probe.py", "--execute"])
         self.assertEqual(caught.exception.code, 2)
 
+    def test_ab_only_plan_never_invokes_adb(self):
+        code, output = self.invoke_without_subprocess(["probe.py", "--sequence", "ab-only"])
+        self.assertEqual(code, 0)
+        plan = json.loads(output)
+        self.assertEqual(plan["phases"], ["same_interface_A_link0_B_6_20_link1"])
+        self.assertIs(plan["device_writes"], False)
+
     def test_execute_requires_local_cli_binary(self):
         argv = ["probe.py", "--execute", "--approval", probe.APPROVAL,
                 "--binary", "/local/hostapd", "--evidence-dir", "/local/evidence"]
@@ -248,6 +255,35 @@ class ControlIntegrationTests(unittest.TestCase):
             self.assertEqual(runner.run(), 1)
         runner.baseline.assert_not_called()
         runner.root.assert_not_called()
+
+    def sequence_runner(self, sequence):
+        runner = self.runner()
+        runner.args.binary = "/local/hostapd"
+        runner.args.cli_binary = "/local/hostapd_cli"
+        runner.args.sequence = sequence
+        runner.log = mock.Mock()
+        runner.run_phase = mock.Mock()
+        return runner
+
+    def test_ab_only_runs_one_combined_phase(self):
+        runner = self.sequence_runner("ab-only")
+        with mock.patch.object(probe.Path, "read_bytes", side_effect=[b"daemon", b"cli"]):
+            self.assertEqual(runner.run(), 0)
+        runner.run_phase.assert_called_once_with("shared_interface_A_B", True, 0, b"daemon", b"cli")
+
+    def test_default_single_a_failure_still_blocks_combined_phase(self):
+        runner = self.sequence_runner("a-then-ab")
+        runner.run_phase.side_effect = probe.ProbeError("kernel_error_count_changed_or_log_wrapped")
+        with mock.patch.object(probe.Path, "read_bytes", side_effect=[b"daemon", b"cli"]):
+            self.assertEqual(runner.run(), 1)
+        runner.run_phase.assert_called_once_with("single_A", False, 0, b"daemon", b"cli")
+
+    def test_ab_only_failure_has_no_retry_or_single_a_fallback(self):
+        runner = self.sequence_runner("ab-only")
+        runner.run_phase.side_effect = probe.ProbeError("ap_structure_or_fixed_channel_not_verified")
+        with mock.patch.object(probe.Path, "read_bytes", side_effect=[b"daemon", b"cli"]):
+            self.assertEqual(runner.run(), 1)
+        runner.run_phase.assert_called_once_with("shared_interface_A_B", True, 0, b"daemon", b"cli")
 
 
 if __name__ == "__main__":
