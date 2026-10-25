@@ -210,7 +210,7 @@ A_KERNEL=$(timeout 5 "$KR" "$A_INDEX" "$WIPHY" 2>/dev/null || echo null)
 B_KERNEL=$(timeout 5 "$KR" "$B_INDEX" "$WIPHY" 2>/dev/null || echo null)
 
 touch "$STAGE/attach-hold-ready"
-sleep 600
+sleep 1800
 cat "$INSTANCE/trace" 2>/dev/null > "$STAGE/attach-trace.txt" || true
 trace_stop
 dmesg 2>/dev/null | tail -300 > "$STAGE/attach-dmesg.txt" || true
