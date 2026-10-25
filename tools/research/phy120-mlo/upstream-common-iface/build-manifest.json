@@ -1,0 +1,33 @@
+{
+  "artifact": "hostapd-2.12-fixed-channel",
+  "sha256": "8110662bb06a7d0992669abfe3e66373a303b6eda30832d49d66aacf0d38df12",
+  "size_bytes": 19054280,
+  "elf_machine": "AArch64",
+  "elf_interpreter_present": false,
+  "version_literal_present": true,
+  "source_archive_sha256": "f43502561c28ba47ab77e18e1a973d07361c68cc8b14178e619bd5796b70eabd",
+  "patch_sha256": "e0e4e1d184d4f82de8d3524d11d968ccb1bd78f3e263e2f0ac4af6746f368061",
+  "build_config_sha256": "8fb5ee46baec6213e8c7addf14d06c2c80cf87ba49b2f1e9a9444969cb704ff4",
+  "compiler": "aarch64-linux-gnu-gcc (GCC) 16.2.1 20260819 (Red Hat Cross 16.2.1-1)",
+  "runtime_tested": true,
+  "kernel_module_built": false,
+  "warnings": [
+    "Static glibc link retains warnings for dlopen, getgrnam, getaddrinfo, gethostbyname, getprotobynumber_r, getprotobyname_r; successful linking does not prove Android runtime behavior."
+  ],
+  "runtime_result": {
+    "single_A": "AP-ENABLED; STATUS failed via vendor CLI; full channel/link readback unverified",
+    "A_B": "not attempted",
+    "client_mlo_verified": false,
+    "qca_internal_shared_mld_proven": false
+  },
+  "hostapd_cli": {
+    "artifact": "hostapd_cli-2.12-static",
+    "sha256": "1ec6565c548451bd20e9be832e6447914016e207daf886da1e9f771a0b319264",
+    "size_bytes": 4224984,
+    "elf_machine": "AArch64",
+    "elf_interpreter_present": false,
+    "runtime_tested": true,
+    "runtime_result": "PONG with explicit private client directory against zero-config upstream hostapd global socket; no RF",
+    "live_MLD_STATUS_tested": false
+  }
+}

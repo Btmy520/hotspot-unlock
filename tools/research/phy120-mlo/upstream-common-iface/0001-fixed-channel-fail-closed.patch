@@ -1,0 +1,139 @@
+diff --git a/hostapd/config_file.c b/hostapd/config_file.c
+--- a/hostapd/config_file.c
++++ b/hostapd/config_file.c
+@@ -3666,6 +3666,13 @@
+ #endif /* CONFIG_OCV */
+ 	} else if (os_strcmp(buf, "ieee80211n") == 0) {
+ 		conf->ieee80211n = atoi(pos);
++	} else if (os_strcmp(buf, "fixed_channel") == 0) {
++		if (os_strcmp(pos, "0") != 0 && os_strcmp(pos, "1") != 0) {
++			wpa_printf(MSG_ERROR,
++				   "Line %d: fixed_channel must be 0 or 1", line);
++			return 1;
++		}
++		conf->fixed_channel = pos[0] == '1';
+ 	} else if (os_strcmp(buf, "ht_capab") == 0) {
+ 		if (hostapd_config_ht_capab(conf, pos) < 0) {
+ 			wpa_printf(MSG_ERROR, "Line %d: invalid ht_capab",
+diff --git a/src/ap/ap_config.h b/src/ap/ap_config.h
+--- a/src/ap/ap_config.h
++++ b/src/ap/ap_config.h
+@@ -1143,6 +1143,8 @@
+ 	int ieee80211n;
+ 	int secondary_channel;
+ 	int no_pri_sec_switch;
++	/* Fail setup instead of changing the configured HT channel or width. */
++	int fixed_channel;
+ 	int require_ht;
+ 	int obss_interval;
+ 	u32 vht_capab;
+diff --git a/src/ap/ap_config.c b/src/ap/ap_config.c
+--- a/src/ap/ap_config.c
++++ b/src/ap/ap_config.c
+@@ -1602,6 +1602,13 @@
+ {
+ 	size_t i;
+ 
++	if (full_config && conf->fixed_channel &&
++	    (conf->acs || conf->channel <= 0)) {
++		wpa_printf(MSG_ERROR,
++			   "fixed_channel requires an explicit channel without ACS");
++		return -1;
++	}
++
+ 	if (full_config && is_6ghz_op_class(conf->op_class) &&
+ 	    !conf->hw_mode_set) {
+ 		/* Use the appropriate hw_mode value automatically when the
+diff --git a/src/ap/hw_features.c b/src/ap/hw_features.c
+--- a/src/ap/hw_features.c
++++ b/src/ap/hw_features.c
+@@ -384,6 +384,11 @@
+ 	res = check_40mhz_5g(scan_res, pri_chan, sec_chan);
+ 
+ 	if (res == 2) {
++		if (iface->conf->fixed_channel) {
++			wpa_printf(MSG_ERROR,
++				   "Fixed channel: refusing primary/secondary channel switch");
++			return -1;
++		}
+ 		if (iface->conf->no_pri_sec_switch) {
+ 			wpa_printf(MSG_DEBUG,
+ 				   "Cannot switch PRI/SEC channels due to local constraint");
+@@ -431,6 +436,11 @@
+ 	else
+ 		oper40 = ieee80211n_check_40mhz_2g4(iface, scan_res);
+ 	wpa_scan_results_free(scan_res);
++
++	if (oper40 < 0) {
++		hostapd_setup_interface_complete(iface, 1);
++		return;
++	}
+ 
+ 	iface->secondary_ch = iface->conf->secondary_channel;
+ 	if (!oper40) {
+@@ -439,6 +449,12 @@
+ 			   iface->conf->channel,
+ 			   iface->conf->channel +
+ 			   iface->conf->secondary_channel * 4);
++		if (iface->conf->fixed_channel) {
++			wpa_printf(MSG_ERROR,
++				   "Fixed channel: refusing HT20 fallback after coexistence scan");
++			hostapd_setup_interface_complete(iface, 1);
++			return;
++		}
+ 		iface->conf->secondary_channel = 0;
+ 		if (iface->drv_flags & WPA_DRIVER_FLAGS_HT_2040_COEX) {
+ 			/*
+@@ -458,6 +474,12 @@
+ 		he_cap = &iface->current_mode->he_capab[IEEE80211_MODE_AP];
+ 		if (!(he_cap->phy_cap[HE_PHYCAP_CHANNEL_WIDTH_SET_IDX] &
+ 		      HE_PHYCAP_CHANNEL_WIDTH_SET_40MHZ_IN_2G)) {
++			if (iface->conf->fixed_channel) {
++				wpa_printf(MSG_ERROR,
++					   "Fixed channel: HE capability requires HT20 fallback");
++				hostapd_setup_interface_complete(iface, 1);
++				return;
++			}
+ 			wpa_printf(MSG_DEBUG,
+ 				   "HE: 40 MHz channel width is not supported in 2.4 GHz; clear secondary channel configuration");
+ 			iface->conf->secondary_channel = 0;
+@@ -468,6 +490,12 @@
+ 	if (iface->conf->secondary_channel)
+ 		res = ieee80211n_allowed_ht40_channel_pair(iface);
+ 	if (!res) {
++		if (iface->conf->fixed_channel) {
++			wpa_printf(MSG_ERROR,
++				   "Fixed channel: configured HT40 channel pair is not allowed");
++			hostapd_setup_interface_complete(iface, 1);
++			return;
++		}
+ 		iface->conf->secondary_channel = 0;
+ 		hostapd_set_oper_centr_freq_seg0_idx(iface->conf, 0);
+ 		hostapd_set_oper_centr_freq_seg1_idx(iface->conf, 0);
+@@ -595,6 +623,14 @@
+ 	if (ret == 0) {
+ 		iface->scan_cb = ieee80211n_check_scan;
+ 		iface->bss[0]->scan_cookie = params.scan_cookie;
++		return;
++	}
++
++	if (iface->conf->fixed_channel) {
++		wpa_printf(MSG_ERROR,
++			   "Fixed channel: HT40 scan failed ret=%d; refusing HT20 fallback",
++			   ret);
++		hostapd_setup_interface_complete(iface, 1);
+ 		return;
+ 	}
+ 
+@@ -1231,6 +1267,11 @@
+ 		return err;
+ 
+ 	if (pri_chan->allowed_bw & bw_flag) {
++		if (iface->conf->fixed_channel) {
++			wpa_printf(MSG_ERROR,
++				   "Fixed channel: refusing alternate HT40 secondary channel");
++			return 0;
++		}
+ 		iface->conf->secondary_channel = new_sec;
+ 		return 1;
+ 	}
