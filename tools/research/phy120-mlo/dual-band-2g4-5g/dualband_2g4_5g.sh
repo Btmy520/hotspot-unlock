@@ -155,8 +155,8 @@ done
 [ "$STATE" = ENABLED ] && B_ENABLED=1
 A_MLD=$(timeout 5 "$CLI" -p "$SESSION/a" -i "$A_IFACE" status 2>/dev/null | awk -F= '$1 ~ /^mld_addr\[0\]$/ {print $2; exit}')
 B_MAC=$(cat "/sys/class/net/$B_IFACE/address" 2>/dev/null)
-ADD_LINK_OUT='not_run'
-if [ -n "$A_MLD" ] && [ -n "$B_MAC" ]; then
+ADD_LINK_OUT='skipped'
+if [ "${ADD_LINK_MODE:-1}" = 1 ] && [ -n "$A_MLD" ] && [ -n "$B_MAC" ]; then
     ADD_LINK_OUT=$(timeout 10 /data/adb/hu-mlo-research/hu-mlo-nl add-link --ifindex "$B_INDEX" --link-id 1 --mld-addr "$A_MLD" --mac "$B_MAC" --freq 2437 --width 1 --center 2437 2>&1)
 fi
 printf '%s\n' "$ADD_LINK_OUT" > "$STAGE/addlink.txt"
