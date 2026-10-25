@@ -76,6 +76,18 @@ radio's range” 把 5 GHz 全部过滤掉。启动参数/`iw reg set` 只能短
 - AP 的结构性双 80 MLD 已成立，但端到端双 5 link 需要双 5 GHz 客户端；
 - “先 B 独立连上，再 add-link 转 link1”可以避免初次 4-way 断开，但不是客户端 MLO。
 
+## 4.2 预建 link1 路径（失败）
+
+尝试把 B link1 在 enable 前建好：
+
+- B disable 后 `add-link` → `ENETDOWN`；
+- B netdev `ip link set up` 但 AP 未启动时 `add-link` → OK，link1 出现但无频率；
+- 随后 hostapd `enable B` 返回 OK，但状态一直 `DISABLED`；
+- `REMOVE`/`ADD` B 后 enable 仍是 `DISABLED`。
+
+结论：QCA/hostapd 不允许“先建 link1 再 enable B”的顺序；这条路径不可用。
+当前 30 分钟 AP 任务已结束，设备恢复 SCC=3、无 AP、无 bind、无 kprobe。
+
 ## 5. 遗留
 
 - 补丁模块只在当前运行内核生效，重启后回原版；
