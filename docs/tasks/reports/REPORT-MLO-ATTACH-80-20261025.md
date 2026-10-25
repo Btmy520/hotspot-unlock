@@ -37,15 +37,32 @@
   - 内核 dump 的 `mld_addr_present=false`；
 - 因此还不能证明 A/B 属于**同一个 MLD**，也还没有客户端 MLO 证据。
 
+## 3.1 link MAC 验证（结构性突破）
+
+保持 AP 时用本地只读 reader 读取 link MAC：
+
+| link | MAC | 频率/带宽 |
+|---|---|---|
+| A link0 | `fa:c4:fa:1f:bd:67` | 5180 / 80 |
+| A link1 | `fa:c4:fa:bf:cf:5f` | null |
+| B link1 | **`fa:c4:fa:bf:cf:5f`** | **5745 / 80** |
+
+- A 的 link1 与 B 的 link1 **link MAC 完全相同**；
+- B 的接口 MAC 也是 `fa:c4:fa:bf:cf:5f`；
+- 因此 B 的 vdev 已经作为 A 的 MLD **link1** 挂上，A 的 link1 空频率是
+  重复/占位项；
+- 双 80 AP MLD 的 **内核拓扑**已经成立：link0 5180/80 + link1 5745/80。
+
+仍未完成：客户端端到端 MLO。主机 WCN785x 的 `nmcli` 扫描只返回 2.4 GHz，
+目标 5 GHz SSID 未出现；非 root 下无法用 `iw scan` 进一步确认，因此没有
+客户端协商两条 link 的证据。
+
 ## 4. 下一步（按优先级）
 
-1. 增强内核读取器，输出 link MAC/MLD 地址，比较 A link1 与 B link1 是否同一
-   link；
-2. 用 Wi-Fi 7 客户端连接该 SSID，查 `hostapd_cli all_sta`/`iw station dump`
-   是否看到两个 link；
-3. 若客户端只看到一个 link，说明 A/B 是两个 MLD 上下文，需要把 B 的
-   `ADD_LINK` 改成“在 A 的 MLD 上 attach”，而不是在 B 上新建；
-4. 最后才考虑 QCA `add_link` 内核补丁。
+1. 用可用的 Wi-Fi 7 客户端连接该 SSID，查客户端是否协商两条 link / 一个
+   MLD；主机 WCN785x 当前扫描不到 5 GHz，需要先修主机扫描或换客户端；
+2. 客户端通过后，清理 A 的空 link1 占位项，做逐 link 流量/吞吐验证；
+3. QCA `add_link` 内核补丁不再需要，除非客户端只看到一条 link。
 
 ## 5. 清理
 
