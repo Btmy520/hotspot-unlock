@@ -79,6 +79,22 @@ start_ret: ... result=0
 - 补丁虽然让 B 的 ADD 成功，但没有让 B 进入 START_AP；
 - QCA `mlo_ap_vdev_attach` 不是当前阻塞点。
 
+## 4.2 scan 探针结果：B 没有发起 scan
+
+在私有 trace 里再加入 `wlan_hdd_cfg80211_scan` 探针后，补丁版 A+B 的 trace
+仍然只有：
+
+```text
+A: start requested_link=0
+A: update / getlink / attach result=1 / start_ret=0
+```
+
+**没有任何 `scan` event**。因此：
+
+- B 的 `enable` 超时发生在 hostapd 的 B 控制路径，早于 scan 和 START_AP；
+- 备选里的“配置禁用 scan”/“NOP 掉 B scan”预计无效；
+- 不能再用 scan-skip 作为下一步。
+
 ## 5. 结论
 
 - 补丁确实改变了 B 的路径：B 的 `ADD` 已成功，不再在 ADD 阶段被 MAC/配置拒绝；
@@ -88,15 +104,15 @@ start_ret: ... result=0
 
 ## 6. 下一步
 
-1. 继续用私有 trace，在 hostapd B enable 期间抓
-   `wlan_hdd_cfg80211_scan`/`wlan_hdd_scan` 或 hostapd 的 scan 事件，
-   确认 B 的 scan 是否仍落到 A；
-2. 若 B scan 走 A，补 hostapd 的 scan 接口选择（同一 MLD 复用之外的第二处
-   路径），不要继续改 QCA attach；
-3. 若 B scan 已走 B 但 enable 仍阻塞，检查 hostapd B 的 `hostapd_cli enable`
-   等待的 netlink ACK/事件；
-4. 修 SCC 脚本的 insmod 参数：当前 `PARAMS` 含未定义参数，重载失败时
-   应回退到无参数 insmod，或直接用无参数加载。
+scan-skip 已排除。按用户确认的备选顺序，下一轮优先：
+
+1. **独立 B 先起**：B 以 `mld_ap=0` 启动 149/80（已证明可 ENABLED）；
+2. 再对 B 补 `MLO_LINK_ID=1`、`MLD_ADDR` 的 `START_AP`，或走厂商 attach；
+   这是绕开 hostapd B enable 阻塞的最直接路径；
+3. 若必须留在同一 hostapd，则抓 hostapd B `enable` 的 `/proc/PID/syscall`
+   /wchan，定位它等待的 ACK/事件；
+4. QCA `add_link` 补丁只作最后手段；
+5. 修 SCC 脚本的 insmod 参数：失败时回退到无参数 insmod。
 
 ## 7. 代码
 

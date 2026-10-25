@@ -54,6 +54,7 @@ trace_setup() {
     printf '%s\n' "p:$GROUP/update qca_cld3_kiwi_v2:wlan_hdd_mlo_update" >> "$TRACE/kprobe_events" 2>>"$STAGE/patch-kprobe.err" || true
     printf '%s\n' "p:$GROUP/getlink qca_cld3_kiwi_v2:wlan_hdd_get_mlo_link_id" >> "$TRACE/kprobe_events" 2>>"$STAGE/patch-kprobe.err" || true
     printf '%s\n' "p:$GROUP/attach qca_cld3_kiwi_v2:mlo_ap_vdev_attach" >> "$TRACE/kprobe_events" 2>>"$STAGE/patch-kprobe.err" || true
+    printf '%s\n' "p:$GROUP/scan qca_cld3_kiwi_v2:wlan_hdd_cfg80211_scan" >> "$TRACE/kprobe_events" 2>>"$STAGE/patch-kprobe.err" || true
     printf '%s\n' "r:$GROUP/start_ret qca_cld3_kiwi_v2:wlan_hdd_cfg80211_start_ap result=\$retval:s32" >> "$TRACE/kprobe_events" 2>>"$STAGE/patch-kprobe.err" || true
     printf '%s\n' "r:$GROUP/attach_ret qca_cld3_kiwi_v2:mlo_ap_vdev_attach result=\$retval:u32" >> "$TRACE/kprobe_events" 2>>"$STAGE/patch-kprobe.err" || true
     : > "$INSTANCE/trace" 2>/dev/null || true
@@ -65,7 +66,7 @@ trace_stop() {
     [ -d "$INSTANCE" ] || return 0
     echo 0 > "$INSTANCE/tracing_on" 2>/dev/null || true
     [ -d "$INSTANCE/events/$GROUP" ] && echo 0 > "$INSTANCE/events/$GROUP/enable" 2>/dev/null || true
-    for e in start update getlink attach start_ret attach_ret; do
+    for e in start update getlink attach scan start_ret attach_ret; do
         printf '%s\n' "-:$GROUP/$e" >> "$TRACE/kprobe_events" 2>/dev/null || true
     done
     rmdir "$INSTANCE" 2>/dev/null || true
