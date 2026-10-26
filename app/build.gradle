@@ -41,6 +41,13 @@ android {
         debug {
             minifyEnabled false
         }
+        uiPreview {
+            initWith debug
+            applicationIdSuffix '.uipreview'
+            versionNameSuffix '-ui01-preview'
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['debug']
+        }
     }
 
     compileOptions {
@@ -57,6 +64,13 @@ android {
             manifest.srcFile(gradleManifestFile)
             // build.sh owns this tracked legacy file; AGP generates its own R.
             java.exclude('com/btmy/wifi7hotspot/R.java')
+        }
+        uiPreview {
+            // Optional read-only icon-pack snapshot; does not change main resources.
+            def iconRes = providers.gradleProperty('uiPreviewIconRes')
+            if (iconRes.isPresent()) {
+                res.srcDir(iconRes.get())
+            }
         }
     }
 }
@@ -83,6 +97,9 @@ dependencies {
         version { strictly '1.5.0-beta02' }
     }
     debugImplementation 'androidx.compose.ui:ui-tooling:1.12.0'
+
+    // Isolated on-device theme gallery; no activity dependency added to normal variants.
+    uiPreviewImplementation 'androidx.activity:activity-compose:1.13.0'
 
     testImplementation 'junit:junit:4.13.2'
 }

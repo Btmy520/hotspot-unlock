@@ -23,7 +23,7 @@ import com.btmy.wifi7hotspot.ui.theme.AppTheme
 import com.btmy.wifi7hotspot.ui.theme.MotionPreference
 import com.btmy.wifi7hotspot.ui.theme.tabularNumbers
 
-/** Static token gallery only. No launcher, device data, settings UI or navigation changes. */
+/** Static token gallery shared by IDE Preview and the isolated uiPreview variant. */
 @Preview(name = "Brand / light", widthDp = 360, showBackground = true)
 @Preview(name = "Brand / dark", widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Preview(name = "Brand / light / 200%", widthDp = 360, fontScale = 2f)
@@ -51,9 +51,9 @@ private fun ReducedMotionPreview() {
 }
 
 @Composable
-private fun ThemeTokenGallery() {
+internal fun ThemeTokenGallery(modifier: Modifier = Modifier) {
     val status = AppTheme.statusColors
-    Surface(color = MaterialTheme.colorScheme.surface) {
+    Surface(modifier = modifier, color = MaterialTheme.colorScheme.surface) {
         BoxWithConstraints {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState())
