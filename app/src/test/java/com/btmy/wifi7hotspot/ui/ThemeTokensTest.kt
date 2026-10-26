@@ -1,0 +1,154 @@
+package com.btmy.wifi7hotspot.ui
+
+import androidx.compose.animation.core.SnapSpec
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Typography
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.TextUnitType
+import com.btmy.wifi7hotspot.ui.theme.*
+import org.junit.Assert.*
+import org.junit.Test
+
+/** Host checks for actual color roles and policy. These do not claim rendered/OS accessibility. */
+class ThemeTokensTest {
+    private fun assertContrast(name: String, foreground: Color, background: Color) {
+        assertEquals("$name foreground must be opaque", 1f, foreground.alpha, 0f)
+        assertEquals("$name background must be opaque", 1f, background.alpha, 0f)
+        val luminances = listOf(foreground.luminance(), background.luminance()).sorted()
+        val ratio = (luminances[1] + 0.05f) / (luminances[0] + 0.05f)
+        println("contrast $name = $ratio")
+        assertTrue("$name contrast $ratio < 4.5:1", ratio >= 4.5f)
+    }
+
+    private fun verifyScheme(name: String, scheme: ColorScheme) {
+        val pairs = listOf(
+            "primary" to (scheme.onPrimary to scheme.primary),
+            "primaryContainer" to (scheme.onPrimaryContainer to scheme.primaryContainer),
+            "secondary" to (scheme.onSecondary to scheme.secondary),
+            "secondaryContainer" to (scheme.onSecondaryContainer to scheme.secondaryContainer),
+            "tertiary" to (scheme.onTertiary to scheme.tertiary),
+            "tertiaryContainer" to (scheme.onTertiaryContainer to scheme.tertiaryContainer),
+            "error" to (scheme.onError to scheme.error),
+            "errorContainer" to (scheme.onErrorContainer to scheme.errorContainer),
+            "inverseSurface" to (scheme.inverseOnSurface to scheme.inverseSurface),
+            "surfaceVariant" to (scheme.onSurfaceVariant to scheme.surfaceVariant),
+        )
+        pairs.forEach { (role, colors) -> assertContrast("$name/$role", colors.first, colors.second) }
+        listOf(scheme.surface, scheme.surfaceBright, scheme.surfaceDim,
+            scheme.surfaceContainerLowest, scheme.surfaceContainerLow, scheme.surfaceContainer,
+            scheme.surfaceContainerHigh, scheme.surfaceContainerHighest).forEachIndexed { i, surface ->
+            assertContrast("$name/surface$i", scheme.onSurface, surface)
+            assertContrast("$name/surfaceVariantText$i", scheme.onSurfaceVariant, surface)
+        }
+        listOf(
+            Triple(scheme.onPrimaryFixed, scheme.onPrimaryFixedVariant, listOf(scheme.primaryFixed, scheme.primaryFixedDim)),
+            Triple(scheme.onSecondaryFixed, scheme.onSecondaryFixedVariant, listOf(scheme.secondaryFixed, scheme.secondaryFixedDim)),
+            Triple(scheme.onTertiaryFixed, scheme.onTertiaryFixedVariant, listOf(scheme.tertiaryFixed, scheme.tertiaryFixedDim)),
+        ).forEachIndexed { i, (onFixed, onVariant, backgrounds) ->
+            backgrounds.forEachIndexed { j, bg ->
+                assertContrast("$name/fixed$i/$j", onFixed, bg)
+                assertContrast("$name/fixedVariant$i/$j", onVariant, bg)
+            }
+        }
+    }
+
+    @Test fun fallbackTextRolesMeetContrastInBothModes() {
+        verifyScheme("light", BrandLightColors)
+        verifyScheme("dark", BrandDarkColors)
+    }
+
+    @Test fun semanticTextRolesMeetContrastInBothModes() {
+        listOf(false to BrandLightColors, true to BrandDarkColors).forEach { (dark, scheme) ->
+            val s = statusColors(dark, scheme)
+            listOf(
+                "success" to (s.onSuccess to s.success),
+                "successContainer" to (s.onSuccessContainer to s.successContainer),
+                "warning" to (s.onWarning to s.warning),
+                "warningContainer" to (s.onWarningContainer to s.warningContainer),
+                "info" to (s.onInfo to s.info),
+                "infoContainer" to (s.onInfoContainer to s.infoContainer),
+                "danger" to (s.onDanger to s.danger),
+                "dangerContainer" to (s.onDangerContainer to s.dangerContainer),
+            ).forEach { (role, colors) -> assertContrast("status/$dark/$role", colors.first, colors.second) }
+        }
+    }
+
+    @Test fun semanticAliasesTrackActiveDynamicRoles() {
+        // Deliberately use a different scheme: aliases must not retain the brand error/neutral roles.
+        val active = BrandLightColors.copy(
+            error = Color.Black, onError = Color.White,
+            errorContainer = Color.White, onErrorContainer = Color.Black,
+            onSurfaceVariant = Color.Black, surface = Color.White,
+            surfaceContainerHigh = Color.White, onSurface = Color.Black,
+        )
+        val status = statusColors(false, active)
+        assertEquals(active.error, status.danger)
+        assertEquals(active.onError, status.onDanger)
+        assertEquals(active.errorContainer, status.dangerContainer)
+        assertEquals(active.onErrorContainer, status.onDangerContainer)
+        assertEquals(active.onSurfaceVariant, status.info)
+        assertEquals(active.surface, status.onInfo)
+        assertEquals(active.surfaceContainerHigh, status.infoContainer)
+        assertEquals(active.onSurface, status.onInfoContainer)
+    }
+
+    @Test fun dynamicColorWinsAndFallbackDoesNotQueryAndroid() {
+        for (dark in listOf(false, true)) {
+            val expected = if (dark) BrandDarkColors else BrandLightColors
+            assertSame(expected, selectColorScheme(dark, false) { error("Must stay lazy") })
+            val wallpaper = expected.copy(primary = Color.Magenta)
+            var calls = 0
+            val selected = selectColorScheme(dark, true) {
+                calls++
+                assertEquals(dark, it)
+                wallpaper
+            }
+            assertSame(wallpaper, selected)
+            assertEquals(1, calls)
+        }
+    }
+
+    @Test fun motionNeverOverridesDisabledOsAnimations() {
+        for (preference in MotionPreference.entries) {
+            for (style in MotionStyle.entries) {
+                assertEquals(MotionPolicy.Disabled, motionPolicy(preference, style, 0f))
+            }
+        }
+        assertEquals(MotionPolicy.Reduced, motionPolicy(MotionPreference.Reduced, MotionStyle.Expressive, 1f))
+        assertEquals(MotionPolicy.Reduced, motionPolicy(MotionPreference.Reduced, MotionStyle.Standard, 1f))
+        assertEquals(MotionPolicy.Standard, motionPolicy(MotionPreference.System, MotionStyle.Standard, 1f))
+        assertEquals(MotionPolicy.Expressive, motionPolicy(MotionPreference.System, MotionStyle.Expressive, 0.5f))
+        assertEquals(MotionPolicy.Expressive, motionPolicy(MotionPreference.System, MotionStyle.Expressive, 2f))
+    }
+
+    @Test fun reducedMotionRemovesSpatialAnimationAndRetainsStandardEffects() {
+        val reduced = MotionPolicy.Reduced.scheme()
+        assertTrue(reduced.defaultSpatialSpec<Float>() is SnapSpec)
+        assertTrue(reduced.fastSpatialSpec<Float>() is SnapSpec)
+        assertTrue(reduced.slowSpatialSpec<Float>() is SnapSpec)
+        assertSame(MotionScheme.standard().defaultEffectsSpec<Float>(), reduced.defaultEffectsSpec<Float>())
+        assertSame(MotionScheme.standard().fastEffectsSpec<Float>(), reduced.fastEffectsSpec<Float>())
+        assertSame(MotionScheme.standard().slowEffectsSpec<Float>(), reduced.slowEffectsSpec<Float>())
+        val disabled = MotionPolicy.Disabled.scheme()
+        assertTrue(disabled.defaultEffectsSpec<Float>() is SnapSpec)
+        assertTrue(disabled.fastEffectsSpec<Float>() is SnapSpec)
+        assertTrue(disabled.slowEffectsSpec<Float>() is SnapSpec)
+    }
+
+    @Test fun typeScaleStaysScalableAndTabularMetricsPreserveTypeStyle() {
+        val t: Typography = AppTypography
+        val styles = listOf(t.displayLarge, t.displayMedium, t.displaySmall,
+            t.headlineLarge, t.headlineMedium, t.headlineSmall, t.titleLarge, t.titleMedium,
+            t.titleSmall, t.bodyLarge, t.bodyMedium, t.bodySmall,
+            t.labelLarge, t.labelMedium, t.labelSmall)
+        styles.forEach { style ->
+            assertEquals(TextUnitType.Sp, style.fontSize.type)
+            assertTrue("Text below 11sp", style.fontSize.value >= 11f)
+            assertEquals(FontFamily.SansSerif, style.fontFamily)
+            assertEquals(style.copy(fontFeatureSettings = "tnum"), style.tabularNumbers())
+        }
+    }
+}

@@ -44,8 +44,8 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
     }
 
     buildFeatures {
@@ -64,8 +64,8 @@ android {
 kotlin {
     jvmToolchain(21)
     compilerOptions {
-        // Build JDK and Android bytecode target are separate concerns.
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_1_8)
+        // Compose 1.12 inline APIs require JVM 11; the build JDK remains 21.
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
     }
 }
 
@@ -83,4 +83,6 @@ dependencies {
         version { strictly '1.5.0-beta02' }
     }
     debugImplementation 'androidx.compose.ui:ui-tooling:1.12.0'
+
+    testImplementation 'junit:junit:4.13.2'
 }
