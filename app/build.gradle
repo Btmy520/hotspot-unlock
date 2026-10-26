@@ -1,14 +1,33 @@
 plugins {
     id 'com.android.application'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
+
+// Keep the package/uses-sdk required by the legacy AAPT2 build in its source
+// manifest. AGP 9 reads namespace/SDK versions from this build file instead.
+def legacyManifest = layout.projectDirectory.file('src/main/AndroidManifest.xml')
+def gradleManifestFile = layout.buildDirectory.file('generated/gradle-manifest/AndroidManifest.xml')
+def gradleManifest = tasks.register('prepareGradleManifest') {
+    inputs.file(legacyManifest)
+    outputs.file(gradleManifestFile)
+    doLast {
+        def manifest = legacyManifest.asFile.getText('UTF-8')
+            .replaceFirst(/\s+package="com\.btmy\.wifi7hotspot"/, '')
+            .replaceFirst(/(?s)\s*<uses-sdk\b[^>]*\/>/, '')
+        def output = gradleManifestFile.get().asFile
+        output.parentFile.mkdirs()
+        output.setText(manifest, 'UTF-8')
+    }
 }
 
 android {
-    namespace 'com.btmy.wifi7hotspot'
-    compileSdk 34
+    namespace = 'com.btmy.wifi7hotspot'
+    // Required by material3:1.5.0-beta02's published AAR metadata.
+    compileSdk 37
 
     defaultConfig {
         applicationId "com.btmy.wifi7hotspot"
-        minSdk 29
+        minSdk 33
         targetSdk 34
         versionCode 13
         versionName "1.10.0"
@@ -28,9 +47,40 @@ android {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
     }
+
+    buildFeatures {
+        compose = true
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile(gradleManifestFile)
+            // build.sh owns this tracked legacy file; AGP generates its own R.
+            java.exclude('com/btmy/wifi7hotspot/R.java')
+        }
+    }
+}
+
+kotlin {
+    jvmToolchain(21)
+    compilerOptions {
+        // Build JDK and Android bytecode target are separate concerns.
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_1_8)
+    }
+}
+
+tasks.named('preBuild').configure {
+    dependsOn(gradleManifest)
 }
 
 dependencies {
     implementation 'dev.rikka.shizuku:api:13.1.5'
     implementation 'dev.rikka.shizuku:provider:13.1.5'
+
+    implementation 'androidx.compose.ui:ui:1.12.0'
+    implementation 'androidx.compose.ui:ui-tooling-preview:1.12.0'
+    implementation('androidx.compose.material3:material3') {
+        version { strictly '1.5.0-beta02' }
+    }
+    debugImplementation 'androidx.compose.ui:ui-tooling:1.12.0'
 }

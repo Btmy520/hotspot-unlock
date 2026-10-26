@@ -3,3 +3,5 @@ build/
 *.idsig
 rust/target/
 .gradle/
+.kotlin/
+local.properties
