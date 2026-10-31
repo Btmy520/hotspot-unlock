@@ -105,6 +105,7 @@ public class RadioConfig {
     public int selectedChannel = 0;
     public Security selectedSecurity = Security.WPA3_SAE;
     public boolean wifi7Enabled = true;
+    public boolean hiddenSsid = false;
 
     /** Restore only a complete, valid UI draft. This does not issue any device command. */
     public boolean restoreDraft(String bandKey, int width, int channel, String securityKey, boolean enabled) {
@@ -193,7 +194,7 @@ public class RadioConfig {
             throw new IllegalStateException("Security mode is not allowed on the selected band");
         }
         String lang = context != null && "zh".equals(context.getResources().getConfiguration().getLocales().get(0).getLanguage()) ? "zh" : "en";
-        boolean hidden = selectedBand == Band.BAND_6G;
+        boolean hidden = hiddenSsid;
         return String.format(java.util.Locale.ROOT,
                 "/data/local/tmp/wifi7core apply --band %s --width %d --channel %d --sec %s --be %s --lang %s --hidden-ssid %s",
                 selectedBand.key,

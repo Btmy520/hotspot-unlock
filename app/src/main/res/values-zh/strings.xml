@@ -51,6 +51,10 @@
     <string name="wifi7_toggle_desc">请求启用 802.11be；以终端关联结果验证是否生效</string>
     <string name="wifi7_status_enabled">请求开启</string>
     <string name="wifi7_status_disabled">请求关闭</string>
+    <string name="hidden_toggle_title">热点广播显示 (SSID 广播)</string>
+    <string name="hidden_toggle_desc">在公开广播（推荐，方便6G握手）与隐藏 SSID 之间切换</string>
+    <string name="hidden_status_broadcast">公开广播 (推荐)</string>
+    <string name="hidden_status_hidden">隐藏 SSID</string>
     <string name="btn_apply_start">应用射频并启动热点</string>
     <string name="btn_stop">停止热点</string>
 

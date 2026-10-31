@@ -154,7 +154,7 @@ pub fn generate_hostapd_conf(
     let hidden_line = if hidden_ssid {
         "ignore_broadcast_ssid=1\n"
     } else {
-        ""
+        "ignore_broadcast_ssid=0\n"
     };
 
     format!(
@@ -577,5 +577,6 @@ mod tests {
 
         let visible_conf = generate_hostapd_conf("Test6G", "secret888", 37, Bandwidth::W320, true, false);
         assert!(!visible_conf.contains("ignore_broadcast_ssid=1"));
+        assert!(visible_conf.contains("ignore_broadcast_ssid=0"));
     }
 }

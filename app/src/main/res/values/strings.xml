@@ -51,6 +51,10 @@
     <string name="wifi7_toggle_desc">Request 802.11be; verify the result through client association.</string>
     <string name="wifi7_status_enabled">Requested</string>
     <string name="wifi7_status_disabled">Request off</string>
+    <string name="hidden_toggle_title">SSID Broadcast Visibility</string>
+    <string name="hidden_toggle_desc">Toggle between public broadcast (recommended for 6G) and hidden SSID</string>
+    <string name="hidden_status_broadcast">Broadcast (Visible)</string>
+    <string name="hidden_status_hidden">Hidden SSID</string>
     <string name="btn_apply_start">Apply RF &amp; Start Hotspot</string>
     <string name="btn_stop">Stop Hotspot</string>
 

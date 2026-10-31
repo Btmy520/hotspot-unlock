@@ -75,6 +75,8 @@ public class MainActivity extends Activity {
 
     private View layoutWifi7Toggle;
     private TextView tvWifi7SwitchStatus;
+    private View layoutHiddenToggle;
+    private TextView tvHiddenSwitchStatus;
 
     private Button btnApplyStart;
     private Button btnStop;
@@ -455,6 +457,8 @@ public class MainActivity extends Activity {
 
         layoutWifi7Toggle = findViewById(R.id.layout_wifi7_toggle);
         tvWifi7SwitchStatus = findViewById(R.id.tv_wifi7_switch_status);
+        layoutHiddenToggle = findViewById(R.id.layout_hidden_toggle);
+        tvHiddenSwitchStatus = findViewById(R.id.tv_hidden_switch_status);
 
         btnApplyStart = findViewById(R.id.btn_apply_start);
         btnStop = findViewById(R.id.btn_stop);
@@ -542,6 +546,15 @@ public class MainActivity extends Activity {
             }
         });
 
+        // Hidden SSID Switch
+        layoutHiddenToggle.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                currentRadio.hiddenSsid = !currentRadio.hiddenSsid;
+                updateHiddenUI();
+            }
+        });
+
         // Spinner selection
         spinnerChannel.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
@@ -564,6 +577,7 @@ public class MainActivity extends Activity {
         updateChannelSpinnerUI();
         updateSecurityUI();
         updateWifi7UI();
+        updateHiddenUI();
     }
 
     private void selectBand(RadioConfig.Band band) {
@@ -759,6 +773,18 @@ public class MainActivity extends Activity {
             tvWifi7SwitchStatus.setText(R.string.wifi7_status_disabled);
             tvWifi7SwitchStatus.setBackgroundResource(R.drawable.md_badge_gray);
             tvWifi7SwitchStatus.setTextColor(Color.parseColor("#938F99"));
+        }
+    }
+
+    private void updateHiddenUI() {
+        if (currentRadio.hiddenSsid) {
+            tvHiddenSwitchStatus.setText(R.string.hidden_status_hidden);
+            tvHiddenSwitchStatus.setBackgroundResource(R.drawable.md_badge_gray);
+            tvHiddenSwitchStatus.setTextColor(Color.parseColor("#938F99"));
+        } else {
+            tvHiddenSwitchStatus.setText(R.string.hidden_status_broadcast);
+            tvHiddenSwitchStatus.setBackgroundResource(R.drawable.md_badge_blue);
+            tvHiddenSwitchStatus.setTextColor(Color.parseColor("#A8C7FA"));
         }
     }
 

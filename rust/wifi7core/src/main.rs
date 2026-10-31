@@ -412,7 +412,7 @@ fn run_apply(args: &ApplyArgs, lang: Lang, executor: &dyn PrivilegeExecutor) -> 
 
     println!("{}", lang.msg(MsgKey::StartingTethering));
 
-    let hidden = args.hidden_ssid.unwrap_or(profile.band == Band::B6G);
+    let hidden = args.hidden_ssid.unwrap_or(false);
     let summary = if profile.band == Band::B6G && wifi7core::orchestrator::standalone_6g::is_supported(executor) {
         let normalized = profile.normalized();
         normalized.validate().map_err(|errors| format!("{errors:?}"))?;
