@@ -111,7 +111,7 @@ unchanged. The latter used the rebuilt 120-second trial / 75-second TERM grace
 guard and the shared 225-second host wait. Timeout and interruption paths have
 not received complete device fault-injection coverage. Final diagnostic-only
 collector changes have host coverage; they were not a new radio experiment.
-See docs/tasks/REPORT-MLO-RUNTIME-20261024.md from the repository root.
+See docs/tasks/reports/REPORT-MLO-RUNTIME-20261024.md from the repository root.
 
 
 ## SCC and later SAP frequency profiles (2026-10-24)
@@ -130,4 +130,4 @@ MCC check allowed 5745 MHz, while a later `sap_validate_chan+0x358` write change
 it to 5180 MHz under mode 3. Both runs cleaned up and preserved saved config and
 checkpoint bytes. Trace loss and rejected-line counts were zero. Distinct
 frequencies, AP MLD and client MLO/HBS were not verified. Full results and next
-control-interface work are in `docs/tasks/REPORT-SECURITY-MLO-20261024.md`.
+control-interface work are in `docs/tasks/reports/REPORT-SECURITY-MLO-20261024.md`.

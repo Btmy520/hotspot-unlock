@@ -49,7 +49,7 @@ particular, `enable_sbs=1` would permit adoption of an initial firmware SBS bit;
 it would not force that bit on or establish physical concurrent radios.
 
 See the adjacent `audit/` manifests and project report
-`docs/tasks/REPORT-ROOT-POLICY-CONTROL-20261024.md`. Full offline audit artifacts
+`docs/tasks/reports/REPORT-ROOT-POLICY-CONTROL-20261024.md`. Full offline audit artifacts
 are supplied separately with the round's delivery, including original instruction
 bytes and entry tables. The module/ELF analysis is ordinary ELF/Capstone evidence;
 no REA service result is claimed.

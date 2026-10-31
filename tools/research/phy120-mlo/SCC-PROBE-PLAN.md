@@ -103,4 +103,4 @@ other modules. No new safe userspace route for distinct SAP vdevs sharing an MLD
 is established. SCC observation remains the useful next experiment; rerunning
 the already explained same-netdev link-1 EALREADY path adds no new evidence.
 
-Subsequent device results are recorded in `docs/tasks/REPORT-SECURITY-MLO-20261024.md` from the repository root. The early override hypothesis did not match the first run; the later SAP profile located the rewrite.
+Subsequent device results are recorded in `docs/tasks/reports/REPORT-SECURITY-MLO-20261024.md` from the repository root. The early override hypothesis did not match the first run; the later SAP profile located the rewrite.

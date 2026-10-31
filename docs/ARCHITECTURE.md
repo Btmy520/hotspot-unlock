@@ -94,8 +94,8 @@ cargo build --release --target aarch64-unknown-linux-musl
 
 | 指标 | 当前值 | 预算 |
 |---|---|---|
-| ARM64 静态 ELF 体积（1.8.0） | 799984 字节 | ≤ 800000 字节 |
-| CLI 冷启动 | < 5ms | 远低于旧 ART 方案 ~300ms |
+| ARM64 静态 ELF 体积（1.9.0） | 799480 字节 | ≤ 800000 字节 |
+| CLI 冷启动 | 历史估算 < 5ms，未在当前版本复测 | 远低于旧 ART 方案 ~300ms |
 | status 查询 | 零 ART（纯原生 dumpsys 解析） | — |
 | 信道/速率表 | 零堆分配（`&'static` 切片 + const fn） | — |
 
@@ -108,7 +108,7 @@ cargo build --release --target aarch64-unknown-linux-musl
 
 Android `HotspotCardState` 负责样本过期、方向计数和客户端选择，`MainActivity` 负责轮询及渲染。
 详情、真实 fixture、协议证据的适用边界和实测结果见
-[客户端实时 PHY 实现报告](tasks/REPORT-LIVE-CLIENT-PHY-20261019.md)。
+[客户端实时 PHY 实现报告](tasks/reports/REPORT-LIVE-CLIENT-PHY-20261019.md)。
 
 ## 七、主信道约束与应用结果核对（2026-10-19）
 
@@ -127,7 +127,7 @@ Binder 在复制当前配置后清空旧 ACS 限制，再填写本次请求。�
 2.4+5 GHz 多实例请求入口已于 2026-10-19 移除；当前 apply 统一核对单频运行状态。
 
 当前 PHY120 固件并不保证服从单候选 ACS；软件保留用户请求并明确报告不符，
-不将系统回退当作成功。测试矩阵和限制见 `tasks/REPORT-CHANNEL-SELECTION-20261019.md`。
+不将系统回退当作成功。测试矩阵和限制见 `tasks/reports/REPORT-CHANNEL-SELECTION-20261019.md`。
 
 ## 八、设备信道能力与 ColorOS 指定宽信道修正（2026-10-19）
 
@@ -195,4 +195,4 @@ Binder 频率数组响应保持兼容；仅 `NoSuchMethodException` 或实际调
 
 Rust `domain/config_transaction.rs` 与 `orchestrator/config_transaction.rs` 负责请求、门禁、超时和严格结果校验；Java `TransactionBackend` 在同一锁和进程内处理完整 Parcelable、持久阶段、单次写入及读回。该 Android 适配承担本地事务职责，不能再描述为零业务转发。事务仅允许修改闲置开关，不启停热点。App 通过独立请求/报告/状态/面板类接入统一调试中心。
 
-不确定意图不授予恢复写入权限；没有可信桥回复时保留写入未知，而非误报未写。完整设计与竞争窗口见 [1.8.0 事务设计](tasks/DESIGN-APP-CONFIG-TRANSACTION-20261024.md)。
+不确定意图不授予恢复写入权限；没有可信桥回复时保留写入未知，而非误报未写。完整设计与竞争窗口见 [1.8.0 事务设计](tasks/designs/DESIGN-APP-CONFIG-TRANSACTION-20261024.md)。

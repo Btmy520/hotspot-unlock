@@ -18,6 +18,6 @@
 - `kernel_trace.py` 使用独立trace instance；先核对模块SHA和加载Build ID，再登记临时probe，采样后清理并读回。仅适用于已审阅的PHY120二进制偏移。
 - `netlink-trace/` 是只跟踪自有子进程的Rust Netlink观察器；真机仅只读GETFAMILY self-test通过，尚未完成hostapd模式验证。
 - `dual-ap/` 是两个独立5GHz AP的受控对照。实机得到不同vdev2/3，但第二个149请求落在36/20；不代表双高频并发，更不代表MLO/HBS。
-- 静态解释及完整运行事实见`docs/tasks/REPORT-MLO-RUNTIME-20261024.md`（仓库根目录下）。
+- 静态解释及完整运行事实见`docs/tasks/reports/REPORT-MLO-RUNTIME-20261024.md`（仓库根目录下）。
 
 额外Python回归：本目录`test_kernel_trace.py`15项；在`dual-ap/`运行发现测试共21项。研究Rust观察器7项通过、1项host ptrace集成明确忽略；不计入产品core大小。

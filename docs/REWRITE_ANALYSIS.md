@@ -1,6 +1,7 @@
 # hotspot unlock 重写可行性剖析与架构解耦规划
 
-> 本文为历史选型分析；当前实现与证据边界见 [项目接手说明](PROJECT-STATUS.md)。
+> **🕓 历史文档（2026-10）**：本文是当时的技术选型与可行性分析，不是当前状态说明。
+> 文中“2882 Mbps 实测”“MLO 已打通”等结论已被后续实机报告纠正；当前状态见 [项目读本](GUIDE.md) 与 [阅读须知](notes/READ-FIRST.md)。
 
 本文档针对 OPPO / OnePlus Wi-Fi 7 极速热点工具的工程演进，全面总结当前阶段的技术突破与成果，深入评估采用 **Kotlin**、**Go (Golang)** 与 **Rust** 进行长期重写的可行性、优劣势，并制定标准化的分层重构路线。
 
@@ -15,8 +16,8 @@
   - 使用 `setBand(BAND_5GHZ)` 配合 `setAllowedAcsChannels(BAND_5GHZ, [36, 40, 44, 48, 52, 56, 60, 64])` 精准锚定 160MHz 连续信道集，实测稳定握手 **2882 Mbps**。
 - **全栈零硬编码与国际化 (I18N)**：
   - UI 布局与指标展示彻底解耦，由 `res/values/strings.xml` 与 `res/values-zh/strings.xml` 统一管理。
-  - 领域数据模型 [`RadioConfig.java`](file:///home/btmy520/wifi7hotspot/app/src/main/java/com/btmy/wifi7hotspot/RadioConfig.java) 通过 `Context` 动态检索文案，废除内联三元表达式。
-  - 核心引擎 [`HotspotEngine.java`](file:///home/btmy520/wifi7hotspot/app/src/main/java/com/btmy/wifi7hotspot/HotspotEngine.java) 实现多语言感知与 `--lang` 覆盖，控制台输出中英动态适配。
+  - 领域数据模型 [`RadioConfig.java`](../app/src/main/java/com/btmy/wifi7hotspot/RadioConfig.java) 通过 `Context` 动态检索文案，废除内联三元表达式。
+  - 核心引擎 `HotspotEngine.java`（历史 Java 实现，已由 Rust `wifi7core` 替代） 实现多语言感知与 `--lang` 覆盖，控制台输出中英动态适配。
 - **双运行时分离架构**：
   - 实现了应用内界面操作（Shizuku 模式）与独立命令行（`hotspotengine.dex` 由 `app_process` 独立运行）双通道，核心逻辑已初步具备独立性。
 

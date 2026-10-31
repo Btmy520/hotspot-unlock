@@ -2,6 +2,8 @@
 
 更新：2026-10-24。本文依据当前工作树和项目内全部 Markdown 文档整理。下表主要记录接手基线；后续版本状态见文末各阶段报告。
 
+文档结构、阅读顺序与维护约定见 [文档导航](README.md)；面向人的完整读本见 [项目读本](GUIDE.md)。
+
 ## 名称与兼容边界
 
 - 项目及中英文应用显示名称：`hotspot unlock`。
@@ -35,7 +37,7 @@ Rust 门禁：`cargo fmt --all -- --check`、`cargo clippy --all-targets -- -D w
 
 ## 已发现的文档/代码差异与后续候选
 
-1. `context-summary.md`、旧实施报告及 `REWRITE_ANALYSIS.md` 存在已被后续报告纠正的“2882 实测”、MLO 成功、BDF 硬件锁死等说法。BDF/OTP 根因未由现有运行证据证明；读取时优先采用最新报告与实际代码，历史原文保留。
+1. `docs/history/2026-10-12-context-summary.md`、旧实施报告及 `REWRITE_ANALYSIS.md` 存在已被后续报告纠正的“2882 实测”、MLO 成功、BDF 硬件锁死等说法。BDF/OTP 根因未由现有运行证据证明；读取时优先采用最新报告与实际代码，历史原文保留。
 2. 6 GHz 深层研究已有静态分支定位，缺活跃驱动对象、选表、power type、请求 mask 等关联运行证据。标准信道补全不等于设备解锁；Root 也不自动补齐能力。
 3. 历史独立补丁取消了完整 dumpsys 周期采集，但当前 MainActivity 仍有 15 秒 status 轮询。不能把未合入补丁当当前功能；完整 dumpsys 可能更新诊断队列，后续可单独评估。
 4. 接手时 `windows/一键开启6GHz热点.bat` 使用兼容别名 `wifi7.sh 6g`，但经普通 adb shell 执行，缺少直接 Root 通道，且未核退出码即打印成功。这是历史审计；2026-10-24 该脚本与另四个 Windows 脚本已被用户/外部暂存删除，后续提交保留该状态，不恢复或混入本轮提交。
@@ -47,95 +49,95 @@ Rust 门禁：`cargo fmt --all -- --check`、`cargo clippy --all-targets -- -D w
 以下为接手时项目内全部自有 Markdown 文档（不含构建缓存/第三方工具元数据）。仓库外证据目录由这些报告索引，本轮未全量重读或校验外部原始证据。
 
 - `README.md`
-- `context-summary.md`
+- `docs/history/2026-10-12-context-summary.md`
 - `docs/ARCHITECTURE.md`
 - `docs/CONTRIBUTING.md`
 - `docs/REWRITE_ANALYSIS.md`
-- `docs/tasks/ANALYSIS-SCHEME-3-COLOROS-6G-BYPASS.md`
-- `docs/tasks/CLOSEOUT-6GHZ-UNLOCK.md`
-- `docs/tasks/DESIGN-MLO-TOPOLOGY-DRAFT.md`
-- `docs/tasks/LOG-6GHZ-UNLOCK.md`
-- `docs/tasks/LOG-MLO-DUALBAND.md`
-- `docs/tasks/PLAN-DUAL-5G-MLO-SCHEME.md`
-- `docs/tasks/PROPOSAL-MLO-CAPABILITY-REQUERY.md`
-- `docs/tasks/PROPOSAL-MLO-ROUND5-EXPERIMENT.md`
-- `docs/tasks/REPORT-6GHZ-CHANNELS-STARTUP-20261019.md`
-- `docs/tasks/REPORT-CHANNEL-CORRECTION-20261019.md`
-- `docs/tasks/REPORT-CHANNEL-SELECTION-20261019.md`
-- `docs/tasks/REPORT-DUAL-5G-MLO-IMPLEMENTATION.md`
-- `docs/tasks/REPORT-LIVE-CLIENT-PHY-20261019.md`
-- `docs/tasks/REPORT-MLO-ADB-CONNECTION-20261012.md`
-- `docs/tasks/REPORT-MLO-NATIVE-GAP.md`
-- `docs/tasks/REPORT-MLO-PHASE1.md`
-- `docs/tasks/REPORT-MLO-ROUND3.md`
-- `docs/tasks/REPORT-MLO-ROUND4.md`
-- `docs/tasks/REPORT-MLO-ROUND5.md`
-- `docs/tasks/REPORT-ROOT-6G-GATE-MLO-REMOVAL-20261019.md`
-- `docs/tasks/TASK-6GHZ-UNLOCK.md`
-- `docs/tasks/TASK-MLO-DUALBAND.md`
+- `docs/tasks/briefs/ANALYSIS-SCHEME-3-COLOROS-6G-BYPASS.md`
+- `docs/tasks/briefs/CLOSEOUT-6GHZ-UNLOCK.md`
+- `docs/tasks/designs/DESIGN-MLO-TOPOLOGY-DRAFT.md`
+- `docs/logs/LOG-6GHZ-UNLOCK.md`
+- `docs/logs/LOG-MLO-DUALBAND.md`
+- `docs/tasks/designs/PLAN-DUAL-5G-MLO-SCHEME.md`
+- `docs/tasks/briefs/PROPOSAL-MLO-CAPABILITY-REQUERY.md`
+- `docs/tasks/briefs/PROPOSAL-MLO-ROUND5-EXPERIMENT.md`
+- `docs/tasks/reports/REPORT-6GHZ-CHANNELS-STARTUP-20261019.md`
+- `docs/tasks/reports/REPORT-CHANNEL-CORRECTION-20261019.md`
+- `docs/tasks/reports/REPORT-CHANNEL-SELECTION-20261019.md`
+- `docs/tasks/reports/REPORT-DUAL-5G-MLO-IMPLEMENTATION.md`
+- `docs/tasks/reports/REPORT-LIVE-CLIENT-PHY-20261019.md`
+- `docs/tasks/reports/REPORT-MLO-ADB-CONNECTION-20261012.md`
+- `docs/tasks/reports/REPORT-MLO-NATIVE-GAP.md`
+- `docs/tasks/reports/REPORT-MLO-PHASE1.md`
+- `docs/tasks/reports/REPORT-MLO-ROUND3.md`
+- `docs/tasks/reports/REPORT-MLO-ROUND4.md`
+- `docs/tasks/reports/REPORT-MLO-ROUND5.md`
+- `docs/tasks/reports/REPORT-ROOT-6G-GATE-MLO-REMOVAL-20261019.md`
+- `docs/tasks/briefs/TASK-6GHZ-UNLOCK.md`
+- `docs/tasks/briefs/TASK-MLO-DUALBAND.md`
 - `rust/wifi7core/tests/fixtures/README.md`
 
 ## App 渐进开发
 
-2026-10-22 新增独立 App 能力诊断阶段，开发顺序、难度和验收见 [App 渐进开发计划](tasks/PLAN-APP-CAPABILITIES-20261022.md)。能力诊断与实际射频控制分别验收，HBS/AP MLO 后端仍待实现。
+2026-10-22 新增独立 App 能力诊断阶段，开发顺序、难度和验收见 [App 渐进开发计划](tasks/designs/PLAN-APP-CAPABILITIES-20261022.md)。能力诊断与实际射频控制分别验收，HBS/AP MLO 后端仍待实现。
 
-第一阶段版本 1.1.0 已完成并通过 ADB + Root 包管理器安装；core 实机诊断和 Android JSON 37 条断言通过，用户反馈安装后自行验证成功。原 ColorOS 风险提示根因仍待调查，HBS/AP MLO 控制仍未实现。构建、安装及验收范围见 [App第一阶段报告](tasks/REPORT-APP-CAPABILITIES-20261022.md)。
+第一阶段版本 1.1.0 已完成并通过 ADB + Root 包管理器安装；core 实机诊断和 Android JSON 37 条断言通过，用户反馈安装后自行验证成功。原 ColorOS 风险提示根因仍待调查，HBS/AP MLO 控制仍未实现。构建、安装及验收范围见 [App第一阶段报告](tasks/reports/REPORT-APP-CAPABILITIES-20261022.md)。
 
 ## App 第二阶段
 
-2026-10-23 版本 1.2.0 新增 Root 手动 AP 接口快照、待应用表单与运行值分离、白名单链路诊断复制。HBS/AP MLO 运行仍按未知显示；接口计数不作为多链路或并发证明。第二阶段已构建并安装，详细验证范围及闲置超时调查见 [第二阶段报告](tasks/REPORT-APP-LINKS-20261023.md)，设计见 [第二阶段计划](tasks/PLAN-APP-LINKS-20261023.md)。
+2026-10-23 版本 1.2.0 新增 Root 手动 AP 接口快照、待应用表单与运行值分离、白名单链路诊断复制。HBS/AP MLO 运行仍按未知显示；接口计数不作为多链路或并发证明。第二阶段已构建并安装，详细验证范围及闲置超时调查见 [第二阶段报告](tasks/reports/REPORT-APP-LINKS-20261023.md)，设计见 [第二阶段计划](tasks/designs/PLAN-APP-LINKS-20261023.md)。
 
 ## 控制操作反馈增量
 
-2026-10-23 用户明确暂停电脑搜索热点问题的修复，优先推进独立 App。1.2.1 增加最近控制操作状态、不定进度和耗时，进程内保留忙碌记录，避免页面重建后重复提交；控制结果与系统运行快照分开。具体实现、验证结果与限制见 [控制状态报告](tasks/REPORT-APP-CONTROL-STATUS-20261023.md)，范围见 [本轮计划](tasks/PLAN-APP-CONTROL-STATUS-20261023.md)。
+2026-10-23 用户明确暂停电脑搜索热点问题的修复，优先推进独立 App。1.2.1 增加最近控制操作状态、不定进度和耗时，进程内保留忙碌记录，避免页面重建后重复提交；控制结果与系统运行快照分开。具体实现、验证结果与限制见 [控制状态报告](tasks/reports/REPORT-APP-CONTROL-STATUS-20261023.md)，范围见 [本轮计划](tasks/designs/PLAN-APP-CONTROL-STATUS-20261023.md)。
 
 ## 闲置自动关闭增量
 
 1.3.0 增加手动读取、待保存开关、明确保存与独立回读，分开显示保存配置和活动热点策略。移除旧版应用射频配置时的隐式防休眠覆盖，旧 CLI antisleep/watchdog 明确弃用；已有超时和厂商值保留，不声称恢复 10 分钟。
 
-PHY120 Root 实机已验证开关关闭/恢复开启、运行中策略跟随、其他热点字段保持及最终完整配置恢复。实际无人连接超时关闭行为和前台 UI 操作仍未验收。详见 [1.3.0 开发与验证报告](tasks/REPORT-APP-IDLE-TIMEOUT-20261023.md) 与 [计划](tasks/PLAN-APP-IDLE-TIMEOUT-20261023.md)。
+PHY120 Root 实机已验证开关关闭/恢复开启、运行中策略跟随、其他热点字段保持及最终完整配置恢复。实际无人连接超时关闭行为和前台 UI 操作仍未验收。详见 [1.3.0 开发与验证报告](tasks/reports/REPORT-APP-IDLE-TIMEOUT-20261023.md) 与 [计划](tasks/designs/PLAN-APP-IDLE-TIMEOUT-20261023.md)。
 
 
 ## 时长设置与语言切换增量
 
 1.4.0 增加闲置时长明确选择、schema 2 双字段回读校验、旧桥只读探测与语言按钮。语言选择跟随系统/中文/English，仅改变应用语言并保留草稿；已有普通状态轮询继续，闲置设置仍需手动读取/保存。
 
-PHY120 Root 下最终 core/bridge 的 10 分钟保存、只改开关保留时长与系统默认恢复均验证通过。单独的零客户端 1 分钟到期实验在约第 66 秒采样中确认热点关闭，完整配置恢复并重新开启。该结论更新了上一节“实际无人连接超时关闭仍未验收”的历史状态；客户端持续连接场景与前台界面操作仍待验收。完整契约、验证和边界见 [1.4.0 报告](tasks/REPORT-APP-IDLE-DURATION-LANGUAGE-20261023.md)。
+PHY120 Root 下最终 core/bridge 的 10 分钟保存、只改开关保留时长与系统默认恢复均验证通过。单独的零客户端 1 分钟到期实验在约第 66 秒采样中确认热点关闭，完整配置恢复并重新开启。该结论更新了上一节“实际无人连接超时关闭仍未验收”的历史状态；客户端持续连接场景与前台界面操作仍待验收。完整契约、验证和边界见 [1.4.0 报告](tasks/reports/REPORT-APP-IDLE-DURATION-LANGUAGE-20261023.md)。
 
 
 ## Root MLO 与热点链路诊断增量
 
 1.5.0 将手动链路卡升级为三层诊断：专用系统热点 MLO 声明与资源、标准 IWifi/IHostapd 版本、一次 AP 接口快照。旧 capabilities/links 命令与协议保留；新 mlo-diagnostics 仅向真实 UID 0 通道开放，部分失败不会抹去其他证据。
 
-PHY120 当前专用热点声明未报告 MLO，maxMLD=0、桥接资源=false，标准 IWifi/IHostapd 均为 v1；当前一次 AP 接口快照未提供频率/频宽，保持未知。新 CLI 前后完整热点配置与闲置策略一致，非 Root 门禁和 Android JSON 回归通过。没有启停热点或修改电脑网络；控制后端、共同 MLD/link IDs 和实际 HBS 并发仍待后续实现。详见 [1.5.0 报告](tasks/REPORT-APP-MLO-DIAGNOSTICS-20261023.md)。
+PHY120 当前专用热点声明未报告 MLO，maxMLD=0、桥接资源=false，标准 IWifi/IHostapd 均为 v1；当前一次 AP 接口快照未提供频率/频宽，保持未知。新 CLI 前后完整热点配置与闲置策略一致，非 Root 门禁和 Android JSON 回归通过。没有启停热点或修改电脑网络；控制后端、共同 MLD/link IDs 和实际 HBS 并发仍待后续实现。详见 [1.5.0 报告](tasks/reports/REPORT-APP-MLO-DIAGNOSTICS-20261023.md)。
 
 
 ## AP MLO native 后端定位
 
 2026-10-23 在保持 App 1.5.0 的基础上完成下一阶段只读研究：五个 native 文件与手机哈希匹配；hostapd 已确认存在 MLD 配置、共同 mld_id 匹配、link ID 分配及 Netlink link-add 路径。当前 Root GET_WIPHY 回包包含该 hostapd 使用的 MLD 能力标志，但未执行 AP link 创建或 HBS 并发验证。
 
-同时确认 V1 IfaceParams 不消费尾部 usesMlo、现有双 channel 分支强制关闭 EHT 参数，OEM v9 的三个虚拟设备方法仅返回成功而不创建接口。已排除这些直接接入方式，保留受控单 channel/native 配置候选；下一步是实验计划及 Root 生命周期原型。详见 [AP MLO 后端定位与开发依据](tasks/REPORT-AP-MLO-BACKEND-20261023.md)。本轮为研究文档提交，没有产品功能、APK或系统模块变更。
+同时确认 V1 IfaceParams 不消费尾部 usesMlo、现有双 channel 分支强制关闭 EHT 参数，OEM v9 的三个虚拟设备方法仅返回成功而不创建接口。已排除这些直接接入方式，保留受控单 channel/native 配置候选；下一步是实验计划及 Root 生命周期原型。详见 [AP MLO 后端定位与开发依据](tasks/reports/REPORT-AP-MLO-BACKEND-20261023.md)。本轮为研究文档提交，没有产品功能、APK或系统模块变更。
 
 
 ## 双链路实验计划与统一调试中心
 
 2026-10-24 发布 1.6.0：新增 Root 本机双 5 GHz AP MLO 几何计划与只读预检；旧诊断、实验入口及日志收入默认折叠的“调试与诊断”面板。两条链路独立建模，拒绝频谱重叠，不执行 MLD/link 创建或恢复。原能力查询改为跨 Activity 持有请求，防止页面重建后与其他操作并发。
 
-PHY120 新核心实测属性 315 已报告、命令 148/149 未列出；当前 SAP 列表含 36/40/44/48/149/153/157/161/165，36/160+149/80 仅部分子信道列出，36/80+149/80 全部列出。以上均不代表运行成功或并发获准。预检前后完整热点配置与闲置报告不变，APK已安装，未启动前台；人工交互待验收。详见 [1.6.0 设计](tasks/DESIGN-APP-MLO-EXPERIMENT-20261024.md) 和 [开发与验证报告](tasks/REPORT-APP-MLO-EXPERIMENT-20261024.md)。
+PHY120 新核心实测属性 315 已报告、命令 148/149 未列出；当前 SAP 列表含 36/40/44/48/149/153/157/161/165，36/160+149/80 仅部分子信道列出，36/80+149/80 全部列出。以上均不代表运行成功或并发获准。预检前后完整热点配置与闲置报告不变，APK已安装，未启动前台；人工交互待验收。详见 [1.6.0 设计](tasks/designs/DESIGN-APP-MLO-EXPERIMENT-20261024.md) 和 [开发与验证报告](tasks/reports/REPORT-APP-MLO-EXPERIMENT-20261024.md)。
 
 
 ## Root 检查点与原生控制基础（1.7.0）
 
 新增完整保存配置检查点 create/status/check/discard，Root 本机双层门禁、Root 私有文件、同 build/boot 限定、严格 Parcel 往返、锁与原子不覆盖发布。仅 status 增加固定端点 PING，响应存活和 MLO 能力分开。App 四项操作及脱敏报告复制全部置于原调试中心，加入全局互斥和后台失效；保留中英文切换。
 
-PHY120 实测完整配置 284 字节，保存、重复保存拒绝、查看、逐字节校验、清除，以及发布中断双链接残留收尾均通过。整轮配置字节与闲置策略保持一致；没有启动 App 前台、启停热点或创建链路。原厂控制通道当前 unavailable，不为测试启动 daemon。自动恢复与 MLO/HBS 启动仍未实现。详见 [设计](tasks/DESIGN-APP-MLO-CHECKPOINT-20261024.md) 和 [验证报告](tasks/REPORT-APP-MLO-CHECKPOINT-20261024.md)。
+PHY120 实测完整配置 284 字节，保存、重复保存拒绝、查看、逐字节校验、清除，以及发布中断双链接残留收尾均通过。整轮配置字节与闲置策略保持一致；没有启动 App 前台、启停热点或创建链路。原厂控制通道当前 unavailable，不为测试启动 daemon。自动恢复与 MLO/HBS 启动仍未实现。详见 [设计](tasks/designs/DESIGN-APP-MLO-CHECKPOINT-20261024.md) 和 [验证报告](tasks/reports/REPORT-APP-MLO-CHECKPOINT-20261024.md)。
 
 
 ## 保存闲置设置事务与恢复基础（1.8.0）
 
 新增完整原配置/候选私密事务、durable intent、单次 setter、完整读回及受保护恢复。仅修改闲置开关；原独立 checkpoint 保留。App 调试中心接入六个操作、三态写入事实、Root/身份/生命周期门禁及双语。Framework 没有 CAS，结果不明不自动重试。
 
-PHY120 的 keep 全流程 14 步通过，所有 write_attempted=false，完整配置和用户现有 checkpoint 均保持，测试事务已清理。真实开关提交/恢复目前仅有主机故障注入证据，前台交互未验收。1.8.0/code10 已安装并核验哈希，未打开前台。Rust 235 项、App 1864 条主机断言、1064 条 Android 断言通过；core799984字节，仅余16字节预算。下一轮先处理体积余量，再做真实修改/恢复和界面验收。MLO/HBS启动未实现。详见 [设计](tasks/DESIGN-APP-CONFIG-TRANSACTION-20261024.md) 和 [交付报告](tasks/REPORT-APP-CONFIG-TRANSACTION-20261024.md)。
+PHY120 的 keep 全流程 14 步通过，所有 write_attempted=false，完整配置和用户现有 checkpoint 均保持，测试事务已清理。真实开关提交/恢复目前仅有主机故障注入证据，前台交互未验收。1.8.0/code10 已安装并核验哈希，未打开前台。Rust 235 项、App 1864 条主机断言、1064 条 Android 断言通过；core799984字节，仅余16字节预算。下一轮先处理体积余量，再做真实修改/恢复和界面验收。MLO/HBS启动未实现。详见 [设计](tasks/designs/DESIGN-APP-CONFIG-TRANSACTION-20261024.md) 和 [交付报告](tasks/reports/REPORT-APP-CONFIG-TRANSACTION-20261024.md)。
 
 每轮结束前读取开发、测试、交接日志与 Git 状态，再报告本轮完成、实际验证范围、未完成项和下一轮任务；代码交付必须附准确位置、关键摘录、可读分功能提交及完整补丁。
 
@@ -146,7 +148,7 @@ PHY120 的 keep 全流程 14 步通过，所有 write_attempted=false，完整�
 
 全部设备实验已清理，最终无AP/daemon/socket，国家码CN和SELinux Enforcing保持，用户检查点与保存配置完整比对通过。App仍1.8.0/code10，产品core799984字节未变。新增隔离研究工具及独立证据评估，修正旧采集平目录残留风险；最后runner/guard可读性重构未做新真机激活回归。
 
-下一轮围绕第二条START_AP实际link ID/ACK及Qualcomm SAP/vdev映射定位-114；扫描事件分派另有静态疑点，15秒未完成不等于永久卡死。完整结果、限制、代码位置及验证见[真机开启研究报告](tasks/REPORT-MLO-ACTIVATION-20261024.md)。
+下一轮围绕第二条START_AP实际link ID/ACK及Qualcomm SAP/vdev映射定位-114；扫描事件分派另有静态疑点，15秒未完成不等于永久卡死。完整结果、限制、代码位置及验证见[真机开启研究报告](tasks/reports/REPORT-MLO-ACTIVATION-20261024.md)。
 
 
 ## Root运行时定位与独立双AP对照（2026-10-24）
@@ -157,14 +159,14 @@ PHY120 的 keep 全流程 14 步通过，所有 write_attempted=false，完整�
 
 新增可移除内核探针、只跟踪自有子进程的Rust Netlink观察器、双AP对照及主机回归。观察器真机仅只读self-test通过，hostapd模式未验收。63项Python与7项Rust通过，1项主机ptrace集成忽略，fmt/Clippy/ARM64及guard构建通过。两次真机实验正常失败收尾，保存配置/checkpoint保持，临时资源已清理，CN/Enforcing保持。
 
-正式仓库已导入上轮2ef51e3/0c5787a；产品仍1.8.0/code10，core799984字节，MLO/HBS仍未实现。下一轮定位149→36的信道重选，继续查不同vdev加入共同AP MLD的有效入口及成对销毁，再考虑App接入。详见[Root运行时研究报告](tasks/REPORT-MLO-RUNTIME-20261024.md)。
+正式仓库已导入上轮2ef51e3/0c5787a；产品仍1.8.0/code10，core799984字节，MLO/HBS仍未实现。下一轮定位149→36的信道重选，继续查不同vdev加入共同AP MLD的有效入口及成对销毁，再考虑App接入。详见[Root运行时研究报告](tasks/reports/REPORT-MLO-RUNTIME-20261024.md)。
 
 
 ## 原版1.0.0共存对照与dev分支（2026-10-24）
 
 用户要求为当前5GHz识别/握手问题保留旧版对照。已从接手前原APK（bae22b…）生成独立包com.btmy.wifi7hotspot.legacy，显示Wi-Fi7原版1.0，保留1.0.0/code1；安装和冷启动通过。手机当前1.8.0/code10、其辅助文件和checkpoint哈希保持。旧包五个资产名及core内桥接路径独立，原射频逻辑/bridge/资源ID保持；授权后的热点操作及电脑握手尚待对照。
 
-正式仓库从a1e96be创建并切换dev，后续开发提交默认在dev；master保留原基线。新增tools/legacy-coexist构建器和12项回归，固定来源哈希、签名/重解码/全资源校验通过。完整记录见[原版共存安装报告](tasks/REPORT-LEGACY-COEXIST-20261024.md)。下一轮先做两版本同参数热点握手对照。
+正式仓库从a1e96be创建并切换dev，后续开发提交默认在dev；master保留原基线。新增tools/legacy-coexist构建器和12项回归，固定来源哈希、签名/重解码/全资源校验通过。完整记录见[原版共存安装报告](tasks/reports/REPORT-LEGACY-COEXIST-20261024.md)。下一轮先做两版本同参数热点握手对照。
 
 
 ## 1.8.1：安全类型修复与原版配置后端对照
@@ -173,7 +175,7 @@ PHY120 的 keep 全流程 14 步通过，所有 write_attempted=false，完整�
 
 五组UID0直接Binder后端实验均有Framework/内核运行证据，但电脑均未发现目标SSID，没有进入可验证的认证/关联或DHCP阶段。固定36/20MHz条件下旧版和当前版未出现差异；80MHz组实际信道不同不可归因。PSK=1真机写入与新core读回wpa2验证通过，不能称PC连接已修复。完整App/Shizuku/core流程和前台UI未验收。
 
-最终完整配置/热点关闭状态和用户checkpoint保持，框架修改的厂商band属性已恢复，相关settings/overlay有效值一致，自有临时资源清理。详细方法、边界、代码位置和下一轮见 [对照与修复报告](tasks/REPORT-LEGACY-COMPARE-20261024.md)。
+最终完整配置/热点关闭状态和用户checkpoint保持，框架修改的厂商band属性已恢复，相关settings/overlay有效值一致，自有临时资源清理。详细方法、边界、代码位置和下一轮见 [对照与修复报告](tasks/reports/REPORT-LEGACY-COMPARE-20261024.md)。
 
 
 ## 1.9.0：三种安全模式与 MLO 同信道策略定位
@@ -182,7 +184,7 @@ PHY120 的 keep 全流程 14 步通过，所有 write_attempted=false，完整�
 
 MLO推进新增scc与sap_freq两组固定版本探针及77项Python回归。第一组证实早期MCC检查允许5745、并未触发早期覆盖；第二组32事件定位sap_validate_chan+0x358将vdev3从5745改为5180，模式值3与强制同信道路径一致。SBS启用位采样为关闭，这不证明芯片缺能力。两AP均5180/20，没有共同MLD/links，MLO/HBS仍未开启。
 
-真机自有探针/daemon/接口及8个临时路径已清理，完整当前配置、相关厂商状态恢复；用户旧checkpoint在本轮开始前就不匹配，内容/metadata原样保留，未恢复旧快照。下一轮验证SCC/MCC与SBS的实际运行时控制入口、读回与回滚，再进入不同频率与共同MLD生命周期实验。详见[1.9.0与MLO策略报告](tasks/REPORT-SECURITY-MLO-20261024.md)。
+真机自有探针/daemon/接口及8个临时路径已清理，完整当前配置、相关厂商状态恢复；用户旧checkpoint在本轮开始前就不匹配，内容/metadata原样保留，未恢复旧快照。下一轮验证SCC/MCC与SBS的实际运行时控制入口、读回与回滚，再进入不同频率与共同MLD生命周期实验。详见[1.9.0与MLO策略报告](tasks/reports/REPORT-SECURITY-MLO-20261024.md)。
 
 
 ## Root 策略配置读取与下一步控制边界
@@ -191,7 +193,7 @@ MLO推进新增scc与sap_freq两组固定版本探针及77项Python回归。第�
 
 SCC 0..6 已确认，初始化 1/2 归一为3；普通热点重启不能证明重新解析 INI。SBS 配置 true 只允许复制固件初始 bit26，不保证位为1；WMI成功响应缓存也不等于独立硬件读回。仍缺可恢复的用户态控制入口、高频物理并发、共同 AP MLD 与客户端 MLO。已有普通 UID 门禁有效，但 App 的 Root runtime 仍位于 shell 可替换的 `/data/local/tmp`，迁入可信私有目录尚待独立修复。
 
-从本轮起每轮明确列出已完成、未实现、技术难点/证据缺口和下一轮目标，收尾复读日志与 Git 状态。下一轮优先迁移 Root runtime 并追查 SBS 配置来源，建立真正的策略重载/恢复契约；MLO/HBS 激活继续保持 Root-only。详情见 [Root 策略控制报告](tasks/REPORT-ROOT-POLICY-CONTROL-20261024.md)。
+从本轮起每轮明确列出已完成、未实现、技术难点/证据缺口和下一轮目标，收尾复读日志与 Git 状态。下一轮优先迁移 Root runtime 并追查 SBS 配置来源，建立真正的策略重载/恢复契约；MLO/HBS 激活继续保持 Root-only。详情见 [Root 策略控制报告](tasks/reports/REPORT-ROOT-POLICY-CONTROL-20261024.md)。
 
 
 ## SBS 单键加载与恢复（2026-10-24）
@@ -200,4 +202,6 @@ SCC 0..6 已确认，初始化 1/2 归一为3；普通热点重启不能证明�
 
 模块重载预演曾因显式传入原参数导致insmod EAGAIN、自动恢复失败；按厂商无参数insmod已恢复。后续无参数方案完成基线/候选/恢复全部步骤。保存配置、旧checkpoint、属性、CN/Enforcing、产品资产保持；探针/bind/stage清理。接口被重建，p2p0类型managed→P2P-device，不能声称接口原样恢复。
 
-新增独立sbs-switch研究工具，正式App仍1.9.0/code12、core799480字节。下一轮先读取有效SBS/固件bit26，再单独推进SCC策略和共同MLD；Root runtime迁移仍待修复。详情与失败记录见[SBS试验报告](tasks/REPORT-SBS-SWITCH-20261024.md)。
+新增独立sbs-switch研究工具，正式App仍1.9.0/code12、core799480字节。下一轮先读取有效SBS/固件bit26，再单独推进SCC策略和共同MLD；Root runtime迁移仍待修复。详情与失败记录见[SBS试验报告](tasks/reports/REPORT-SBS-SWITCH-20261024.md)。
+
+MLO 双链路/HBS 的分阶段执行方案与交接材料见 [MLO 射频启动方案](MLO-RF-STARTUP-SOLUTION.md)。

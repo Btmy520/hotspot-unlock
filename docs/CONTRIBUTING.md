@@ -99,7 +99,7 @@ pub static REGISTRY: &[&dyn VendorAdapter] = &[
 
 MLO/HBS 控制保持 Root-only。新激活入口必须以实际执行进程的 UID 0 为后端门禁，App 同时核对已验证会话；不能只相信界面选项、请求 JSON 或主机身份。普通 Shizuku UID 2000 不得触发控制。现有 UID 0 Shizuku 诊断与未来激活分别定义权限契约。Root 权限不代表固件、硬件或运行链路已经支持所请求能力。
 
-Root 执行资产应放入可信私有目录，隔离 shell 运行资产。文件本身归 root 不足以保护 shell 可替换的父目录。当前 `/data/local/tmp` 部署缺陷及迁移范围见 [Root 策略报告](tasks/REPORT-ROOT-POLICY-CONTROL-20261024.md)，尚未在 App 中修复；不能把本轮研究采集器的私有部署写成产品已修复。
+Root 执行资产应放入可信私有目录，隔离 shell 运行资产。文件本身归 root 不足以保护 shell 可替换的父目录。当前 `/data/local/tmp` 部署缺陷及迁移范围见 [Root 策略报告](tasks/reports/REPORT-ROOT-POLICY-CONTROL-20261024.md)，尚未在 App 中修复；不能把本轮研究采集器的私有部署写成产品已修复。
 
 每轮结束前复读本轮开发记录、测试结果、交接文档和 Git 状态，再报告：
 
