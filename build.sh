@@ -68,11 +68,11 @@ fi
 (cd "$PROJECT_DIR/rust" && "$CARGO_BIN" build --target aarch64-unknown-linux-musl --release)
 CORE_ELF="$PROJECT_DIR/rust/target/aarch64-unknown-linux-musl/release/wifi7core"
 CORE_BYTES=$(wc -c < "$CORE_ELF")
-if [ "$CORE_BYTES" -gt 850000 ]; then
-    echo "Error: wifi7core is $CORE_BYTES bytes; the release budget is 850000 bytes."
+if [ "$CORE_BYTES" -gt 880000 ]; then
+    echo "Error: wifi7core is $CORE_BYTES bytes; the release budget is 880000 bytes."
     exit 1
 fi
-echo "-> wifi7core: $CORE_BYTES / 850000 bytes"
+echo "-> wifi7core: $CORE_BYTES / 880000 bytes"
 cp -f "$CORE_ELF" "$PROJECT_DIR/app/src/main/assets/wifi7core"
 chmod 755 "$PROJECT_DIR/app/src/main/assets/wifi7core"
 

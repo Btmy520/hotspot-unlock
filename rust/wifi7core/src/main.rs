@@ -83,6 +83,9 @@ enum Commands {
     /// Read/set saved idle-shutdown policy; no hotspot restart.
     IdleTimeout(IdleTimeoutArgs),
 
+    /// Standalone 6 GHz unicast DHCP responder.
+    DhcpServer(DhcpServerArgs),
+
     /// Deprecated: use idle-timeout; never changes policy.
     Antisleep(AntiSleepArgs),
 
@@ -302,6 +305,13 @@ struct AntiSleepArgs {
 }
 
 #[derive(Args, Debug)]
+struct DhcpServerArgs {
+    /// Interface name (default: swlan0)
+    #[arg(long, default_value = "swlan0")]
+    iface: String,
+}
+
+#[derive(Args, Debug)]
 struct WatchdogArgs {
     /// Legacy: deprecation error only; no loop.
     #[arg(long, default_value_t = 10)]
@@ -355,6 +365,10 @@ fn main() -> ExitCode {
         Commands::MloCheckpoint(args) => run_mlo_checkpoint(&args, &*executor, !cli.adb),
         Commands::ConfigTransaction(args) => run_config_transaction(args, &*executor, !cli.adb),
         Commands::Channels(args) => run_channels(&args, &*executor),
+        Commands::DhcpServer(args) => {
+            wifi7core::orchestrator::standalone_6g::run_dhcp_server(&args.iface)
+                .map_err(|e| -> Box<dyn std::error::Error> { format!("DHCP server error: {e}").into() })
+        }
         Commands::IdleTimeout(args) => run_idle_timeout(&args, &*executor),
         Commands::Antisleep(_) | Commands::Watchdog(_) => Err(
             "Deprecated: use idle-timeout status/set; no policy was changed. / 此命令已弃用，请使用 idle-timeout status/set；未修改策略。".into(),
