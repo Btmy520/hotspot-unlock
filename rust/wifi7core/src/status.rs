@@ -26,6 +26,9 @@ pub struct HotspotState {
     pub is_running: bool,
     /// 热点广播 SSID
     pub ssid: String,
+    /// 是否隐藏广播 SSID (Hidden SSID)
+    #[serde(default)]
+    pub is_hidden: bool,
     /// 当前工作频段（`"2.4g" / "5g" / "6g"`）
     pub band: Option<Band>,
     /// 信道频宽档位 (MHz，如 160, 80, 40, 20)
@@ -59,6 +62,7 @@ impl Default for HotspotState {
         Self {
             is_running: false,
             ssid: "--".to_string(),
+            is_hidden: false,
             band: None,
             bandwidth_mhz: None,
             bandwidth_id: None,
@@ -195,6 +199,7 @@ impl HotspotState {
         Self {
             is_running,
             ssid,
+            is_hidden: false,
             band,
             bandwidth_mhz,
             bandwidth_id,

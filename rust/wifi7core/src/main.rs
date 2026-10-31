@@ -128,6 +128,10 @@ struct ApplyArgs {
     #[arg(short = 'p', long, visible_alias = "password")]
     pass: Option<String>,
 
+    /// Hidden SSID broadcast (default: true for 6GHz, false for 2.4/5GHz).
+    #[arg(long)]
+    hidden_ssid: Option<bool>,
+
     /// Binder bridge path on the selected executor.
     #[arg(long, default_value = DEFAULT_BRIDGE_PATH)]
     bridge_path: String,
@@ -408,8 +412,20 @@ fn run_apply(args: &ApplyArgs, lang: Lang, executor: &dyn PrivilegeExecutor) -> 
 
     println!("{}", lang.msg(MsgKey::StartingTethering));
 
-    let use_case = ApplyRfProfileUseCase::new(&args.bridge_path);
-    let summary = use_case.execute(&profile, args.pass.clone(), executor)?;
+    let hidden = args.hidden_ssid.unwrap_or(profile.band == Band::B6G);
+    let summary = if profile.band == Band::B6G && wifi7core::orchestrator::standalone_6g::is_supported(executor) {
+        let normalized = profile.normalized();
+        normalized.validate().map_err(|errors| format!("{errors:?}"))?;
+        wifi7core::orchestrator::standalone_6g::start_standalone_6g(
+            &normalized,
+            args.pass.clone(),
+            hidden,
+            executor,
+        )?
+    } else {
+        let use_case = ApplyRfProfileUseCase::new(&args.bridge_path);
+        use_case.execute(&profile, args.pass.clone(), executor)?
+    };
 
     println!("{}", lang.msg(MsgKey::StartedSuccess));
     println!(
@@ -433,6 +449,9 @@ fn run_apply(args: &ApplyArgs, lang: Lang, executor: &dyn PrivilegeExecutor) -> 
 
 fn run_stop(args: &StopArgs, lang: Lang, executor: &dyn PrivilegeExecutor) -> Result<(), Box<dyn Error>> {
     println!("{}", lang.msg(MsgKey::StoppingHotspot));
+    if wifi7core::orchestrator::standalone_6g::is_active(executor) {
+        let _ = wifi7core::orchestrator::standalone_6g::stop_standalone_6g(executor);
+    }
     let use_case = StopHotspotUseCase::new(&args.bridge_path);
     use_case.execute(executor)?;
     println!("{}", lang.msg(MsgKey::StoppedSuccess));
@@ -440,7 +459,11 @@ fn run_stop(args: &StopArgs, lang: Lang, executor: &dyn PrivilegeExecutor) -> Re
 }
 
 fn run_status(args: &StatusArgs, lang: Lang, executor: &dyn PrivilegeExecutor) -> Result<(), Box<dyn Error>> {
-    let state = HotspotState::query(executor)?;
+    let state = if let Some(standalone) = wifi7core::orchestrator::standalone_6g::query_standalone_6g_status(executor) {
+        standalone
+    } else {
+        HotspotState::query(executor)?
+    };
 
     if args.json {
         let json_str = state.to_json()?;
@@ -456,7 +479,11 @@ fn run_status(args: &StatusArgs, lang: Lang, executor: &dyn PrivilegeExecutor) -
 
     println!("=== Hotspot Status ===");
     println!("State:         {status_str}");
-    println!("SSID:          {}", state.ssid);
+    println!(
+        "SSID:          {}{}",
+        state.ssid,
+        if state.is_hidden { " (Hidden)" } else { "" }
+    );
     println!("Band:          {}", state.band.map_or("--", Band::key));
     println!(
         "Bandwidth:     {}",
@@ -625,11 +652,17 @@ fn run_channels(args: &ChannelsArgs, executor: &dyn PrivilegeExecutor) -> Result
 
     profile.validate().map_err(|errors| format!("{errors:?}"))?;
     let channels = if args.device {
-        wifi7core::orchestrator::query_channels(
+        let queried = wifi7core::orchestrator::query_channels(
             &profile,
             wifi7core::orchestrator::DEFAULT_BRIDGE_PATH,
             executor,
-        )?
+        );
+        match queried {
+            Ok(list) if !list.is_empty() => list,
+            _ if band == Band::B6G => ChannelPlanner::plan(&profile).to_vec(),
+            Ok(empty) => empty,
+            Err(err) => return Err(err.into()),
+        }
     } else {
         ChannelPlanner::plan(&profile).to_vec()
     };

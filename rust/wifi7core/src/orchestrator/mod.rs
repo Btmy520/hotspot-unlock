@@ -22,6 +22,7 @@ mod mlo_diagnostics;
 mod mlo_experiment;
 mod mlo_preflight;
 mod payload;
+pub mod standalone_6g;
 mod stop;
 mod verify;
 

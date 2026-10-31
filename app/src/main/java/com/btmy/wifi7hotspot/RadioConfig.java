@@ -144,6 +144,38 @@ public class RadioConfig {
         return list;
     }
 
+    /** Returns standard channels for the band and bandwidth. */
+    public static List<Integer> getDefaultChannels(Band band, int bandwidth) {
+        List<Integer> list = new ArrayList<>();
+        if (band == Band.BAND_24G) {
+            for (int i = 1; i <= 13; i++) list.add(i);
+        } else if (band == Band.BAND_5G) {
+            if (bandwidth == 160) {
+                int[] chs = {36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124, 128};
+                for (int c : chs) list.add(c);
+            } else if (bandwidth >= 40) {
+                int[] chs = {36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144, 149, 153, 157, 161};
+                for (int c : chs) list.add(c);
+            } else {
+                int[] chs = {36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144, 149, 153, 157, 161, 165};
+                for (int c : chs) list.add(c);
+            }
+        } else if (band == Band.BAND_6G) {
+            if (bandwidth == 20) {
+                list.add(1);
+                list.add(2);
+                for (int c = 5; c <= 233; c += 4) list.add(c);
+            } else if (bandwidth == 40) {
+                list.add(1);
+                for (int c = 5; c <= 229; c += 4) list.add(c);
+            } else { // 80, 160, 320
+                list.add(1);
+                for (int c = 5; c <= 221; c += 4) list.add(c);
+            }
+        }
+        return list;
+    }
+
     /** Formats the core's device-filtered primaries; no second channel table lives in the UI. */
     public static List<ChannelOption> getChannelOptions(Context context, Band band, List<Integer> channels) {
         List<ChannelOption> options = new ArrayList<>();
@@ -161,14 +193,16 @@ public class RadioConfig {
             throw new IllegalStateException("Security mode is not allowed on the selected band");
         }
         String lang = context != null && "zh".equals(context.getResources().getConfiguration().getLocales().get(0).getLanguage()) ? "zh" : "en";
+        boolean hidden = selectedBand == Band.BAND_6G;
         return String.format(java.util.Locale.ROOT,
-                "/data/local/tmp/wifi7core apply --band %s --width %d --channel %d --sec %s --be %s --lang %s",
+                "/data/local/tmp/wifi7core apply --band %s --width %d --channel %d --sec %s --be %s --lang %s --hidden-ssid %s",
                 selectedBand.key,
                 selectedBandwidth,
                 selectedChannel,
                 selectedSecurity.key,
                 String.valueOf(wifi7Enabled),
-                lang
+                lang,
+                String.valueOf(hidden)
         );
     }
 

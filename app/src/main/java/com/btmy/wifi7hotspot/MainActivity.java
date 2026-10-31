@@ -700,6 +700,9 @@ public class MainActivity extends Activity {
                     JSONArray array = new JSONArray(output.toString().trim());
                     List<Integer> channels = new ArrayList<>();
                     for (int i = 0; i < array.length(); i++) channels.add(array.getInt(i));
+                    if (channels.isEmpty() && currentRadio.selectedBand == RadioConfig.Band.BAND_6G) {
+                        channels = RadioConfig.getDefaultChannels(RadioConfig.Band.BAND_6G, currentRadio.selectedBandwidth);
+                    }
                     boolean unchanged = key.equals(channelProfileKey) && availableChannels.equals(channels);
                     availableChannels = channels;
                     channelProfileKey = key;
@@ -718,6 +721,13 @@ public class MainActivity extends Activity {
                         && key.equals(currentRadio.selectedBand.key + ":" + currentRadio.selectedBandwidth);
             }
             private void failChannels() {
+                if (currentRadio.selectedBand == RadioConfig.Band.BAND_6G) {
+                    List<Integer> defaults = RadioConfig.getDefaultChannels(RadioConfig.Band.BAND_6G, currentRadio.selectedBandwidth);
+                    availableChannels = defaults;
+                    channelProfileKey = key;
+                    updateChannelSpinnerUI();
+                    return;
+                }
                 // Invalidate cached choices too, so later UI refresh cannot re-enable stale data.
                 channelProfileKey = null;
                 availableChannels.clear();
@@ -1372,7 +1382,12 @@ public class MainActivity extends Activity {
                     tvHotspotState.setTextColor(Color.parseColor("#938F99"));
                 }
 
-                tvHotspotSsid.setText(ssid);
+                boolean isHidden = json.optBoolean("is_hidden", false);
+                if (isHidden && !ssid.startsWith("[隐藏]") && !ssid.startsWith("[Hidden]") && !"--".equals(ssid)) {
+                    tvHotspotSsid.setText(ssid + " (隐藏/Hidden)");
+                } else {
+                    tvHotspotSsid.setText(ssid);
+                }
 
                 // Metric 2: Band & Channel
                 if (isRunning && (freq > 0 || channel > 0)) {
