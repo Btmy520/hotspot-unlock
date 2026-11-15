@@ -78,7 +78,7 @@ class ThemePreviewActivity : ComponentActivity() {
                             Modifier.padding(horizontal = AppSpacing.page, vertical = AppSpacing.titleGap),
                             verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap),
                         ) {
-                            Text("UI-02 · hotspot unlock", style = MaterialTheme.typography.titleLarge)
+                            Text("UI-03 · hotspot unlock", style = MaterialTheme.typography.titleLarge)
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.titleGap),
                                 verticalArrangement = Arrangement.spacedBy(AppSpacing.grid),

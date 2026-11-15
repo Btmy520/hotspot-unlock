@@ -37,6 +37,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.btmy.wifi7hotspot.R
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 import com.btmy.wifi7hotspot.ui.theme.AppTheme
+import com.btmy.wifi7hotspot.ui.screens.home.HomeSampleGallery
 
 private enum class Destination(val label: Int, val description: Int) {
     Home(R.string.ui_nav_home, R.string.ui_home_placeholder),
@@ -44,7 +45,7 @@ private enum class Destination(val label: Int, val description: Int) {
     Diagnostics(R.string.ui_nav_diagnostics, R.string.ui_diagnostics_placeholder),
 }
 
-/** UI-02 shell only. No privilege queries, polling, configuration drafts or control commands. */
+/** Navigation shell with static UI-03 Home samples. No privilege queries, polling, configuration drafts or control commands. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HotspotApp(modifier: Modifier = Modifier) {
@@ -101,7 +102,9 @@ fun HotspotApp(modifier: Modifier = Modifier) {
                     verticalArrangement = Arrangement.spacedBy(AppSpacing.group),
                 ) {
                     Text(stringResource(selected.label), style = MaterialTheme.typography.headlineSmall)
-                    Card {
+                    if (selected == Destination.Home) {
+                        HomeSampleGallery()
+                    } else Card {
                         Column(
                             Modifier.padding(AppSpacing.card),
                             verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap),

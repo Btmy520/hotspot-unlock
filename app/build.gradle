@@ -44,7 +44,7 @@ android {
         uiPreview {
             initWith debug
             applicationIdSuffix '.uipreview'
-            versionNameSuffix '-ui02-preview'
+            versionNameSuffix '-ui03-preview'
             signingConfig signingConfigs.debug
             matchingFallbacks = ['debug']
         }

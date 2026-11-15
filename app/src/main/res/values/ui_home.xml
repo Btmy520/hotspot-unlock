@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_home_sample">STATIC SAMPLE · Not device status</string>
+    <string name="ui_home_sample_selector">Explore sample states</string>
+    <string name="ui_home_idle">Stopped</string>
+    <string name="ui_home_starting">Starting</string>
+    <string name="ui_home_running">Running</string>
+    <string name="ui_home_stopping">Stopping</string>
+    <string name="ui_home_error">Operation failed</string>
+    <string name="ui_home_unknown">Unknown</string>
+    <string name="ui_home_idle_detail">This sample represents a stopped hotspot.</string>
+    <string name="ui_home_starting_detail">Waiting for radio readback. An accepted request does not confirm a running hotspot.</string>
+    <string name="ui_home_running_detail">Sample radio snapshot and client PHY observation.</string>
+    <string name="ui_home_stopping_detail">Waiting for confirmation that the hotspot has stopped.</string>
+    <string name="ui_home_error_detail">Sample: the requested width was not confirmed. Read the running state before retrying.</string>
+    <string name="ui_home_unknown_detail">No current observation is available. Read status before choosing an action.</string>
+    <string name="ui_home_start">Start hotspot</string>
+    <string name="ui_home_stop">Stop hotspot</string>
+    <string name="ui_home_retry">Read status and retry</string>
+    <string name="ui_home_refresh">Read status</string>
+    <string name="ui_home_channel_value">Channel %1$d</string>
+    <string name="ui_home_radio_value">5 GHz · %1$d MHz</string>
+    <string name="ui_home_no_radio">No running radio observation</string>
+    <string name="ui_home_client_phy">Client PHY · received frames</string>
+    <string name="ui_home_rate_value">%1$d Mbps</string>
+    <string name="ui_home_phy_evidence">Recent-frame PHY rate sample, not throughput. Missing observations appear as --.</string>
+    <string name="ui_home_action_unavailable">Sample controls are disabled. No hotspot operation will be performed.</string>
+    <string name="ui_home_width">Bandwidth</string>
+    <string name="ui_home_protocol">Client protocol</string>
+    <string name="ui_home_security">Security</string>
+    <string name="ui_home_sample_evidence">Sample running snapshot</string>
+    <string name="ui_home_protocol_evidence">Sample observed client frame; independent of the Wi-Fi 7 request</string>
+    <string name="ui_home_no_data">No current observation</string>
+</resources>

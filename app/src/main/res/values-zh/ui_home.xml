@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_home_sample">静态样本 · 非设备状态</string>
+    <string name="ui_home_sample_selector">切换样本状态</string>
+    <string name="ui_home_idle">已停止</string>
+    <string name="ui_home_starting">启动中</string>
+    <string name="ui_home_running">运行中</string>
+    <string name="ui_home_stopping">停止中</string>
+    <string name="ui_home_error">操作失败</string>
+    <string name="ui_home_unknown">未知</string>
+    <string name="ui_home_idle_detail">此样本展示热点已停止的状态。</string>
+    <string name="ui_home_starting_detail">等待射频回读，请求被接受尚不能确认热点已运行。</string>
+    <string name="ui_home_running_detail">示例射频快照与客户端 PHY 观测。</string>
+    <string name="ui_home_stopping_detail">等待回读确认热点已经停止。</string>
+    <string name="ui_home_error_detail">示例：请求频宽未获确认，请读取运行状态后再试。</string>
+    <string name="ui_home_unknown_detail">缺少当前观测，请先读取状态再决定操作。</string>
+    <string name="ui_home_start">启动热点</string>
+    <string name="ui_home_stop">停止热点</string>
+    <string name="ui_home_retry">读取状态后重试</string>
+    <string name="ui_home_refresh">读取状态</string>
+    <string name="ui_home_channel_value">信道 %1$d</string>
+    <string name="ui_home_radio_value">5 GHz · %1$d MHz</string>
+    <string name="ui_home_no_radio">暂无运行射频观测</string>
+    <string name="ui_home_client_phy">客户端 PHY · 接收帧</string>
+    <string name="ui_home_rate_value">%1$d Mbps</string>
+    <string name="ui_home_phy_evidence">最近帧 PHY 速率样本，并非吞吐量。缺失观测显示为 --。</string>
+    <string name="ui_home_action_unavailable">样本操作暂不可用，不会执行热点控制。</string>
+    <string name="ui_home_width">频宽</string>
+    <string name="ui_home_protocol">客户端协议</string>
+    <string name="ui_home_security">安全</string>
+    <string name="ui_home_sample_evidence">示例运行快照</string>
+    <string name="ui_home_protocol_evidence">示例客户端帧观测，与 Wi-Fi 7 请求分别展示</string>
+    <string name="ui_home_no_data">暂无当前观测</string>
+</resources>
