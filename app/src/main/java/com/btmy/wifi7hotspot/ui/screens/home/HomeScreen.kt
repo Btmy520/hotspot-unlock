@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,35 +56,84 @@ data class HomeSample(
     }
 }
 
-/** Caller owns scrolling and insets. Content reflows into two columns with enough usable width. */
+/** Preserve the legacy single-page information order while business sections are migrated. */
 @Composable
 fun HomeScreen(sample: HomeSample, modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        if (maxWidth >= AppSpacing.railBreakpoint) {
-            Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.cardGap)) {
-                SignalHero(sample, Modifier.weight(1f))
-                HomeMetrics(sample, Modifier.weight(1f))
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap)) {
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
+        OutlinedButton(onClick = {}, enabled = false) { Text(stringResource(R.string.language_title)) }
+        Text(stringResource(R.string.ui_layout_permission_hint), style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.titleGap)) {
+            Text(stringResource(R.string.privilege_unchecked), Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyLarge)
+            Button(onClick = {}, enabled = false) { Text(stringResource(R.string.btn_privilege)) }
+        }
+        SignalHero(sample)
+        Card {
+            Column(Modifier.padding(AppSpacing.card), verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap)) {
+                Text(stringResource(R.string.ui_layout_radio), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.ui_layout_form_hint), style = MaterialTheme.typography.bodyMedium)
+                DraftChoices(stringResource(R.string.ui_layout_band), listOf("2.4 GHz", "5 GHz", "6 GHz"))
+                DraftChoices(stringResource(R.string.ui_home_width), listOf("20", "40", "80", "160", "320 MHz"))
+                Text(stringResource(R.string.ui_layout_channel), style = MaterialTheme.typography.titleMedium)
+                OutlinedButton(onClick = {}, enabled = false) { Text("--") }
+                DraftChoices(stringResource(R.string.ui_home_security), listOf("WPA2", "WPA2/WPA3", "WPA3"))
+                StaticToggle("Wi-Fi 7 (802.11be)")
+                StaticToggle(stringResource(R.string.ui_layout_broadcast))
+                Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.btn_apply_start))
+                }
+                OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.btn_stop))
+                }
+                Text(stringResource(R.string.ui_home_action_unavailable), style = MaterialTheme.typography.bodyMedium)
             }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap)) {
-                SignalHero(sample)
-                HomeMetrics(sample)
+        }
+        PendingSection(stringResource(R.string.control_title), stringResource(R.string.ui_layout_control_hint))
+        PendingSection(stringResource(R.string.idle_title), stringResource(R.string.ui_layout_idle_hint))
+        var expanded by rememberSaveable { mutableStateOf(false) }
+        Card {
+            Column(Modifier.padding(AppSpacing.card), verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap)) {
+                Text(stringResource(R.string.diagnostics_title), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.diagnostics_description), style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(stringResource(if (expanded) R.string.diagnostics_collapse else R.string.diagnostics_expand))
+                }
+                if (expanded) {
+                    Text(stringResource(R.string.ui_layout_diagnostics_groups), style = MaterialTheme.typography.bodyLarge)
+                    Text(stringResource(R.string.ui_layout_pending), style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun HomeMetrics(sample: HomeSample, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap)) {
-        MetricTile(stringResource(R.string.ui_home_width), sample.widthMhz?.toString(), "MHz",
-            stringResource(R.string.ui_home_sample_evidence), Modifier.fillMaxWidth())
-        MetricTile(stringResource(R.string.ui_home_protocol),
-            if (sample.state == SignalState.Running) "802.11ax" else null, null,
-            stringResource(R.string.ui_home_protocol_evidence), Modifier.fillMaxWidth())
-        MetricTile(stringResource(R.string.ui_home_security),
-            if (sample.state == SignalState.Running) "WPA3-SAE" else null, null,
-            stringResource(R.string.ui_home_sample_evidence), Modifier.fillMaxWidth())
+private fun DraftChoices(label: String, choices: List<String>) {
+    Text(label, style = MaterialTheme.typography.titleMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.titleGap)) {
+        choices.forEach { choice ->
+            FilterChip(selected = false, onClick = {}, enabled = false, label = { Text(choice) })
+        }
+    }
+}
+
+@Composable
+private fun StaticToggle(label: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.titleGap)) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(R.string.ui_layout_pending), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun PendingSection(title: String, explanation: String) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(AppSpacing.card), verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap)) {
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(explanation, style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.ui_layout_pending), style = MaterialTheme.typography.labelLarge)
+        }
     }
 }
 

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_layout_sample_ssid">示例热点</string>
+    <string name="ui_layout_width_value">频宽 · %1$d MHz</string>
+    <string name="ui_layout_permission_hint">这里显示权限状态；当前预览不检测 Root 或 Shizuku。</string>
+    <string name="ui_layout_radio">射频表单 · 待应用</string>
+    <string name="ui_layout_form_hint">仅展示排布，选项暂不可用，不代表设备可用能力或已保存草稿。</string>
+    <string name="ui_layout_band">频段</string>
+    <string name="ui_layout_channel">主信道</string>
+    <string name="ui_layout_broadcast">热点广播显示（SSID 广播）</string>
+    <string name="ui_layout_pending">尚未接入</string>
+    <string name="ui_layout_control_hint">显示上次启动或停止请求的结果，与热点当前运行状态分别展示。</string>
+    <string name="ui_layout_idle_hint">读取和保存无人连接时自动关闭热点的时长。</string>
+    <string name="ui_layout_diagnostics_groups">链路诊断 → 功能检测 → 配置检查点 → 闲置事务 → MLO 实验 → MLO AP 控制 → 控制台</string>
+    <string name="ui_layout_preview_tools">预览工具（外观与样本状态）</string>
+</resources>

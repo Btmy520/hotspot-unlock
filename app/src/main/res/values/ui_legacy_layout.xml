@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_layout_sample_ssid">Example hotspot</string>
+    <string name="ui_layout_width_value">Bandwidth · %1$d MHz</string>
+    <string name="ui_layout_permission_hint">Privilege status belongs here. This preview does not check Root or Shizuku.</string>
+    <string name="ui_layout_radio">Radio draft · Not applied</string>
+    <string name="ui_layout_form_hint">Layout only. Options are disabled and do not represent device availability or a saved draft.</string>
+    <string name="ui_layout_band">Band</string>
+    <string name="ui_layout_channel">Primary channel</string>
+    <string name="ui_layout_broadcast">SSID broadcast visibility</string>
+    <string name="ui_layout_pending">Not connected yet</string>
+    <string name="ui_layout_control_hint">Shows the result of the last start or stop request, separately from current hotspot status.</string>
+    <string name="ui_layout_idle_hint">Reads and saves the timeout for automatically stopping an unused hotspot.</string>
+    <string name="ui_layout_diagnostics_groups">Link diagnosis → Capabilities → Checkpoints → Idle transactions → MLO experiments → MLO AP control → Console</string>
+    <string name="ui_layout_preview_tools">Preview tools (appearance and sample states)</string>
+</resources>

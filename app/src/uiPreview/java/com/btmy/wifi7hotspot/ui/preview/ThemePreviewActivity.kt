@@ -16,6 +16,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.res.stringResource
 import com.btmy.wifi7hotspot.R
 import com.btmy.wifi7hotspot.ui.navigation.HotspotApp
+import com.btmy.wifi7hotspot.ui.screens.home.SignalState
 import com.btmy.wifi7hotspot.ui.ThemeTokenGallery
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 import com.btmy.wifi7hotspot.ui.theme.AppTheme
@@ -51,6 +53,8 @@ class ThemePreviewActivity : ComponentActivity() {
             var largeFont by rememberSaveable {
                 mutableStateOf(intent.getBooleanExtra("font_200", false))
             }
+            var showTools by rememberSaveable { mutableStateOf(false) }
+            var sampleRoute by rememberSaveable { mutableStateOf(SignalState.Unknown.name) }
             var showTokens by rememberSaveable { mutableStateOf(false) }
             var reducedMotion by rememberSaveable { mutableStateOf(false) }
             val systemDark = isSystemInDarkTheme()
@@ -74,11 +78,14 @@ class ThemePreviewActivity : ComponentActivity() {
             ) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                        Column(
+                        TextButton(onClick = { showTools = !showTools }) {
+                            Text(stringResource(R.string.ui_layout_preview_tools))
+                        }
+                        if (showTools) Column(
                             Modifier.padding(horizontal = AppSpacing.page, vertical = AppSpacing.titleGap),
                             verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap),
                         ) {
-                            Text("UI-03 · hotspot unlock", style = MaterialTheme.typography.titleLarge)
+                            Text("预览工具 · hotspot unlock", style = MaterialTheme.typography.titleLarge)
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.titleGap),
                                 verticalArrangement = Arrangement.spacedBy(AppSpacing.grid),
@@ -87,6 +94,11 @@ class ThemePreviewActivity : ComponentActivity() {
                                     label = { Text(stringResource(R.string.ui_preview_shell)) })
                                 FilterChip(selected = showTokens, onClick = { showTokens = true },
                                     label = { Text(stringResource(R.string.ui_preview_tokens)) })
+                                SignalState.entries.forEach { state ->
+                                    FilterChip(selected = sampleRoute == state.name,
+                                        onClick = { sampleRoute = state.name },
+                                        label = { Text(stringResource(state.label)) })
+                                }
                                 listOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色")
                                     .forEach { (value, label) ->
                                         FilterChip(
@@ -112,7 +124,8 @@ class ThemePreviewActivity : ComponentActivity() {
                             ),
                         ) {
                             if (showTokens) ThemeTokenGallery(Modifier.weight(1f))
-                            else HotspotApp(Modifier.weight(1f))
+                            else HotspotApp(Modifier.weight(1f),
+                                SignalState.entries.firstOrNull { it.name == sampleRoute } ?: SignalState.Unknown)
                         }
                     }
                 }

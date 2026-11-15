@@ -2,9 +2,11 @@ package com.btmy.wifi7hotspot.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -21,7 +23,6 @@ import com.btmy.wifi7hotspot.ui.screens.home.HomeSample
 import com.btmy.wifi7hotspot.ui.screens.home.SignalState
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 import com.btmy.wifi7hotspot.ui.theme.AppTheme
-import com.btmy.wifi7hotspot.ui.theme.tabularNumbers
 
 /** Static UI contract: sample values never claim to be device observations. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -42,24 +43,45 @@ fun SignalHero(sample: HomeSample, modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap),
         ) {
             Text(stringResource(R.string.ui_home_sample), style = MaterialTheme.typography.labelLarge)
-            Text(stateLabel, style = MaterialTheme.typography.headlineSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.titleGap)) {
+                Text(stateLabel, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                TextButton(onClick = {}, enabled = false) { Text(stringResource(R.string.btn_refresh)) }
+            }
             Text(stringResource(state.detail), style = MaterialTheme.typography.bodyLarge)
             if ((state == SignalState.Starting || state == SignalState.Stopping) && !AppTheme.reducedMotion) {
                 LoadingIndicator()
             }
-            Text(sample.channel?.let { stringResource(R.string.ui_home_channel_value, it) } ?: "--",
-                style = MaterialTheme.typography.displaySmall.tabularNumbers())
-            Text(sample.widthMhz?.let { stringResource(R.string.ui_home_radio_value, it) }
-                ?: stringResource(R.string.ui_home_no_radio), style = MaterialTheme.typography.bodyLarge)
-            Text(stringResource(R.string.ui_home_client_phy), style = MaterialTheme.typography.titleMedium)
-            Text(sample.clientRateMbps?.let { stringResource(R.string.ui_home_rate_value, it) } ?: "--",
-                style = MaterialTheme.typography.headlineSmall.tabularNumbers())
-            Text(stringResource(R.string.ui_home_phy_evidence), style = MaterialTheme.typography.bodyMedium)
-            // UI-03 does not wire a real action. No clickable control may fabricate success.
-            Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(state.action))
+            Text(stringResource(R.string.label_ssid) +
+                if (state == SignalState.Running) stringResource(R.string.ui_layout_sample_ssid) else "--",
+                style = MaterialTheme.typography.titleMedium)
+            val tiles: List<@Composable (Modifier) -> Unit> = listOf(
+                { tile -> MetricTile(stringResource(R.string.metric_rate_label),
+                    sample.clientRateMbps?.toString(), "Mbps",
+                    sample.widthMhz?.let { stringResource(R.string.ui_layout_width_value, it) }
+                        ?: stringResource(R.string.ui_home_no_data), tile) },
+                { tile -> MetricTile(stringResource(R.string.metric_channel_label),
+                    sample.channel?.toString(), null,
+                    if (sample.channel != null) "5 GHz" else stringResource(R.string.ui_home_no_data), tile) },
+                { tile -> MetricTile(stringResource(R.string.metric_proto_label),
+                    if (state == SignalState.Running) "802.11ax" else null, null,
+                    stringResource(R.string.ui_home_protocol_evidence), tile) },
+                { tile -> MetricTile(stringResource(R.string.metric_sec_label),
+                    if (state == SignalState.Running) "WPA3-SAE" else null, null,
+                    stringResource(R.string.ui_home_sample_evidence), tile) },
+            )
+            // Keep the legacy 2×2 order. Large accessibility fonts get a readable single column.
+            if (LocalDensity.current.fontScale >= LargeFontThreshold) {
+                tiles.forEach { it(Modifier.fillMaxWidth()) }
+            } else {
+                tiles.chunked(2).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.cardGap)) {
+                        row.forEach { it(Modifier.weight(1f)) }
+                    }
+                }
             }
-            Text(stringResource(R.string.ui_home_action_unavailable), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.ui_home_phy_evidence), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
+
+private const val LargeFontThreshold = 1.5f

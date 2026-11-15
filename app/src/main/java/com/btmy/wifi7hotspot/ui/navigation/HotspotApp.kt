@@ -38,6 +38,9 @@ import com.btmy.wifi7hotspot.R
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 import com.btmy.wifi7hotspot.ui.theme.AppTheme
 import com.btmy.wifi7hotspot.ui.screens.home.HomeSampleGallery
+import com.btmy.wifi7hotspot.ui.screens.home.HomeScreen
+import com.btmy.wifi7hotspot.ui.screens.home.HomeSample
+import com.btmy.wifi7hotspot.ui.screens.home.SignalState
 
 private enum class Destination(val label: Int, val description: Int) {
     Home(R.string.ui_nav_home, R.string.ui_home_placeholder),
@@ -48,7 +51,17 @@ private enum class Destination(val label: Int, val description: Int) {
 /** Navigation shell with static UI-03 Home samples. No privilege queries, polling, configuration drafts or control commands. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HotspotApp(modifier: Modifier = Modifier) {
+fun HotspotApp(modifier: Modifier = Modifier, sampleState: SignalState = SignalState.Unknown) {
+    HomeScreen(
+        HomeSample.forState(sampleState),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(AppSpacing.page),
+    )
+}
+
+/** Alternative navigation retained for later information-architecture decisions. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NavigationShellPreview(modifier: Modifier = Modifier) {
     // Stable route key survives Activity recreation and compact/expanded layout changes.
     var route by rememberSaveable { mutableStateOf(Destination.Home.name) }
     val selected = Destination.entries.firstOrNull { it.name == route } ?: Destination.Home
