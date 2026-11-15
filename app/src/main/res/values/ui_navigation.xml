@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_nav_home">Connection</string>
+    <string name="ui_nav_radio">Radio</string>
+    <string name="ui_nav_diagnostics">Diagnostics</string>
+    <string name="ui_placeholder_title">Page coming next</string>
+    <string name="ui_home_placeholder">Hotspot status, radio metrics and permission guidance will appear here.</string>
+    <string name="ui_radio_placeholder">Band, bandwidth, channel and security settings will appear here, with drafts shown separately from running values.</string>
+    <string name="ui_diagnostics_placeholder">Capability, link and operation reports will appear here. Diagnostics will load only when requested.</string>
+    <string name="ui_preview_notice">Navigation preview · No device status has been read. Hotspot controls are not connected.</string>
+</resources>

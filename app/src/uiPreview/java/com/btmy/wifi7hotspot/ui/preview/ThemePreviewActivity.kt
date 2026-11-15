@@ -25,6 +25,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.res.stringResource
+import com.btmy.wifi7hotspot.R
+import com.btmy.wifi7hotspot.ui.navigation.HotspotApp
 import com.btmy.wifi7hotspot.ui.ThemeTokenGallery
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 import com.btmy.wifi7hotspot.ui.theme.AppTheme
@@ -48,6 +51,7 @@ class ThemePreviewActivity : ComponentActivity() {
             var largeFont by rememberSaveable {
                 mutableStateOf(intent.getBooleanExtra("font_200", false))
             }
+            var showTokens by rememberSaveable { mutableStateOf(false) }
             var reducedMotion by rememberSaveable { mutableStateOf(false) }
             val systemDark = isSystemInDarkTheme()
             val darkTheme = when (appearance) {
@@ -74,11 +78,15 @@ class ThemePreviewActivity : ComponentActivity() {
                             Modifier.padding(horizontal = AppSpacing.page, vertical = AppSpacing.titleGap),
                             verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap),
                         ) {
-                            Text("UI-01 主题预览", style = MaterialTheme.typography.titleLarge)
+                            Text("UI-02 · hotspot unlock", style = MaterialTheme.typography.titleLarge)
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.titleGap),
                                 verticalArrangement = Arrangement.spacedBy(AppSpacing.grid),
                             ) {
+                                FilterChip(selected = !showTokens, onClick = { showTokens = false },
+                                    label = { Text(stringResource(R.string.ui_preview_shell)) })
+                                FilterChip(selected = showTokens, onClick = { showTokens = true },
+                                    label = { Text(stringResource(R.string.ui_preview_tokens)) })
                                 listOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色")
                                     .forEach { (value, label) ->
                                         FilterChip(
@@ -94,7 +102,7 @@ class ThemePreviewActivity : ComponentActivity() {
                                 FilterChip(selected = reducedMotion, onClick = { reducedMotion = !reducedMotion },
                                     label = { Text("减少动效") })
                             }
-                            Text("下方可滚动 · 所有数值均为样本", style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.ui_preview_notice), style = MaterialTheme.typography.bodySmall)
                         }
                         val density = LocalDensity.current
                         CompositionLocalProvider(
@@ -103,7 +111,8 @@ class ThemePreviewActivity : ComponentActivity() {
                                 if (largeFont) PreviewFontScale else density.fontScale,
                             ),
                         ) {
-                            ThemeTokenGallery(Modifier.weight(1f))
+                            if (showTokens) ThemeTokenGallery(Modifier.weight(1f))
+                            else HotspotApp(Modifier.weight(1f))
                         }
                     }
                 }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_nav_home">连接</string>
+    <string name="ui_nav_radio">射频</string>
+    <string name="ui_nav_diagnostics">诊断</string>
+    <string name="ui_placeholder_title">页面待接入</string>
+    <string name="ui_home_placeholder">这里将展示热点状态、射频指标与权限提示。</string>
+    <string name="ui_radio_placeholder">这里将提供频段、频宽、信道与安全配置，并明确区分草稿和运行值。</string>
+    <string name="ui_diagnostics_placeholder">这里将展示能力、链路与操作报告，诊断数据按需读取。</string>
+    <string name="ui_preview_notice">导航预览 · 尚未读取设备状态，热点控制尚未接入。</string>
+</resources>
