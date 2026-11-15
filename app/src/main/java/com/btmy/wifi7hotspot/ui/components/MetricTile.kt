@@ -17,7 +17,7 @@ import com.btmy.wifi7hotspot.ui.theme.tabularNumbers
 /** Missing data is explicit. The label, value, unit and evidence remain readable at large fonts. */
 @Composable
 fun MetricTile(label: String, value: String?, unit: String?, evidence: String, modifier: Modifier = Modifier) {
-    Card(modifier) {
+    Card(modifier, shape = MaterialTheme.shapes.medium) {
         Column(
             Modifier.fillMaxWidth().padding(AppSpacing.card),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap),

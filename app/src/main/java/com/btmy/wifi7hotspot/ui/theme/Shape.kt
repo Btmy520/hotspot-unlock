@@ -1,20 +1,21 @@
 package com.btmy.wifi7hotspot.ui.theme
 
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.dp
 
-/** Project design spec §3.3. Increased shapes retain Google's M3 defaults.
- * Full/pill buttons retain the component defaults; no global squircle replacement.
+/** User-directed iOS-inspired card radii (2026-11-15), expressed as M3 theme tokens.
+ * Hero 28dp, standard cards 24dp, inset tiles 12dp; pills keep component defaults.
+ * Independent G2-continuous corner approximation; not Apple's proprietary contour.
+ * Values describe corner footprints rather than circular radii.
  */
 val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(28.dp),
-    extraExtraLarge = RoundedCornerShape(48.dp),
+    extraSmall = ContinuousCornerShape(4.dp),
+    small = ContinuousCornerShape(8.dp),
+    medium = ContinuousCornerShape(12.dp),
+    large = ContinuousCornerShape(24.dp),
+    extraLarge = ContinuousCornerShape(28.dp),
+    extraExtraLarge = ContinuousCornerShape(48.dp),
 )
 
 val AppPillShape = CircleShape
