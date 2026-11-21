@@ -31,4 +31,12 @@
     <string name="ui_home_sample_evidence">示例运行快照</string>
     <string name="ui_home_protocol_evidence">示例客户端帧观测，与 Wi-Fi 7 请求分别展示</string>
     <string name="ui_home_no_data">暂无当前观测</string>
+    <string name="ui_home_in_progress">正在等待射频状态回读</string>
+    <string name="ui_device_baseband_label">基带</string>
+    <string name="ui_device_rf_label">射频</string>
+    <string name="ui_device_hardware_unknown">未知</string>
+    <string name="ui_live_rate_client_phy">客户端实测 PHY（%1$s）</string>
+    <string name="ui_live_rate_estimate">理论协商速率（2×2 估算）</string>
+    <string name="ui_live_ssid_hidden_suffix">（隐藏）</string>
+    <string name="ui_live_channel_freq">%1$s · %2$d MHz</string>
 </resources>

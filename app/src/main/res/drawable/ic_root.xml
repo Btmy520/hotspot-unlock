@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Material-proportioned superuser shield with crisp # root prompt cutout (evenOdd). -->
+    <path
+        android:fillColor="@android:color/white"
+        android:fillType="evenOdd"
+        android:pathData="M12,2 L4,5.5 V11.5 C4,16.55 7.41,21.18 12,22.5 C16.59,21.18 20,16.55 20,11.5 V5.5 L12,2 Z M9.5,7.3 H11 V9.3 H13 V7.3 H14.5 V9.3 H16.5 V10.8 H14.5 V12.7 H16.5 V14.2 H14.5 V16.2 H13 V14.2 H11 V16.2 H9.5 V14.2 H7.5 V12.7 H9.5 V10.8 H7.5 V9.3 H9.5 Z M11,10.8 H13 V12.7 H11 Z" />
+</vector>

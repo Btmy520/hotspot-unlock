@@ -14,7 +14,7 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         tools:replace="android:label,android:allowBackup,android:theme">
         <provider android:name="rikka.shizuku.ShizukuProvider" tools:node="remove" />
-        <activity android:name="com.btmy.wifi7hotspot.MainActivity" tools:node="remove" />
+        <activity android:name="com.btmy.wifi7hotspot.ComposeMainActivity" tools:node="remove" />
         <activity
             android:name="com.btmy.wifi7hotspot.ui.preview.ThemePreviewActivity"
             android:exported="true">

@@ -1,5 +1,8 @@
 package com.btmy.wifi7hotspot.ui
 
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.ui.unit.dp
+import com.btmy.wifi7hotspot.ui.theme.ContinuousCornerShape
 import com.btmy.wifi7hotspot.ui.theme.CornerPoint
 import com.btmy.wifi7hotspot.ui.theme.CornerSegment
 import com.btmy.wifi7hotspot.ui.theme.continuousCornerExtent
@@ -73,5 +76,16 @@ class ContinuousCornerShapeTest {
         assertEquals(0f, continuousCornerExtent(28f, 0f, 100f), 0f)
         assertEquals(0f, continuousCornerExtent(28f, 100f, 0f), 0f)
         assertEquals(0f, continuousCornerExtent(-1f, 100f, 100f), 0f)
+    }
+
+    @Test fun copyAndEqualityMatchSuperclassCornerProperties() {
+        val base = ContinuousCornerShape(24.dp)
+        val same = ContinuousCornerShape(24.dp)
+        val altered = base.copy(topStart = CornerSize(12.dp))
+        assertEquals(base, same)
+        assertEquals(base.hashCode(), same.hashCode())
+        assertEquals(CornerSize(12.dp), altered.topStart)
+        assertEquals(CornerSize(24.dp), altered.bottomEnd)
+        assertTrue(base != altered)
     }
 }

@@ -1,0 +1,885 @@
+package com.btmy.wifi7hotspot
+
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.btmy.wifi7hotspot.ui.navigation.HotspotLiveBindings
+import com.btmy.wifi7hotspot.ui.screens.home.HomeSample
+import com.btmy.wifi7hotspot.ui.screens.home.SignalState
+import com.btmy.wifi7hotspot.ui.screens.home.privilegeAvailabilityLabelRes
+import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftState
+import rikka.shizuku.Shizuku
+import kotlin.math.max
+
+private data class ControlSnapshot(
+    val busy: Boolean = false,
+    val kind: ControlOperationState.Kind? = null,
+    val phase: ControlOperationState.Phase = ControlOperationState.Phase.FINISHED,
+    val outcome: ControlOperationState.Outcome = ControlOperationState.Outcome.NONE,
+    val failure: ControlOperationState.Failure = ControlOperationState.Failure.NONE,
+    val exitCode: Int = 0,
+    val stopReadback: ControlOperationState.StopReadback = ControlOperationState.StopReadback.NONE,
+)
+
+/** Lifecycle-aware controller bridging Jetpack Compose UI to ShellUtils, ControlOperationState,
+ * HotspotCardState, and wifi7core while preserving every safety & honesty invariant of MainActivity.
+ */
+internal class HotspotBackendController(private val activity: Activity) {
+
+    var privilegeState by mutableStateOf(ShellUtils.getPrivilegeState())
+        private set
+    var runtimeStatus by mutableStateOf<RuntimeHotspotStatus?>(null)
+        private set
+    var statusQueryFailed by mutableStateOf(false)
+        private set
+    var deviceChannels by mutableStateOf<List<Int>?>(null)
+        private set
+    var channelHint by mutableStateOf<String?>(null)
+        private set
+    var privilegedRfChip by mutableStateOf<String?>(null)
+        private set
+    var showSixGhzRootDialog by mutableStateOf(false)
+        private set
+    var snackbarMessage by mutableStateOf<String?>(null)
+        private set
+    var snackbarVersion by mutableIntStateOf(0)
+        private set
+
+    private var selectedPeer by mutableStateOf<HotspotCardState.Peer?>(null)
+    private var operationInProgress by mutableStateOf(false)
+    private var controlSnapshot by mutableStateOf(readControlSnapshot())
+    private var controlClockMs by mutableLongStateOf(SystemClock.elapsedRealtime())
+
+    private val clientCards = HotspotCardState()
+    private val pollHandler = Handler(Looper.getMainLooper())
+
+    private var isForeground = false
+    private var isDeployed = false
+    private var isWatchdogStarted = false
+    private var statusQueryInProgress = false
+    private var statusQueryGeneration = 0L
+    private var channelQueryGeneration = 0L
+    private var channelProfileKey: String? = null
+    private var pendingChannelProfileKey: String? = null
+    private var lastDraftBand = RadioConfig.Band.BAND_5G
+    private var lastDraftWidth = 160
+    private var clientQueryInProgress = false
+    private var clientQueryGeneration = 0L
+    private var lastClientRequestMs = 0L
+    private var displayedPrivilege: PrivilegeState? = null
+    private var rfProbeIdentity: PrivilegeState? = null
+    private var rfProbeInProgress = false
+    private var autoDeployAttemptedForIdentity: PrivilegeState? = null
+
+    private val controlUiRunnable = object : Runnable {
+        override fun run() {
+            if (!isForeground || activity.isDestroyed) return
+            controlClockMs = SystemClock.elapsedRealtime()
+            if (!isBusy() && CONTROL.stopReadback() == ControlOperationState.StopReadback.PENDING) {
+                queryStatus()
+            }
+            pollHandler.postDelayed(this, CONTROL_TICK_INTERVAL_MS)
+        }
+    }
+
+    private val statusPollRunnable = object : Runnable {
+        override fun run() {
+            if (!isForeground || activity.isDestroyed) return
+            queryStatus()
+            pollHandler.postDelayed(this, STATUS_POLL_INTERVAL_MS)
+        }
+    }
+
+    private val clientPollRunnable = object : Runnable {
+        override fun run() {
+            if (!isForeground || activity.isDestroyed) return
+            if (clientCards.expire(SystemClock.elapsedRealtime())) {
+                syncClientState()
+            }
+            queryClients()
+            pollHandler.postDelayed(this, CLIENT_EXPIRE_INTERVAL_MS)
+        }
+    }
+
+    private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
+        val currentBinder = Shizuku.getBinder()
+        // Sticky delivery on Activity recreation is not a transport restart.
+        if (currentBinder !== observedShizukuBinder) {
+            observedShizukuBinder = currentBinder
+            ShellUtils.invalidateShizukuSession()
+        }
+        refreshPrivilege()
+    }
+
+    private val binderDeadListener = Shizuku.OnBinderDeadListener {
+        observedShizukuBinder = null
+        ShellUtils.invalidateShizukuSession()
+        refreshPrivilege()
+    }
+
+    private val permissionResultListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+        if (requestCode != SHIZUKU_REQ_CODE || activity.isDestroyed) return@OnRequestPermissionResultListener
+        if (ShellUtils.getPrivilegeState().backend != PrivilegeState.Backend.SHIZUKU) {
+            return@OnRequestPermissionResultListener
+        }
+        if (grantResult == PackageManager.PERMISSION_GRANTED) {
+            ShellUtils.selectBackend(PrivilegeState.Backend.SHIZUKU, ::onPrivilegeChanged)
+        } else {
+            ShellUtils.recordShizukuDenial()
+            applyPrivilegeState(ShellUtils.getPrivilegeState())
+        }
+    }
+
+    fun onCreate() {
+        Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
+        Shizuku.addBinderDeadListener(binderDeadListener)
+        Shizuku.addRequestPermissionResultListener(permissionResultListener)
+        refreshPrivilege()
+    }
+
+    fun onResume() {
+        isForeground = true
+        pollHandler.removeCallbacks(controlUiRunnable)
+        pollHandler.post(controlUiRunnable)
+        refreshPrivilege()
+        pollHandler.removeCallbacks(statusPollRunnable)
+        pollHandler.post(statusPollRunnable)
+        pollHandler.removeCallbacks(clientPollRunnable)
+        pollHandler.post(clientPollRunnable)
+    }
+
+    fun onPause() {
+        isForeground = false
+        CONTROL.backgrounded()
+        syncControlSnapshot()
+        pollHandler.removeCallbacks(controlUiRunnable)
+        pollHandler.removeCallbacks(statusPollRunnable)
+        pollHandler.removeCallbacks(clientPollRunnable)
+        invalidateRuntimeSnapshot()
+        clearClientTelemetry(HotspotCardState.Status.EXPIRED)
+    }
+
+    fun onDestroy() {
+        pollHandler.removeCallbacks(controlUiRunnable)
+        pollHandler.removeCallbacks(statusPollRunnable)
+        pollHandler.removeCallbacks(clientPollRunnable)
+        statusQueryGeneration++
+        channelQueryGeneration++
+        clearClientTelemetry(HotspotCardState.Status.EXPIRED)
+        runCatching {
+            Shizuku.removeBinderReceivedListener(binderReceivedListener)
+            Shizuku.removeBinderDeadListener(binderDeadListener)
+            Shizuku.removeRequestPermissionResultListener(permissionResultListener)
+        }
+    }
+
+    fun isBusy(): Boolean = operationInProgress || CONTROL.isBusy()
+
+    fun selectPrivilegeBackend(backend: PrivilegeState.Backend) {
+        if (isBusy()) return
+        ShellUtils.selectBackend(backend, ::onPrivilegeChanged)
+        if (backend == PrivilegeState.Backend.SHIZUKU) {
+            requestShizukuAccess()
+        }
+    }
+
+    fun onDraftChanged(draft: RadioDraftState) {
+        lastDraftBand = draft.band
+        lastDraftWidth = draft.bandwidthMhz
+        val key = "${draft.band.key}:${draft.bandwidthMhz}"
+        if (key != channelProfileKey && isDeployed && !isBusy() && ShellUtils.getPrivilegeState().isReady) {
+            queryChannelOptions(draft.band, draft.bandwidthMhz)
+        }
+    }
+
+    fun onBlockedSixGhz() {
+        showSixGhzRootDialog = true
+    }
+
+    fun dismissSixGhzDialog() {
+        showSixGhzRootDialog = false
+    }
+
+    fun consumeSnackbar() {
+        snackbarMessage = null
+    }
+
+    fun onPrimaryHotspotAction(draft: RadioDraftState) {
+        val currentPrivilege = ShellUtils.getPrivilegeState()
+        applyPrivilegeState(currentPrivilege)
+        if (!currentPrivilege.isReady) {
+            postFeedback(activity.getString(R.string.warn_privilege_required))
+            return
+        }
+        if (isBusy()) return
+
+        val running = runtimeStatus?.isRunning == true
+        if (running) {
+            ensureDeployedAndRun(
+                command = LanguageSettings.coreCommand(activity, "stop"),
+                kind = ControlOperationState.Kind.STOP,
+            )
+            return
+        }
+
+        if (draft.band == RadioConfig.Band.BAND_6G && !currentPrivilege.canUse6Ghz()) {
+            showSixGhzRootDialog = true
+            return
+        }
+        val lang = if ("zh" == activity.resources.configuration.locales[0].language) "zh" else "en"
+        val command = draft.buildApplyCommand(lang)
+        ensureDeployedAndRun(command = command, kind = ControlOperationState.Kind.APPLY)
+    }
+
+    fun buildLiveBindings(): HotspotLiveBindings {
+        val liveSample = buildLiveHomeSample(controlClockMs)
+        return HotspotLiveBindings(
+            liveSample = liveSample,
+            privilegeState = privilegeState,
+            availableChannels = deviceChannels,
+            channelHint = channelHint,
+            privilegedRfChip = privilegedRfChip,
+            operationBusy = isBusy(),
+            canUse6Ghz = privilegeState.canUse6Ghz(),
+            showSixGhzRootDialog = showSixGhzRootDialog,
+            snackbarMessage = snackbarMessage,
+            snackbarVersion = snackbarVersion,
+            onToggleHotspot = ::onPrimaryHotspotAction,
+            onSelectPrivilege = ::selectPrivilegeBackend,
+            onBlockedSixGhz = ::onBlockedSixGhz,
+            onDismissSixGhzDialog = ::dismissSixGhzDialog,
+            onDraftChanged = ::onDraftChanged,
+            onConsumeSnackbar = ::consumeSnackbar,
+        )
+    }
+
+    private fun buildLiveHomeSample(nowMs: Long): HomeSample {
+        val privilege = privilegeState
+        val snap = controlSnapshot
+        val busy = snap.busy
+        val outcome = snap.outcome
+        val kind = snap.kind
+        val elapsedSec = CONTROL.elapsedSeconds(nowMs)
+
+        if (busy) {
+            val state = if (kind == ControlOperationState.Kind.STOP) SignalState.Stopping else SignalState.Starting
+            val phaseText = when {
+                snap.phase == ControlOperationState.Phase.PREPARING -> activity.getString(R.string.control_preparing)
+                kind == ControlOperationState.Kind.APPLY -> activity.getString(R.string.control_applying)
+                else -> activity.getString(R.string.control_stopping)
+            }
+            val elapsedText = activity.getString(R.string.control_elapsed, elapsedSec)
+            return HomeSample(
+                state = state,
+                statusDetail = "$phaseText · $elapsedText",
+                isPreviewSample = false,
+            )
+        }
+
+        if (!privilege.isReady) {
+            val channel = activity.getString(
+                if (privilege.backend == PrivilegeState.Backend.ROOT) R.string.privilege_root
+                else R.string.privilege_shizuku,
+            )
+            val status = activity.getString(privilegeAvailabilityLabelRes(privilege.availability))
+            return HomeSample(
+                state = SignalState.Unknown,
+                statusDetail = activity.getString(R.string.privilege_status, channel, status),
+                isPreviewSample = false,
+            )
+        }
+
+        val status = runtimeStatus
+        if (status != null && status.isRunning) {
+            val peer = selectedPeer
+            val measuredKbps = peer?.let { max(it.txKbps, it.rxKbps) }?.takeIf { it > 0L }
+            val rateMbps = when {
+                measuredKbps != null -> (measuredKbps / 1000L).toInt().coerceAtLeast(1)
+                status.phyRateMbps != null -> status.phyRateMbps
+                else -> null
+            }
+            val rateLabel = when {
+                measuredKbps != null ->
+                    activity.getString(R.string.ui_live_rate_client_phy, peer.interfaceName)
+                status.phyRateMbps != null && status.phyRateIsEstimate ->
+                    activity.getString(R.string.ui_live_rate_estimate)
+                else -> null
+            }
+            val clientProtocol = peer?.protocol?.takeIf { it.isNotEmpty() }
+            val protocolLabel = observedProtocolLabel(clientProtocol, status.reportedStandard, status.band)
+            val wifiGeneration = observedWifiGeneration(clientProtocol, status.reportedStandard, status.band)
+            val protocolEvidence = if (clientProtocol != null) {
+                activity.getString(
+                    if (peer.protocolEvidence == "kernel_rate") R.string.client_protocol_kernel
+                    else R.string.client_protocol_eht_frames,
+                )
+            } else null
+            val securityLabel = status.securityKey?.let {
+                activity.getString(RadioConfig.Security.statusLabelResource(it))
+            }
+            val securityEvidence = status.securityKey?.let {
+                activity.getString(RadioConfig.Security.statusDescriptionResource(it))
+            }
+            val stopStillRunningDetail = if (
+                kind == ControlOperationState.Kind.STOP &&
+                outcome == ControlOperationState.Outcome.COMMAND_OK &&
+                snap.stopReadback == ControlOperationState.StopReadback.SYSTEM_RUNNING
+            ) {
+                activity.getString(R.string.control_stop_still_running)
+            } else null
+
+            return HomeSample(
+                state = SignalState.Running,
+                channel = status.channel,
+                widthMhz = status.bandwidthMhz,
+                clientRateMbps = rateMbps,
+                band = status.band,
+                bandLabel = status.band?.displayName,
+                wifiGeneration = wifiGeneration,
+                protocolLabel = protocolLabel,
+                security = status.security,
+                securityLabel = securityLabel,
+                ssid = status.ssid,
+                isHiddenSsid = status.isHidden,
+                statusDetail = stopStillRunningDetail,
+                rateLabel = rateLabel,
+                frequencyMhz = status.frequencyMhz,
+                protocolEvidence = protocolEvidence,
+                securityEvidence = securityEvidence,
+                isPreviewSample = false,
+            )
+        }
+
+        val controlErrorDetail = when (outcome) {
+            ControlOperationState.Outcome.PREPARATION_FAILED -> activity.getString(R.string.control_preparation_failed)
+            ControlOperationState.Outcome.COMMAND_FAILED ->
+                activity.getString(R.string.control_exit_failed, snap.exitCode)
+            ControlOperationState.Outcome.UNCONFIRMED -> activity.getString(
+                if (snap.failure == ControlOperationState.Failure.TIMEOUT) R.string.control_timeout
+                else R.string.control_unconfirmed,
+            )
+            else -> null
+        }
+        if (controlErrorDetail != null) {
+            return HomeSample(
+                state = SignalState.Error,
+                statusDetail = controlErrorDetail,
+                isPreviewSample = false,
+            )
+        }
+
+        if (statusQueryFailed) {
+            return HomeSample(
+                state = SignalState.Error,
+                statusDetail = activity.getString(R.string.state_query_failed),
+                isPreviewSample = false,
+            )
+        }
+
+        if (status != null) {
+            return HomeSample(
+                state = SignalState.Idle,
+                isPreviewSample = false,
+            )
+        }
+
+        return HomeSample(
+            state = SignalState.Unknown,
+            statusDetail = if (statusQueryInProgress) activity.getString(R.string.ui_home_in_progress) else null,
+            isPreviewSample = false,
+        )
+    }
+
+    private fun refreshPrivilege() {
+        if (!activity.isDestroyed) {
+            ShellUtils.refreshPrivilege(::onPrivilegeChanged)
+        }
+    }
+
+    private fun onPrivilegeChanged(state: PrivilegeState) {
+        if (activity.isDestroyed) return
+        applyPrivilegeState(state)
+        if (state.isReady && isForeground) {
+            queryStatus()
+        }
+    }
+
+    private fun applyPrivilegeState(state: PrivilegeState) {
+        CONTROL.observeIdentity(state)
+        syncControlSnapshot()
+        privilegeState = state
+        if (displayedPrivilege !== state) {
+            displayedPrivilege = state
+            channelQueryGeneration++
+            channelProfileKey = null
+            pendingChannelProfileKey = null
+            deviceChannels = null
+            channelHint = null
+            clearClientTelemetry(HotspotCardState.Status.ROOT_REQUIRED)
+            isDeployed = false
+            isWatchdogStarted = false
+            statusQueryGeneration++
+            statusQueryInProgress = false
+            operationInProgress = false
+            invalidateRuntimeSnapshot()
+            if (state.uid != PrivilegeState.ROOT_UID || !state.isReady) {
+                privilegedRfChip = null
+                rfProbeIdentity = null
+                rfProbeInProgress = false
+            }
+        }
+    }
+
+    private fun requestShizukuAccess() {
+        runCatching {
+            if (!ShellUtils.isShizukuAvailable()) {
+                val intent = activity.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
+                if (intent != null) {
+                    activity.startActivity(intent)
+                } else {
+                    postFeedback(activity.getString(R.string.warn_shizuku_not_found))
+                }
+            } else if (!ShellUtils.hasShizukuPermission()) {
+                ShellUtils.requestShizukuPermission(SHIZUKU_REQ_CODE)
+            }
+        }.onFailure { error ->
+            postFeedback(LanguageSettings.errorMessage(activity, error))
+        }
+    }
+
+    private fun ensureDeployedAndRun(command: String, kind: ControlOperationState.Kind) {
+        val expected = ShellUtils.getPrivilegeState()
+        applyPrivilegeState(expected)
+        if (!expected.isReady || isBusy()) return
+        operationInProgress = true
+        val request = CONTROL.begin(kind, expected, SystemClock.elapsedRealtime(), !isDeployed)
+        syncControlSnapshot()
+        controlClockMs = SystemClock.elapsedRealtime()
+        clearClientTelemetry(HotspotCardState.Status.EXPIRED)
+        invalidateRuntimeSnapshot()
+        if (isDeployed) {
+            runControlCommand(command, kind, request)
+            return
+        }
+        ShellUtils.ensureAssets(activity, object : ShellUtils.OutputCallback {
+            override fun onLine(line: String) = Unit
+            override fun onFinished(exitCode: Int) {
+                if (!CONTROL.owns(request)) return
+                val prepared = CONTROL.prepared(
+                    request,
+                    ShellUtils.getPrivilegeState(),
+                    exitCode == 0,
+                    ControlOperationState.Failure.OTHER,
+                    SystemClock.elapsedRealtime(),
+                )
+                syncControlSnapshot()
+                if (!prepared) {
+                    finishControlUi(refreshAfter = false)
+                    return
+                }
+                if (!activity.isDestroyed) {
+                    isDeployed = true
+                }
+                ensureWatchdogRunning(expected)
+                runControlCommand(command, kind, request)
+            }
+
+            override fun onError(error: Throwable) {
+                if (!CONTROL.owns(request)) return
+                CONTROL.failed(
+                    request,
+                    ShellUtils.getPrivilegeState(),
+                    controlFailure(error),
+                    SystemClock.elapsedRealtime(),
+                )
+                syncControlSnapshot()
+                if (!activity.isDestroyed) isDeployed = false
+                finishControlUi(refreshAfter = false)
+            }
+        })
+    }
+
+    private fun runControlCommand(command: String, kind: ControlOperationState.Kind, request: Long) {
+        val timeout = if (kind == ControlOperationState.Kind.APPLY) {
+            ShellUtils.HOTSPOT_APPLY_TIMEOUT_MS
+        } else {
+            ShellUtils.COMMAND_TIMEOUT_MS
+        }
+        ShellUtils.runCommand(command, timeout, object : ShellUtils.OutputCallback {
+            override fun onLine(line: String) = Unit
+            override fun onFinished(exitCode: Int) {
+                if (!CONTROL.completed(
+                        request,
+                        ShellUtils.getPrivilegeState(),
+                        exitCode,
+                        SystemClock.elapsedRealtime(),
+                    )
+                ) return
+                syncControlSnapshot()
+                finishControlUi(refreshAfter = true)
+            }
+
+            override fun onError(error: Throwable) {
+                if (!CONTROL.failed(
+                        request,
+                        ShellUtils.getPrivilegeState(),
+                        controlFailure(error),
+                        SystemClock.elapsedRealtime(),
+                    )
+                ) return
+                syncControlSnapshot()
+                postFeedback(LanguageSettings.errorMessage(activity, error))
+                finishControlUi(refreshAfter = false)
+            }
+        })
+    }
+
+    private fun controlFailure(error: Throwable): ControlOperationState.Failure = when {
+        error is ShellSession.CommandTimeoutException -> ControlOperationState.Failure.TIMEOUT
+        !ShellUtils.getPrivilegeState().isReady -> ControlOperationState.Failure.CHANNEL_CHANGED
+        else -> ControlOperationState.Failure.OTHER
+    }
+
+    private fun finishControlUi(refreshAfter: Boolean) {
+        if (activity.isDestroyed) return
+        operationInProgress = false
+        applyPrivilegeState(ShellUtils.getPrivilegeState())
+        if (refreshAfter && isForeground) {
+            queryStatus()
+        }
+    }
+
+    private fun ensureWatchdogRunning(expected: PrivilegeState) {
+        if (expected.backend != PrivilegeState.Backend.SHIZUKU ||
+            expected.uid != PrivilegeState.SHELL_UID ||
+            isWatchdogStarted
+        ) return
+        ShellUtils.runCommand(
+            "if ! ps -ef | grep -v grep | grep -q 'shizuku_watchdog.sh'; then " +
+                "nohup /data/local/tmp/shizuku_watchdog.sh >/dev/null 2>&1 & echo 'WATCHDOG_SPAWNED'; " +
+                "else echo 'WATCHDOG_ALREADY_RUNNING'; fi",
+            object : ShellUtils.OutputCallback {
+                private var reportedRunning = false
+                override fun onLine(line: String) {
+                    if (line == "WATCHDOG_SPAWNED" || line == "WATCHDOG_ALREADY_RUNNING") {
+                        reportedRunning = true
+                    }
+                }
+
+                override fun onFinished(exitCode: Int) {
+                    if (activity.isDestroyed || ShellUtils.getPrivilegeState() !== expected) return
+                    isWatchdogStarted = exitCode == 0 && reportedRunning
+                }
+
+                override fun onError(error: Throwable) {
+                    if (activity.isDestroyed || ShellUtils.getPrivilegeState() !== expected) return
+                    isWatchdogStarted = false
+                }
+            },
+        )
+    }
+
+    private fun queryStatus() {
+        if (activity.isDestroyed || !isForeground || isBusy() || statusQueryInProgress) return
+        val expected = ShellUtils.getPrivilegeState()
+        applyPrivilegeState(expected)
+        if (!expected.isReady) return
+        val generation = ++statusQueryGeneration
+        val controlRequest = CONTROL.token()
+        statusQueryInProgress = true
+        val output = StringBuilder()
+        ShellUtils.runCommand(
+            LanguageSettings.coreCommand(activity, "status --json"),
+            object : ShellUtils.OutputCallback {
+                override fun onLine(line: String) {
+                    output.append(line).append('\n')
+                }
+
+                override fun onFinished(exitCode: Int) {
+                    if (!acceptStatusResult(generation, expected)) return
+                    if (exitCode == 127 && !isDeployed && autoDeployAttemptedForIdentity !== expected) {
+                        // First launch before wifi7core is staged: deploy once and retry readback.
+                        stageRuntimeAssetsAndRetryStatus(expected)
+                        return
+                    }
+                    val parsed = if (exitCode == 0) parseStatusJson(output.toString()) else null
+                    val running = if (parsed != null) {
+                        isDeployed = true
+                        statusQueryFailed = false
+                        runtimeStatus = parsed
+                        queryChannelOptions(lastDraftBand, lastDraftWidth)
+                        probePrivilegedRfChipIfRoot(expected)
+                        parsed.isRunning
+                    } else {
+                        runtimeStatus = null
+                        statusQueryFailed = true
+                        null
+                    }
+                    CONTROL.observedStop(controlRequest, expected, running)
+                    syncControlSnapshot()
+                }
+
+                override fun onError(error: Throwable) {
+                    if (!acceptStatusResult(generation, expected)) return
+                    runtimeStatus = null
+                    statusQueryFailed = true
+                    CONTROL.observedStop(controlRequest, expected, null)
+                    syncControlSnapshot()
+                }
+            },
+        )
+    }
+
+    private fun stageRuntimeAssetsAndRetryStatus(expected: PrivilegeState) {
+        autoDeployAttemptedForIdentity = expected
+        ShellUtils.ensureAssets(activity, object : ShellUtils.OutputCallback {
+            override fun onLine(line: String) = Unit
+            override fun onFinished(exitCode: Int) {
+                if (activity.isDestroyed || !isForeground || ShellUtils.getPrivilegeState() !== expected) return
+                if (exitCode == 0) {
+                    isDeployed = true
+                    ensureWatchdogRunning(expected)
+                    queryStatus()
+                } else {
+                    statusQueryFailed = true
+                }
+            }
+
+            override fun onError(error: Throwable) {
+                if (activity.isDestroyed || !isForeground) return
+                statusQueryFailed = true
+            }
+        })
+    }
+
+    private fun acceptStatusResult(generation: Long, expected: PrivilegeState): Boolean {
+        if (activity.isDestroyed || !isForeground || generation != statusQueryGeneration) return false
+        statusQueryInProgress = false
+        val current = ShellUtils.getPrivilegeState()
+        applyPrivilegeState(current)
+        return current === expected && current.isReady
+    }
+
+    private fun queryChannelOptions(band: RadioConfig.Band, widthMhz: Int) {
+        val key = "${band.key}:$widthMhz"
+        if (!isForeground || isBusy() || key == pendingChannelProfileKey || key == channelProfileKey) return
+        val expected = ShellUtils.getPrivilegeState()
+        if (!expected.isReady) return
+        pendingChannelProfileKey = key
+        channelHint = activity.getString(R.string.hint_channel_loading)
+        val generation = ++channelQueryGeneration
+        val output = StringBuilder()
+        val command = LanguageSettings.coreCommand(
+            activity,
+            "channels --device --json --band ${band.key} --width $widthMhz",
+        )
+        ShellUtils.runCommand(command, object : ShellUtils.OutputCallback {
+            override fun onLine(line: String) {
+                output.append(line)
+            }
+
+            override fun onFinished(exitCode: Int) {
+                if (!acceptChannels(generation, expected, key)) return
+                pendingChannelProfileKey = null
+                val parsed = if (exitCode == 0) parseDeviceChannelsJson(output.toString()) else null
+                if (parsed == null) {
+                    handleChannelQueryFailure(band, widthMhz, key)
+                    return
+                }
+                val resolved = if (parsed.isEmpty() && band == RadioConfig.Band.BAND_6G) {
+                    RadioConfig.getDefaultChannels(RadioConfig.Band.BAND_6G, widthMhz)
+                } else {
+                    parsed
+                }
+                channelProfileKey = key
+                deviceChannels = resolved
+                channelHint = if (resolved.isEmpty()) activity.getString(R.string.hint_channel_empty) else null
+            }
+
+            override fun onError(error: Throwable) {
+                if (acceptChannels(generation, expected, key)) {
+                    pendingChannelProfileKey = null
+                    handleChannelQueryFailure(band, widthMhz, key)
+                }
+            }
+        })
+    }
+
+    private fun acceptChannels(generation: Long, expected: PrivilegeState, key: String): Boolean =
+        !activity.isDestroyed &&
+            generation == channelQueryGeneration &&
+            expected === ShellUtils.getPrivilegeState() &&
+            key == "${lastDraftBand.key}:$lastDraftWidth"
+
+    private fun handleChannelQueryFailure(band: RadioConfig.Band, widthMhz: Int, key: String) {
+        if (band == RadioConfig.Band.BAND_6G) {
+            channelProfileKey = key
+            deviceChannels = RadioConfig.getDefaultChannels(RadioConfig.Band.BAND_6G, widthMhz)
+            channelHint = null
+            return
+        }
+        channelProfileKey = null
+        deviceChannels = null
+        channelHint = activity.getString(R.string.hint_channel_unavailable)
+    }
+
+    private fun queryClients() {
+        if (!isForeground || activity.isDestroyed || isBusy() || clientQueryInProgress) return
+        val expected = ShellUtils.getPrivilegeState()
+        if (!expected.isReady || expected.uid != PrivilegeState.ROOT_UID || !isDeployed) {
+            clearClientTelemetry(HotspotCardState.Status.ROOT_REQUIRED)
+            return
+        }
+        val startedAt = SystemClock.elapsedRealtime()
+        if (startedAt - lastClientRequestMs < CLIENT_QUERY_INTERVAL_MS) return
+        lastClientRequestMs = startedAt
+        clientQueryInProgress = true
+        val generation = ++clientQueryGeneration
+        val output = StringBuilder()
+        ShellUtils.runCommand(
+            LanguageSettings.coreCommand(activity, "clients --json"),
+            object : ShellUtils.OutputCallback {
+                override fun onLine(line: String) {
+                    output.append(line).append('\n')
+                }
+
+                override fun onFinished(exitCode: Int) {
+                    if (!acceptClientResult(generation, expected)) return
+                    if (exitCode != 0) {
+                        clearClientTelemetry(HotspotCardState.Status.UNAVAILABLE)
+                        return
+                    }
+                    applyClientTelemetry(output.toString(), startedAt)
+                }
+
+                override fun onError(error: Throwable) {
+                    if (acceptClientResult(generation, expected)) {
+                        clearClientTelemetry(HotspotCardState.Status.UNAVAILABLE)
+                    }
+                }
+            },
+        )
+    }
+
+    private fun acceptClientResult(generation: Long, expected: PrivilegeState): Boolean {
+        if (!isForeground || activity.isDestroyed || generation != clientQueryGeneration) return false
+        clientQueryInProgress = false
+        val current = ShellUtils.getPrivilegeState()
+        if (current !== expected || !current.isReady || current.uid != PrivilegeState.ROOT_UID) {
+            clearClientTelemetry(HotspotCardState.Status.ROOT_REQUIRED)
+            return false
+        }
+        return true
+    }
+
+    private fun applyClientTelemetry(raw: String, startedAt: Long) {
+        val parsed = parseClientTelemetryJson(raw)
+        if (parsed == null) {
+            clearClientTelemetry(HotspotCardState.Status.UNAVAILABLE)
+            return
+        }
+        if (parsed.status != "ready") {
+            val reason = when (parsed.status) {
+                "root_required" -> HotspotCardState.Status.ROOT_REQUIRED
+                "no_ap" -> HotspotCardState.Status.NO_AP
+                else -> HotspotCardState.Status.UNAVAILABLE
+            }
+            clearClientTelemetry(reason)
+            return
+        }
+        val now = SystemClock.elapsedRealtime()
+        val wallAge = System.currentTimeMillis() - parsed.sampledAtMs
+        val age = if (wallAge < -1000L) {
+            HotspotCardState.MAX_AGE_MS
+        } else {
+            max(now - startedAt, max(0L, wallAge))
+        }
+        clientCards.update(parsed.peers, now, age)
+        syncClientState()
+    }
+
+    private fun probePrivilegedRfChipIfRoot(expected: PrivilegeState) {
+        if (!expected.isReady || expected.uid != PrivilegeState.ROOT_UID) return
+        if (rfProbeIdentity === expected || rfProbeInProgress || isBusy()) return
+        rfProbeInProgress = true
+        rfProbeIdentity = expected
+        val output = StringBuilder()
+        ShellUtils.runCommand(
+            "cat /sys/class/net/wlan0/device/uevent /sys/class/net/wlan2/device/uevent 2>/dev/null || true",
+            object : ShellUtils.OutputCallback {
+                override fun onLine(line: String) {
+                    if (output.length < 4096) output.append(line).append('\n')
+                }
+
+                override fun onFinished(exitCode: Int) {
+                    rfProbeInProgress = false
+                    if (activity.isDestroyed || ShellUtils.getPrivilegeState() !== expected) return
+                    val parsed = parsePrivilegedWlanChip(output.toString())
+                    if (parsed != null) {
+                        privilegedRfChip = parsed
+                    }
+                }
+
+                override fun onError(error: Throwable) {
+                    rfProbeInProgress = false
+                }
+            },
+        )
+    }
+
+    private fun invalidateRuntimeSnapshot() {
+        statusQueryGeneration++
+        statusQueryInProgress = false
+        runtimeStatus = null
+        statusQueryFailed = false
+    }
+
+    private fun clearClientTelemetry(reason: HotspotCardState.Status) {
+        clientQueryGeneration++
+        clientQueryInProgress = false
+        clientCards.clear(reason)
+        syncClientState()
+    }
+
+    private fun syncClientState() {
+        selectedPeer = clientCards.selected()
+    }
+
+    private fun syncControlSnapshot() {
+        controlSnapshot = readControlSnapshot()
+    }
+
+    private fun postFeedback(message: String) {
+        snackbarMessage = message
+        snackbarVersion++
+    }
+
+    companion object {
+        private const val SHIZUKU_REQ_CODE = 1001
+        private const val CONTROL_TICK_INTERVAL_MS = 1000L
+        private const val STATUS_POLL_INTERVAL_MS = 15000L
+        private const val CLIENT_EXPIRE_INTERVAL_MS = 250L
+        private const val CLIENT_QUERY_INTERVAL_MS = 1000L
+
+        private val CONTROL = ControlOperationState()
+        private var observedShizukuBinder: IBinder? = null
+
+        private fun readControlSnapshot(): ControlSnapshot = ControlSnapshot(
+            busy = CONTROL.isBusy(),
+            kind = CONTROL.kind(),
+            phase = CONTROL.phase(),
+            outcome = CONTROL.outcome(),
+            failure = CONTROL.failure(),
+            exitCode = CONTROL.exitCode(),
+            stopReadback = CONTROL.stopReadback(),
+        )
+    }
+}

@@ -107,6 +107,13 @@
 |---|---|---|
 | [REPORT-SECURITY-MLO-20261024](reports/REPORT-SECURITY-MLO-20261024.md) | ✅ | 三模式写入/读回真机通过；定位 `sap_validate_chan+0x358` 的 149→36 改频 |
 
+### 1.10.0 — Compose M3 Expressive UI 与真实功能接入
+
+| 文档 | 状态 | 一句话 |
+|---|---|---|
+| [HANDOFF-COMPOSE-UI-20261120](reports/HANDOFF-COMPOSE-UI-20261120.md) | 🕓 | 三页 Compose / Material 3 Expressive UI 预览阶段交接记录 |
+| [REPORT-COMPOSE-LIVE-INTEGRATION-20261122](reports/REPORT-COMPOSE-LIVE-INTEGRATION-20261122.md) | ⚠️ | 正式 Compose 入口 `ComposeMainActivity` 接入 Root/Shizuku、启停控制、实时状态、客户端 PHY 与动态信道，已原签名推送至 PHY120 |
+
 ### 原版共存 / 可行性
 
 | 文档 | 状态 | 一句话 |

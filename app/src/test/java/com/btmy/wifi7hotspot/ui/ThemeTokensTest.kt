@@ -1,6 +1,7 @@
 package com.btmy.wifi7hotspot.ui
 
 import androidx.compose.animation.core.SnapSpec
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Typography
@@ -8,6 +9,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.TextUnitType
+import androidx.compose.ui.unit.dp
+import com.btmy.wifi7hotspot.ui.components.tactileCardScale
 import com.btmy.wifi7hotspot.ui.theme.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -72,8 +75,24 @@ class ThemeTokensTest {
                 "infoContainer" to (s.onInfoContainer to s.infoContainer),
                 "danger" to (s.onDanger to s.danger),
                 "dangerContainer" to (s.onDangerContainer to s.dangerContainer),
+                "successOnCard" to (s.success to scheme.surfaceContainer),
+                "dangerOnCard" to (s.danger to scheme.surfaceContainer),
+                "infoOnCard" to (s.info to scheme.surfaceContainer),
+                "primaryOnCard" to (scheme.primary to scheme.surfaceContainer),
             ).forEach { (role, colors) -> assertContrast("status/$dark/$role", colors.first, colors.second) }
         }
+    }
+
+    @Test fun m3ShapesUseStandardRoundedAndBrandShapesIsolateContinuousCorners() {
+        listOf(
+            AppShapes.extraSmall, AppShapes.small, AppShapes.medium,
+            AppShapes.large, AppShapes.extraLarge, AppShapes.extraExtraLarge,
+        ).forEach { shape ->
+            assertTrue("M3 token should stay RoundedCornerShape, got $shape", shape is RoundedCornerShape)
+        }
+        assertEquals(ContinuousCornerShape(28.dp), BrandShapes.hero)
+        assertEquals(ContinuousCornerShape(24.dp), BrandShapes.card)
+        assertEquals(AppPillShape, BrandShapes.dockIndicator)
     }
 
     @Test fun semanticAliasesTrackActiveDynamicRoles() {
@@ -150,5 +169,28 @@ class ThemeTokensTest {
             assertEquals(FontFamily.SansSerif, style.fontFamily)
             assertEquals(style.copy(fontFeatureSettings = "tnum"), style.tabularNumbers())
         }
+    }
+
+    @Test fun tactileCardScaleNormalizesPressDepthAcrossCardSizes() {
+        // Resting or zero-size surfaces remain unscaled.
+        assertEquals(1f, tactileCardScale(0f, 360f, 360f, 4.5f), 0f)
+        assertEquals(1f, tactileCardScale(1f, 0f, 100f, 4.5f), 0f)
+        assertEquals(1f, tactileCardScale(1f, 100f, 0f, 4.5f), 0f)
+
+        // Compact MetricTile clamps at 4.2% max reduction (0.958f).
+        val tileScale = tactileCardScale(1f, 165f, 100f, 4.5f)
+        assertEquals(0.958f, tileScale, 0.0001f)
+
+        // Wide DeviceHeader / Hero cards use proportional inset (~4.5dp/edge -> ~0.975f).
+        val headerScale = tactileCardScale(1f, 360f, 82f, 4.5f)
+        assertEquals(0.975f, headerScale, 0.0001f)
+        assertTrue(headerScale > tileScale)
+
+        // Very tall cards clamp at 1.8% min reduction (0.982f) so press always remains palpable.
+        val tallScale = tactileCardScale(1f, 360f, 900f, 4.5f)
+        assertEquals(0.982f, tallScale, 0.0001f)
+
+        // Negative progress from expressive spring rebound gently settles above 1f.
+        assertTrue(tactileCardScale(-0.1f, 360f, 360f, 4.5f) > 1f)
     }
 }

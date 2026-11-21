@@ -324,7 +324,7 @@
     <string name="idle_error_remote">系统调用或执行通道失败。</string>
 
     <!-- Local App language selection. -->
-    <string name="language_title">语言 / Language</string>
+    <string name="language_title">语言</string>
     <string name="language_button">语言：%1$s</string>
     <string name="language_system">跟随系统</string>
     <string name="language_chinese">中文</string>

@@ -1,0 +1,365 @@
+package com.btmy.wifi7hotspot.ui
+
+import com.btmy.wifi7hotspot.RadioConfig.Band
+import com.btmy.wifi7hotspot.RadioConfig.Security
+import com.btmy.wifi7hotspot.ui.screens.home.DeviceHeader
+import com.btmy.wifi7hotspot.ui.screens.home.DeviceRadioInfo
+import com.btmy.wifi7hotspot.ui.screens.home.HeaderTapTracker
+import com.btmy.wifi7hotspot.ui.screens.home.HomeSample
+import com.btmy.wifi7hotspot.ui.screens.home.SignalState
+import com.btmy.wifi7hotspot.ui.screens.home.recordHeaderTap
+import com.btmy.wifi7hotspot.ui.screens.home.resolveDeviceHeader
+import com.btmy.wifi7hotspot.ui.screens.home.resolveDeviceRadioInfo
+import com.btmy.wifi7hotspot.ui.screens.profiles.BandFallbackAdjustment
+import com.btmy.wifi7hotspot.ui.screens.profiles.BandwidthAdjustment
+import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftPolicy
+import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftState
+import com.btmy.wifi7hotspot.ui.screens.profiles.SecurityAdjustment
+import com.btmy.wifi7hotspot.ui.screens.profiles.WifiGeneration
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RadioDraftPolicyTest {
+    @Test fun bandLimitsMatchStandardCaps() {
+        assertEquals(listOf(20, 40), RadioDraftPolicy.allowedBandwidths(Band.BAND_24G, 0))
+        assertEquals(listOf(20, 40, 80, 160), RadioDraftPolicy.allowedBandwidths(Band.BAND_5G, 0))
+        assertEquals(listOf(20, 40, 80, 160, 320), RadioDraftPolicy.allowedBandwidths(Band.BAND_6G, 0))
+    }
+
+    @Test fun fiveGhzChannelDeterminesBandwidthCap() {
+        // Channel 64 sits inside the UNII-1/2A 160 MHz block (36..64).
+        assertEquals(listOf(20, 40, 80, 160), RadioDraftPolicy.allowedBandwidths(Band.BAND_5G, 64))
+        assertEquals(listOf(20, 40, 80, 160), RadioDraftPolicy.allowedBandwidths(Band.BAND_5G, 36))
+        assertEquals(listOf(20, 40, 80, 160), RadioDraftPolicy.allowedBandwidths(Band.BAND_5G, 100))
+        // Channel 149 (UNII-3) and 132..144 top out at 80 MHz.
+        assertEquals(listOf(20, 40, 80), RadioDraftPolicy.allowedBandwidths(Band.BAND_5G, 149))
+        assertEquals(listOf(20, 40, 80), RadioDraftPolicy.allowedBandwidths(Band.BAND_5G, 161))
+        assertEquals(listOf(20, 40, 80), RadioDraftPolicy.allowedBandwidths(Band.BAND_5G, 132))
+        // Channel 165 is standalone 20 MHz only.
+        assertEquals(listOf(20), RadioDraftPolicy.allowedBandwidths(Band.BAND_5G, 165))
+    }
+
+    @Test fun sixGhzChannelDeterminesBandwidthCap() {
+        assertEquals(listOf(20, 40, 80, 160, 320), RadioDraftPolicy.allowedBandwidths(Band.BAND_6G, 1))
+        assertEquals(listOf(20, 40, 80, 160, 320), RadioDraftPolicy.allowedBandwidths(Band.BAND_6G, 5))
+        assertEquals(listOf(20, 40, 80, 160, 320), RadioDraftPolicy.allowedBandwidths(Band.BAND_6G, 221))
+        assertEquals(listOf(20, 40), RadioDraftPolicy.allowedBandwidths(Band.BAND_6G, 225))
+        assertEquals(listOf(20, 40), RadioDraftPolicy.allowedBandwidths(Band.BAND_6G, 229))
+        assertEquals(listOf(20), RadioDraftPolicy.allowedBandwidths(Band.BAND_6G, 2))
+        assertEquals(listOf(20), RadioDraftPolicy.allowedBandwidths(Band.BAND_6G, 233))
+    }
+
+    @Test fun twoPointFourGhzAllowsTwentyAndFortyOnAllChannels() {
+        for (ch in 1..13) {
+            assertEquals(listOf(20, 40), RadioDraftPolicy.allowedBandwidths(Band.BAND_24G, ch))
+        }
+    }
+
+    @Test fun switchingChannel64To149To165ClampsBandwidthAndReportsReason() {
+        val on64 = RadioDraftState(band = Band.BAND_5G, primaryChannel = 64, bandwidthMhz = 160)
+        val on149 = on64.selectChannel(149)
+        assertEquals(149, on149.primaryChannel)
+        assertEquals(80, on149.bandwidthMhz)
+        assertEquals(BandwidthAdjustment.ClampedByChannel(149, 160, 80), on149.adjustmentNotice)
+
+        val on165 = on149.selectChannel(165)
+        assertEquals(20, on165.bandwidthMhz)
+        assertEquals(BandwidthAdjustment.ClampedByChannel(165, 80, 20), on165.adjustmentNotice)
+
+        val backTo64 = on165.selectChannel(64)
+        // Moving back to a wider channel preserves user's 20 MHz choice and clears clamp notice.
+        assertEquals(20, backTo64.bandwidthMhz)
+        assertNull(backTo64.adjustmentNotice)
+        assertEquals(listOf(20, 40, 80, 160), backTo64.allowedBandwidths)
+    }
+
+    @Test fun switchingBandResetsChannelToAutoAndClampsOnlyWhenNeeded() {
+        val on6g320 = RadioDraftState(band = Band.BAND_6G, primaryChannel = 5, bandwidthMhz = 320)
+        val on5g = on6g320.selectBand(Band.BAND_5G)
+        assertEquals(0, on5g.primaryChannel)
+        assertEquals(160, on5g.bandwidthMhz)
+        assertEquals(BandwidthAdjustment.ClampedByBand(Band.BAND_5G, 320, 160), on5g.adjustmentNotice)
+
+        val on24g = on5g.selectBand(Band.BAND_24G)
+        assertEquals(0, on24g.primaryChannel)
+        assertEquals(40, on24g.bandwidthMhz)
+        assertEquals(BandwidthAdjustment.ClampedByBand(Band.BAND_24G, 160, 40), on24g.adjustmentNotice)
+
+        val backTo5g = on24g.selectBand(Band.BAND_5G)
+        assertEquals(40, backTo5g.bandwidthMhz)
+        assertNull(backTo5g.adjustmentNotice)
+
+        val manual = on5g.selectBandwidth(80)
+        assertEquals(80, manual.bandwidthMhz)
+        assertNull(manual.adjustmentNotice)
+    }
+
+    @Test fun primaryChannelsAlwaysStartWithAutoAndContainBandExtremes() {
+        val ch5 = RadioDraftPolicy.primaryChannels(Band.BAND_5G)
+        assertEquals(0, ch5.first())
+        assertTrue(64 in ch5 && 149 in ch5 && 165 in ch5)
+
+        val ch6 = RadioDraftPolicy.primaryChannels(Band.BAND_6G)
+        assertEquals(0, ch6.first())
+        assertTrue(1 in ch6 && 2 in ch6 && 229 in ch6 && 233 in ch6)
+    }
+
+    @Test fun sixGhzEnforcesWpa3AndRejectsWpa2WithoutSilentRewrite() {
+        val on5gWpa2 = RadioDraftState(band = Band.BAND_5G, security = Security.WPA2_PSK)
+        assertTrue(on5gWpa2.isSecurityAllowed(Security.WPA2_PSK))
+        assertTrue(on5gWpa2.isSecurityAllowed(Security.WPA2_WPA3_MIXED))
+
+        val on6g = on5gWpa2.selectBand(Band.BAND_6G)
+        assertEquals(Security.WPA3_SAE, on6g.security)
+        assertEquals(
+            SecurityAdjustment(Band.BAND_6G, Security.WPA2_PSK, Security.WPA3_SAE),
+            on6g.securityNotice,
+        )
+        assertFalse(on6g.isSecurityAllowed(Security.WPA2_PSK))
+        assertFalse(on6g.isSecurityAllowed(Security.WPA2_WPA3_MIXED))
+        assertTrue(on6g.isSecurityAllowed(Security.WPA3_SAE))
+
+        // Disallowed selections on 6 GHz must be rejected without mutating state.
+        assertEquals(on6g, on6g.selectSecurity(Security.WPA2_PSK))
+        assertEquals(on6g, on6g.selectSecurity(Security.WPA2_WPA3_MIXED))
+
+        // Switching back to 5 GHz clears 6 GHz notice and re-allows WPA2/mixed.
+        val backTo5g = on6g.selectBand(Band.BAND_5G)
+        assertNull(backTo5g.securityNotice)
+        val mixed = backTo5g.selectSecurity(Security.WPA2_WPA3_MIXED)
+        assertEquals(Security.WPA2_WPA3_MIXED, mixed.security)
+
+        // Switching from 5 GHz WPA3 to 6 GHz produces no adjustment notice.
+        val alreadyWpa3 = RadioDraftState(band = Band.BAND_5G, security = Security.WPA3_SAE)
+            .selectBand(Band.BAND_6G)
+        assertEquals(Security.WPA3_SAE, alreadyWpa3.security)
+        assertNull(alreadyWpa3.securityNotice)
+    }
+
+    @Test fun wifi5AndWifi6HideSixGhzAndFallbackFromSixGhzToFiveGhz() {
+        assertEquals(listOf(Band.BAND_24G, Band.BAND_5G), RadioDraftPolicy.allowedBands(WifiGeneration.WIFI_5))
+        assertEquals(listOf(Band.BAND_24G, Band.BAND_5G), RadioDraftPolicy.allowedBands(WifiGeneration.WIFI_6))
+        assertEquals(listOf(Band.BAND_24G, Band.BAND_5G, Band.BAND_6G), RadioDraftPolicy.allowedBands(WifiGeneration.WIFI_6E))
+        assertEquals(listOf(Band.BAND_24G, Band.BAND_5G, Band.BAND_6G), RadioDraftPolicy.allowedBands(WifiGeneration.WIFI_7))
+
+        val onWifi7SixG = RadioDraftState(
+            wifiGeneration = WifiGeneration.WIFI_7,
+            band = Band.BAND_6G,
+            primaryChannel = 5,
+            bandwidthMhz = 320,
+        )
+        val downgradedToWifi6 = onWifi7SixG.selectWifiGeneration(WifiGeneration.WIFI_6)
+        assertEquals(Band.BAND_5G, downgradedToWifi6.band)
+        assertEquals(RadioDraftPolicy.AUTO_CHANNEL, downgradedToWifi6.primaryChannel)
+        assertEquals(160, downgradedToWifi6.bandwidthMhz)
+        assertEquals(2402, downgradedToWifi6.maxNegotiatedRateMbps)
+        assertEquals(
+            BandFallbackAdjustment(WifiGeneration.WIFI_6, Band.BAND_6G, Band.BAND_5G),
+            downgradedToWifi6.bandFallbackNotice,
+        )
+        assertEquals(
+            BandwidthAdjustment.ClampedByGeneration(WifiGeneration.WIFI_6, 320, 160),
+            downgradedToWifi6.adjustmentNotice,
+        )
+        // Attempting to pick 6 GHz while on Wi-Fi 6 is ignored.
+        assertEquals(downgradedToWifi6, downgradedToWifi6.selectBand(Band.BAND_6G))
+    }
+
+    @Test fun wifi6ECapsSixGhzAt160MhzWhileWifi7Opens320Mhz() {
+        assertEquals(
+            listOf(20, 40, 80, 160),
+            RadioDraftPolicy.allowedBandwidths(WifiGeneration.WIFI_6E, Band.BAND_6G, 5),
+        )
+        assertEquals(
+            listOf(20, 40, 80, 160, 320),
+            RadioDraftPolicy.allowedBandwidths(WifiGeneration.WIFI_7, Band.BAND_6G, 5),
+        )
+        val on6e = RadioDraftState(
+            wifiGeneration = WifiGeneration.WIFI_7,
+            band = Band.BAND_6G,
+            primaryChannel = 5,
+            bandwidthMhz = 320,
+        ).selectWifiGeneration(WifiGeneration.WIFI_6E)
+        assertEquals(Band.BAND_6G, on6e.band)
+        assertEquals(5, on6e.primaryChannel)
+        assertEquals(160, on6e.bandwidthMhz)
+        assertEquals(2402, on6e.maxNegotiatedRateMbps)
+        assertNull(on6e.bandFallbackNotice)
+        assertEquals(
+            BandwidthAdjustment.ClampedByGeneration(WifiGeneration.WIFI_6E, 320, 160),
+            on6e.adjustmentNotice,
+        )
+    }
+
+    @Test fun phyRatesAndHomeSampleTrackSelectedWifiGenerationAndBand() {
+        // Wi-Fi 6 5 GHz tops out at 2402 Mbps (160 MHz), 1201 Mbps (80 MHz).
+        assertEquals(2402, RadioDraftPolicy.phyRateMbps(WifiGeneration.WIFI_6, Band.BAND_5G, 160))
+        assertEquals(1201, RadioDraftPolicy.phyRateMbps(WifiGeneration.WIFI_6, Band.BAND_5G, 80))
+        // Wi-Fi 7 opens 2882 Mbps on 160 MHz and 5764 Mbps on 320 MHz.
+        assertEquals(2882, RadioDraftPolicy.phyRateMbps(WifiGeneration.WIFI_7, Band.BAND_5G, 160))
+        assertEquals(5764, RadioDraftPolicy.phyRateMbps(WifiGeneration.WIFI_7, Band.BAND_6G, 320))
+        // Wi-Fi 5 caps at 1733 Mbps on 5 GHz 160 MHz and 300 Mbps on 2.4 GHz 40 MHz.
+        assertEquals(1733, RadioDraftPolicy.phyRateMbps(WifiGeneration.WIFI_5, Band.BAND_5G, 160))
+        assertEquals(300, RadioDraftPolicy.phyRateMbps(WifiGeneration.WIFI_5, Band.BAND_24G, 40))
+
+        val wifi6Draft = RadioDraftState(
+            wifiGeneration = WifiGeneration.WIFI_6,
+            band = Band.BAND_5G,
+            primaryChannel = 64,
+            bandwidthMhz = 160,
+            security = Security.WPA2_WPA3_MIXED,
+        )
+        val running = HomeSample.forState(SignalState.Running, wifi6Draft)
+        assertEquals(64, running.channel)
+        assertEquals(160, running.widthMhz)
+        assertEquals(2402, running.clientRateMbps)
+        assertEquals("5 GHz", running.bandLabel)
+        assertEquals("802.11ax", running.protocolLabel)
+        assertEquals("WPA2/WPA3", running.securityLabel)
+
+        val idle = HomeSample.forState(SignalState.Idle, wifi6Draft)
+        assertNull(idle.channel)
+        assertNull(idle.clientRateMbps)
+        assertNull(idle.bandLabel)
+        assertNull(idle.protocolLabel)
+        assertNull(idle.securityLabel)
+    }
+
+    @Test fun spectrumBlockCoversExactIeeeBoundariesAcrossAllBands() {
+        // 5 GHz UNII-1/2A 160 MHz block (36..64 -> 5170..5330 MHz), primary beacons at opposite ends.
+        val ch36w160 = RadioDraftPolicy.spectrumBlock(Band.BAND_5G, 36, 160)
+        assertEquals(5170, ch36w160.blockStartMhz)
+        assertEquals(5330, ch36w160.blockEndMhz)
+        assertEquals(5180, ch36w160.primaryCenterMhz)
+
+        val ch64w160 = RadioDraftPolicy.spectrumBlock(Band.BAND_5G, 64, 160)
+        assertEquals(5170, ch64w160.blockStartMhz)
+        assertEquals(5330, ch64w160.blockEndMhz)
+        assertEquals(5320, ch64w160.primaryCenterMhz)
+        assertTrue(ch64w160.primaryFraction > ch36w160.primaryFraction)
+
+        // 5 GHz UNII-3 80 MHz block (149..161 -> 5735..5815 MHz) & standalone ch 165 (20 MHz).
+        val ch149w80 = RadioDraftPolicy.spectrumBlock(Band.BAND_5G, 149, 80)
+        assertEquals(5735, ch149w80.blockStartMhz)
+        assertEquals(5815, ch149w80.blockEndMhz)
+        val ch165w20 = RadioDraftPolicy.spectrumBlock(Band.BAND_5G, 165, 20)
+        assertEquals(5815, ch165w20.blockStartMhz)
+        assertEquals(5835, ch165w20.blockEndMhz)
+
+        // 2.4 GHz HT40+ (ch 1) and HT40- (ch 11) stay within 2400..2484 MHz.
+        val ch1w40 = RadioDraftPolicy.spectrumBlock(Band.BAND_24G, 1, 40)
+        assertEquals(2402, ch1w40.blockStartMhz)
+        assertEquals(2442, ch1w40.blockEndMhz)
+        val ch11w40 = RadioDraftPolicy.spectrumBlock(Band.BAND_24G, 11, 40)
+        assertEquals(2432, ch11w40.blockStartMhz)
+        assertEquals(2472, ch11w40.blockEndMhz)
+
+        // 6 GHz 320 MHz block (ch 5 -> 5945..6265 MHz) and special ch 2 (5925..5945 MHz).
+        val ch5w320 = RadioDraftPolicy.spectrumBlock(Band.BAND_6G, 5, 320)
+        assertEquals(5945, ch5w320.blockStartMhz)
+        assertEquals(6265, ch5w320.blockEndMhz)
+        assertTrue(ch5w320.startFraction in 0f..1f && ch5w320.endFraction in ch5w320.startFraction..1f)
+
+        val ch2w20 = RadioDraftPolicy.spectrumBlock(Band.BAND_6G, 2, 20)
+        assertEquals(5925, ch2w20.blockStartMhz)
+        assertEquals(5945, ch2w20.blockEndMhz)
+    }
+
+    @Test fun deviceHeaderPrefersDeviceNameAndAvoidsDuplicateModel() {
+        assertEquals(
+            DeviceHeader("OPPO Find X7 Ultra", "PHY120"),
+            resolveDeviceHeader("OPPO Find X7 Ultra", "OPPO", "PHY120"),
+        )
+        assertEquals(
+            DeviceHeader("My Phone", "OPPO · PHY120"),
+            resolveDeviceHeader("My Phone", "OPPO", "PHY120"),
+        )
+        assertEquals(
+            DeviceHeader("Pixel 9 Pro", null),
+            resolveDeviceHeader("Pixel 9 Pro", "Google", "Pixel 9 Pro"),
+        )
+        assertEquals(
+            DeviceHeader("OPPO PHY120", null),
+            resolveDeviceHeader(null, "OPPO", "PHY120"),
+        )
+        assertEquals(
+            DeviceHeader("Pixel 9 Pro", null),
+            resolveDeviceHeader("   ", "Pixel", "Pixel 9 Pro"),
+        )
+    }
+
+    @Test fun deviceRadioInfoDeduplicatesBasebandAndNormalizesRfHardware() {
+        // Dual-SIM identical baseband tokens collapse to a single value; unknown SKU is skipped.
+        assertEquals(
+            DeviceRadioInfo(baseband = "Q_V1_P14", rfHardware = "QTI SM8650 · pineapple"),
+            resolveDeviceRadioInfo(
+                radioVersion = "Q_V1_P14,Q_V1_P14",
+                socManufacturer = "QTI",
+                socModel = "SM8650",
+                board = "pineapple",
+                hardware = "qcom",
+                sku = "unknown",
+            ),
+        )
+        // Distinct dual-SIM basebands and valid RF SKU are preserved cleanly.
+        assertEquals(
+            DeviceRadioInfo(baseband = "MODEM_A / MODEM_B", rfHardware = "Google Tensor G4 · caiman · GR83Y"),
+            resolveDeviceRadioInfo(
+                radioVersion = "MODEM_A, MODEM_B",
+                socManufacturer = "Google",
+                socModel = "Tensor G4",
+                board = "caiman",
+                hardware = "caiman",
+                sku = "GR83Y",
+            ),
+        )
+        // Missing/unknown radio fields stay null (never fabricated).
+        assertEquals(
+            DeviceRadioInfo(baseband = null, rfHardware = null),
+            resolveDeviceRadioInfo(
+                radioVersion = "unknown, ",
+                socManufacturer = "unknown",
+                socModel = "",
+                board = null,
+                hardware = "unknown",
+                sku = null,
+            ),
+        )
+        // Future privileged discrete RF chip takes priority alongside SoC identity.
+        assertEquals(
+            DeviceRadioInfo(baseband = "Q_V1_P14", rfHardware = "WCN7851 · QTI SM8650"),
+            resolveDeviceRadioInfo(
+                radioVersion = "Q_V1_P14",
+                socManufacturer = "QTI",
+                socModel = "SM8650",
+                board = "pineapple",
+                hardware = "qcom",
+                sku = "unknown",
+                privilegedRfChip = "WCN7851",
+            ),
+        )
+    }
+
+    @Test fun deviceHeaderFiveTapToggleRequiresFiveTapsWithinWindow() {
+        var tracker = HeaderTapTracker()
+        for (i in 1..4) {
+            val step = recordHeaderTap(tracker, nowMs = i * 300L)
+            assertFalse("Tap $i should not toggle yet", step.toggled)
+            assertEquals(i, step.tracker.count)
+            tracker = step.tracker
+        }
+        val fifth = recordHeaderTap(tracker, nowMs = 1500L)
+        assertTrue("Fifth tap must toggle", fifth.toggled)
+        assertEquals(0, fifth.tracker.count)
+
+        // Pausing longer than the tap window resets the streak cleanly.
+        val first = recordHeaderTap(fifth.tracker, nowMs = 2000L)
+        val second = recordHeaderTap(first.tracker, nowMs = 2400L)
+        val expired = recordHeaderTap(second.tracker, nowMs = 6000L)
+        assertFalse(expired.toggled)
+        assertEquals(1, expired.tracker.count)
+    }
+}

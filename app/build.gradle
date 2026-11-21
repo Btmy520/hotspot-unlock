@@ -14,6 +14,9 @@ def gradleManifest = tasks.register('prepareGradleManifest') {
         def manifest = legacyManifest.asFile.getText('UTF-8')
             .replaceFirst(/\s+package="com\.btmy\.wifi7hotspot"/, '')
             .replaceFirst(/(?s)\s*<uses-sdk\b[^>]*\/>/, '')
+            .replace('android:theme="@style/Theme.Wifi7Hotspot"', 'android:theme="@style/Theme.Wifi7Hotspot.Compose"')
+            .replace('android:name=".MainActivity"', 'android:name=".ComposeMainActivity"')
+            .replaceFirst(/\s+android:screenOrientation="portrait"/, '')
         def output = gradleManifestFile.get().asFile
         output.parentFile.mkdirs()
         output.setText(manifest, 'UTF-8')
@@ -98,8 +101,7 @@ dependencies {
     }
     debugImplementation 'androidx.compose.ui:ui-tooling:1.12.0'
 
-    // Isolated on-device theme gallery; no activity dependency added to normal variants.
-    uiPreviewImplementation 'androidx.activity:activity-compose:1.13.0'
+    implementation 'androidx.activity:activity-compose:1.13.0'
 
     testImplementation 'junit:junit:4.13.2'
 }

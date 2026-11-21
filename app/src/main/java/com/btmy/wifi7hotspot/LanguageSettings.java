@@ -13,9 +13,9 @@ public final class LanguageSettings {
     private LanguageSettings() {}
     public static AppLanguage.Choice choice(Context context) {
         try {
-            return AppLanguage.choice(context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getString(CHOICE, "system"));
+            return AppLanguage.choice(context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getString(CHOICE, "zh"));
         } catch (ClassCastException invalidPreference) {
-            return AppLanguage.Choice.SYSTEM;
+            return AppLanguage.Choice.CHINESE;
         }
     }
     public static void save(Context context, AppLanguage.Choice choice) {

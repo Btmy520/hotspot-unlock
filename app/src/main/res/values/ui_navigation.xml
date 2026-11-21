@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="ui_dashboard_controls">Hotspot control</string>
+    <string name="ui_profiles_radio_title">Radio parameters</string>
+    <string name="ui_dock_console">Dashboard</string>
+    <string name="ui_dock_configuration">Profiles</string>
+    <string name="ui_dock_advanced">Settings</string>
+    <string name="ui_dock_configuration_pending">Configuration layout is pending. The existing radio form remains in Dashboard for now.</string>
+    <string name="ui_dock_advanced_pending">Advanced settings layout is pending. Existing diagnostics remain in Dashboard for now.</string>
     <string name="ui_nav_home">Connection</string>
     <string name="ui_nav_radio">Radio</string>
     <string name="ui_nav_diagnostics">Diagnostics</string>

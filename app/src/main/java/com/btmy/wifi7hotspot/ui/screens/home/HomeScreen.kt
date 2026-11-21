@@ -1,37 +1,99 @@
 package com.btmy.wifi7hotspot.ui.screens.home
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.res.Configuration
+import android.os.Build
+import android.os.SystemClock
+import android.provider.Settings
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import com.btmy.wifi7hotspot.AppLanguage
+import com.btmy.wifi7hotspot.LanguageSettings
+import com.btmy.wifi7hotspot.PrivilegeState
 import com.btmy.wifi7hotspot.R
-import com.btmy.wifi7hotspot.ui.components.MetricTile
+import com.btmy.wifi7hotspot.RadioConfig
+import com.btmy.wifi7hotspot.ui.components.ChannelSelector
+import com.btmy.wifi7hotspot.ui.components.ConnectedOptionGroup
+import com.btmy.wifi7hotspot.ui.components.LanguageSelector
+import com.btmy.wifi7hotspot.ui.components.PrivilegeChannelSelector
+import com.btmy.wifi7hotspot.ui.components.SectionCard
 import com.btmy.wifi7hotspot.ui.components.SignalHero
+import com.btmy.wifi7hotspot.ui.components.WifiGenerationSelector
+import com.btmy.wifi7hotspot.ui.components.privilegeBackendUi
+import com.btmy.wifi7hotspot.ui.components.rememberTactileCardState
+import com.btmy.wifi7hotspot.ui.components.tactileCardMotion
+import com.btmy.wifi7hotspot.ui.components.wifiGenerationUi
+import com.btmy.wifi7hotspot.ui.screens.profiles.BandwidthAdjustment
+import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftState
+import com.btmy.wifi7hotspot.ui.screens.profiles.WifiGeneration
+import com.btmy.wifi7hotspot.ui.theme.AppPillShape
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 import com.btmy.wifi7hotspot.ui.theme.AppTheme
+import com.btmy.wifi7hotspot.ui.theme.BrandShapes
+import com.btmy.wifi7hotspot.ui.theme.tabularNumbers
+import kotlin.math.roundToInt
 
 // These states describe presentation samples, never CLI responses or inferred radio capabilities.
 enum class SignalState(val label: Int, val detail: Int, val action: Int) {
@@ -48,92 +110,890 @@ data class HomeSample(
     val channel: Int? = null,
     val widthMhz: Int? = null,
     val clientRateMbps: Int? = null,
+    val band: RadioConfig.Band? = null,
+    val bandLabel: String? = null,
+    val wifiGeneration: WifiGeneration? = null,
+    val protocolLabel: String? = null,
+    val security: RadioConfig.Security? = null,
+    val securityLabel: String? = null,
+    val ssid: String? = null,
+    val isHiddenSsid: Boolean = false,
+    val statusDetail: String? = null,
+    val rateLabel: String? = null,
+    val frequencyMhz: Int? = null,
+    val protocolEvidence: String? = null,
+    val securityEvidence: String? = null,
+    val isPreviewSample: Boolean = true,
 ) {
     companion object {
-        fun forState(state: SignalState) = if (state == SignalState.Running) {
-            HomeSample(state, channel = 36, widthMhz = 80, clientRateMbps = 1201)
-        } else HomeSample(state)
+        fun forState(
+            state: SignalState,
+            draft: RadioDraftState = RadioDraftState(),
+        ) = if (state == SignalState.Running) {
+            HomeSample(
+                state = state,
+                channel = draft.displayChannel,
+                widthMhz = draft.bandwidthMhz,
+                clientRateMbps = draft.maxNegotiatedRateMbps,
+                band = draft.band,
+                bandLabel = draft.band.displayName,
+                wifiGeneration = draft.wifiGeneration,
+                protocolLabel = draft.protocolStandard,
+                security = draft.security,
+                securityLabel = securityMetricLabel(draft.security),
+                isPreviewSample = true,
+            )
+        } else HomeSample(state, isPreviewSample = true)
     }
 }
 
-/** Preserve the legacy single-page information order while business sections are migrated. */
+/** Dashboard pairs a tonal device-identity card with the Signal Atlas hero card. */
 @Composable
-fun HomeScreen(sample: HomeSample, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap)) {
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
-        OutlinedButton(onClick = {}, enabled = false) { Text(stringResource(R.string.language_title)) }
-        Text(stringResource(R.string.ui_layout_permission_hint), style = MaterialTheme.typography.bodyMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.titleGap)) {
-            Text(stringResource(R.string.privilege_unchecked), Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyLarge)
-            Button(onClick = {}, enabled = false) { Text(stringResource(R.string.btn_privilege)) }
-        }
+fun HomeScreen(
+    sample: HomeSample,
+    modifier: Modifier = Modifier,
+    privilegedRfChip: String? = null,
+) {
+    val deviceHeader = rememberDeviceHeader()
+    val radioInfo = rememberDeviceRadioInfo(privilegedRfChip = privilegedRfChip)
+    Column(
+        modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
+    ) {
+        DeviceHeaderCard(header = deviceHeader, radioInfo = radioInfo)
         SignalHero(sample)
-        Card {
-            Column(Modifier.padding(AppSpacing.card), verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap)) {
-                Text(stringResource(R.string.ui_layout_radio), style = MaterialTheme.typography.titleLarge)
-                Text(stringResource(R.string.ui_layout_form_hint), style = MaterialTheme.typography.bodyMedium)
-                DraftChoices(stringResource(R.string.ui_layout_band), listOf("2.4 GHz", "5 GHz", "6 GHz"))
-                DraftChoices(stringResource(R.string.ui_home_width), listOf("20", "40", "80", "160", "320 MHz"))
-                Text(stringResource(R.string.ui_layout_channel), style = MaterialTheme.typography.titleMedium)
-                OutlinedButton(onClick = {}, enabled = false) { Text("--") }
-                DraftChoices(stringResource(R.string.ui_home_security), listOf("WPA2", "WPA2/WPA3", "WPA3"))
-                StaticToggle("Wi-Fi 7 (802.11be)")
-                StaticToggle(stringResource(R.string.ui_layout_broadcast))
-                Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.btn_apply_start))
+    }
+}
+
+@Composable
+private fun DeviceHeaderCard(
+    header: DeviceHeader,
+    radioInfo: DeviceRadioInfo,
+    modifier: Modifier = Modifier,
+) {
+    val tactile = rememberTactileCardState()
+    val reducedMotion = AppTheme.reducedMotion
+    val spatialOffsetSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+    val spatialSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
+    val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val fastEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    var showRadioHardware by rememberSaveable { mutableStateOf(false) }
+    var tapTracker by remember { mutableStateOf(HeaderTapTracker()) }
+    Surface(
+        onClick = {
+            val result = recordHeaderTap(
+                tracker = tapTracker,
+                nowMs = SystemClock.elapsedRealtime(),
+            )
+            tapTracker = result.tracker
+            if (result.toggled) {
+                showRadioHardware = !showRadioHardware
+            }
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .tactileCardMotion(tactile),
+        shape = BrandShapes.card,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shadowElevation = 0.dp,
+        interactionSource = tactile.interactionSource,
+    ) {
+        AnimatedContent(
+            targetState = showRadioHardware,
+            modifier = Modifier.fillMaxWidth(),
+            transitionSpec = {
+                val enter = if (reducedMotion) {
+                    fadeIn(animationSpec = effectsSpec)
+                } else {
+                    slideInVertically(animationSpec = spatialOffsetSpec) { fullHeight ->
+                        if (targetState) fullHeight / 3 else -fullHeight / 3
+                    } + fadeIn(animationSpec = effectsSpec)
                 }
-                OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.btn_stop))
+                val exit = if (reducedMotion) {
+                    fadeOut(animationSpec = fastEffectsSpec)
+                } else {
+                    slideOutVertically(animationSpec = spatialOffsetSpec) { fullHeight ->
+                        if (targetState) -fullHeight / 3 else fullHeight / 3
+                    } + fadeOut(animationSpec = fastEffectsSpec)
                 }
-                Text(stringResource(R.string.ui_home_action_unavailable), style = MaterialTheme.typography.bodyMedium)
+                (enter togetherWith exit).using(
+                    SizeTransform(clip = false) { _, _ -> spatialSizeSpec },
+                )
+            },
+            label = "Device header identity toggle",
+        ) { showingRadio ->
+            if (!showingRadio) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = AppSpacing.card, vertical = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        header.title,
+                        modifier = Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!header.subtitle.isNullOrBlank()) {
+                        Surface(
+                            shape = AppPillShape,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ) {
+                            Text(
+                                header.subtitle,
+                                style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
+            } else {
+                val unknownLabel = stringResource(R.string.ui_device_hardware_unknown)
+                val scheme = MaterialTheme.colorScheme
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = AppSpacing.card, vertical = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    DeviceHardwareRow(
+                        tag = stringResource(R.string.ui_device_baseband_label),
+                        value = radioInfo.baseband ?: unknownLabel,
+                        tagContainerColor = scheme.secondaryContainer,
+                        tagContentColor = scheme.onSecondaryContainer,
+                        isHeading = true,
+                    )
+                    DeviceHardwareRow(
+                        tag = stringResource(R.string.ui_device_rf_label),
+                        value = radioInfo.rfHardware ?: unknownLabel,
+                        tagContainerColor = scheme.tertiaryContainer,
+                        tagContentColor = scheme.onTertiaryContainer,
+                        isHeading = false,
+                    )
+                }
             }
         }
-        PendingSection(stringResource(R.string.control_title), stringResource(R.string.ui_layout_control_hint))
-        PendingSection(stringResource(R.string.idle_title), stringResource(R.string.ui_layout_idle_hint))
-        var expanded by rememberSaveable { mutableStateOf(false) }
-        Card {
-            Column(Modifier.padding(AppSpacing.card), verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap)) {
-                Text(stringResource(R.string.diagnostics_title), style = MaterialTheme.typography.titleLarge)
-                Text(stringResource(R.string.diagnostics_description), style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { expanded = !expanded }) {
-                    Text(stringResource(if (expanded) R.string.diagnostics_collapse else R.string.diagnostics_expand))
-                }
-                if (expanded) {
-                    Text(stringResource(R.string.ui_layout_diagnostics_groups), style = MaterialTheme.typography.bodyLarge)
-                    Text(stringResource(R.string.ui_layout_pending), style = MaterialTheme.typography.bodyMedium)
-                }
+    }
+}
+
+@Composable
+private fun DeviceHardwareRow(
+    tag: String,
+    value: String,
+    tagContainerColor: Color,
+    tagContentColor: Color,
+    isHeading: Boolean,
+) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            shape = AppPillShape,
+            color = tagContainerColor,
+            contentColor = tagContentColor,
+        ) {
+            Text(
+                tag,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+            )
+        }
+        Text(
+            value,
+            modifier = if (isHeading) Modifier.semantics { heading() } else Modifier,
+            style = MaterialTheme.typography.titleMedium.tabularNumbers(),
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+internal data class DeviceHeader(val title: String, val subtitle: String?)
+
+internal data class DeviceRadioInfo(
+    val baseband: String?,
+    val rfHardware: String?,
+)
+
+internal data class HeaderTapTracker(
+    val count: Int = 0,
+    val lastTapMs: Long = 0L,
+)
+
+internal data class HeaderTapResult(
+    val tracker: HeaderTapTracker,
+    val toggled: Boolean,
+)
+
+internal fun recordHeaderTap(
+    tracker: HeaderTapTracker,
+    nowMs: Long,
+    threshold: Int = DeviceHeaderToggleTapCount,
+    windowMs: Long = DeviceHeaderTapWindowMs,
+): HeaderTapResult {
+    val withinWindow = tracker.count > 0 &&
+        nowMs >= tracker.lastTapMs &&
+        (nowMs - tracker.lastTapMs) <= windowMs
+    val nextCount = if (withinWindow) tracker.count + 1 else 1
+    return if (nextCount >= threshold) {
+        HeaderTapResult(tracker = HeaderTapTracker(), toggled = true)
+    } else {
+        HeaderTapResult(
+            tracker = HeaderTapTracker(count = nextCount, lastTapMs = nowMs),
+            toggled = false,
+        )
+    }
+}
+
+private fun cleanHardwareToken(raw: String?): String? = raw?.trim()?.takeIf {
+    it.isNotEmpty() && !it.equals(UnknownHardwareToken, ignoreCase = true)
+}
+
+internal fun resolveDeviceRadioInfo(
+    radioVersion: String?,
+    socManufacturer: String?,
+    socModel: String?,
+    board: String?,
+    hardware: String?,
+    sku: String?,
+    privilegedRfChip: String? = null,
+): DeviceRadioInfo {
+    val basebandParts = radioVersion
+        ?.split(',')
+        ?.mapNotNull(::cleanHardwareToken)
+        ?.distinct()
+        .orEmpty()
+    val baseband = basebandParts.takeIf { it.isNotEmpty() }?.joinToString(" / ")
+
+    val cleanManufacturer = cleanHardwareToken(socManufacturer)
+    val cleanSocModel = cleanHardwareToken(socModel)
+    val socSummary = when {
+        cleanManufacturer != null && cleanSocModel != null &&
+            cleanSocModel.startsWith(cleanManufacturer, ignoreCase = true) -> cleanSocModel
+        cleanManufacturer != null && cleanSocModel != null -> "$cleanManufacturer $cleanSocModel"
+        cleanSocModel != null -> cleanSocModel
+        cleanManufacturer != null -> cleanManufacturer
+        else -> null
+    }
+    val cleanBoard = cleanHardwareToken(board)
+    val cleanHardware = cleanHardwareToken(hardware)
+    val cleanSku = cleanHardwareToken(sku)
+    val cleanPrivilegedRf = cleanHardwareToken(privilegedRfChip)
+
+    val rfParts = buildList {
+        if (cleanPrivilegedRf != null) {
+            add(cleanPrivilegedRf)
+            if (socSummary != null && !cleanPrivilegedRf.contains(socSummary, ignoreCase = true)) {
+                add(socSummary)
+            }
+        } else {
+            if (socSummary != null) add(socSummary)
+            val platform = cleanBoard ?: cleanHardware
+            if (platform != null && none { it.contains(platform, ignoreCase = true) }) {
+                add(platform)
+            }
+            if (cleanSku != null && none { it.contains(cleanSku, ignoreCase = true) }) {
+                add(cleanSku)
+            }
+        }
+    }
+    val rfHardware = rfParts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+    return DeviceRadioInfo(baseband = baseband, rfHardware = rfHardware)
+}
+
+@Composable
+private fun rememberDeviceRadioInfo(privilegedRfChip: String? = null): DeviceRadioInfo {
+    if (LocalInspectionMode.current) {
+        return remember(privilegedRfChip) {
+            DeviceRadioInfo(baseband = null, rfHardware = privilegedRfChip)
+        }
+    }
+    return remember(privilegedRfChip) {
+        resolveDeviceRadioInfo(
+            radioVersion = runCatching { Build.getRadioVersion() }.getOrNull(),
+            socManufacturer = Build.SOC_MANUFACTURER,
+            socModel = Build.SOC_MODEL,
+            board = Build.BOARD,
+            hardware = Build.HARDWARE,
+            sku = Build.SKU,
+            privilegedRfChip = privilegedRfChip,
+        )
+    }
+}
+
+private const val DeviceHeaderToggleTapCount = 5
+private const val DeviceHeaderTapWindowMs = 2500L
+private const val UnknownHardwareToken = "unknown"
+
+internal fun resolveDeviceHeader(
+    deviceName: String?,
+    manufacturer: String?,
+    model: String?,
+): DeviceHeader {
+    val cleanName = deviceName?.trim()?.takeIf { it.isNotEmpty() }
+    val cleanManufacturer = manufacturer?.trim()?.takeIf { it.isNotEmpty() }
+    val cleanModel = model?.trim()?.takeIf { it.isNotEmpty() }
+
+    val modelWithBrand = when {
+        cleanManufacturer != null && cleanModel != null &&
+            cleanModel.startsWith(cleanManufacturer, ignoreCase = true) -> cleanModel
+        cleanManufacturer != null && cleanModel != null -> "$cleanManufacturer $cleanModel"
+        cleanModel != null -> cleanModel
+        cleanManufacturer != null -> cleanManufacturer
+        else -> "Android"
+    }
+
+    if (cleanName == null) {
+        return DeviceHeader(title = modelWithBrand, subtitle = null)
+    }
+
+    val subtitle = when {
+        cleanModel == null -> null
+        cleanName.contains(cleanModel, ignoreCase = true) -> null
+        cleanManufacturer != null && !cleanName.contains(cleanManufacturer, ignoreCase = true) ->
+            "$cleanManufacturer · $cleanModel"
+        else -> cleanModel
+    }
+    return DeviceHeader(title = cleanName, subtitle = subtitle)
+}
+
+@Composable
+private fun rememberDeviceHeader(): DeviceHeader {
+    if (LocalInspectionMode.current) {
+        return remember { DeviceHeader(title = "Android Device", subtitle = null) }
+    }
+    val context = LocalContext.current
+    return remember(context) {
+        val rawName = runCatching {
+            Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)
+        }.getOrNull()
+        resolveDeviceHeader(
+            deviceName = rawName,
+            manufacturer = Build.MANUFACTURER,
+            model = Build.MODEL,
+        )
+    }
+}
+
+@Composable
+fun ProfilesScreen(
+    draft: RadioDraftState,
+    onDraftChange: (RadioDraftState) -> Unit,
+    modifier: Modifier = Modifier,
+    availableChannels: List<Int>? = null,
+    channelHint: String? = null,
+    canUse6Ghz: Boolean = true,
+    onBlockedSixGhz: () -> Unit = {},
+    controlsEnabled: Boolean = true,
+) {
+    val bands = draft.allowedBands
+    val allowedWidths = draft.allowedBandwidths
+    val activeGenLabel = stringResource(wifiGenerationUi(draft.wifiGeneration).labelRes)
+    val clampHint = when (val notice = draft.adjustmentNotice) {
+        is BandwidthAdjustment.ClampedByChannel -> stringResource(
+            R.string.ui_profiles_width_clamped_channel,
+            notice.channel,
+            notice.fromMhz,
+            notice.toMhz,
+        )
+        is BandwidthAdjustment.ClampedByBand -> stringResource(
+            R.string.ui_profiles_width_clamped_band,
+            notice.band.displayName,
+            notice.fromMhz,
+            notice.toMhz,
+        )
+        is BandwidthAdjustment.ClampedByGeneration -> stringResource(
+            R.string.ui_profiles_width_clamped_generation,
+            stringResource(wifiGenerationUi(notice.generation).labelRes),
+            notice.fromMhz,
+            notice.toMhz,
+        )
+        null -> null
+    }
+    PageColumn(stringResource(R.string.ui_dock_configuration), modifier) {
+        SectionCard(title = stringResource(R.string.ui_profiles_radio_title)) {
+            SingleChoiceField(
+                label = stringResource(R.string.ui_layout_band),
+                choices = bands.map { it.displayName },
+                selectedIndex = bands.indexOf(draft.band),
+                enabled = controlsEnabled,
+                onSelect = { index ->
+                    val chosen = bands[index]
+                    if (chosen == RadioConfig.Band.BAND_6G && !canUse6Ghz) {
+                        onBlockedSixGhz()
+                    } else {
+                        onDraftChange(draft.selectBand(chosen))
+                    }
+                },
+            )
+            if (RadioConfig.Band.BAND_6G in bands && !canUse6Ghz) {
+                SupportingText(stringResource(R.string.warn_6g_requires_root))
+            }
+            draft.bandFallbackNotice?.let { notice ->
+                SupportingText(
+                    stringResource(
+                        R.string.ui_profiles_band_fallback_generation,
+                        stringResource(wifiGenerationUi(notice.generation).labelRes),
+                        notice.fromBand.displayName,
+                        notice.toBand.displayName,
+                    ),
+                )
+            }
+            ChannelDropdownField(
+                label = stringResource(R.string.ui_layout_channel),
+                wifiGeneration = draft.wifiGeneration,
+                band = draft.band,
+                selectedChannel = draft.primaryChannel,
+                onSelectChannel = { channel -> onDraftChange(draft.selectChannel(channel)) },
+                availableChannels = availableChannels,
+                channelHint = channelHint,
+                enabled = controlsEnabled,
+            )
+            BandwidthSliderField(
+                label = stringResource(R.string.ui_layout_width_mhz),
+                allowedWidths = allowedWidths,
+                selectedWidth = draft.bandwidthMhz,
+                onSelectWidth = { width -> onDraftChange(draft.selectBandwidth(width)) },
+                adjustmentHint = clampHint,
+                enabled = controlsEnabled,
+            )
+            AnimatedRadioRateEstimate(
+                generationLabel = activeGenLabel,
+                bandLabel = draft.band.displayName,
+                bandwidthMhz = draft.bandwidthMhz,
+                rateMbps = draft.maxNegotiatedRateMbps,
+            )
+        }
+        SectionCard(title = stringResource(R.string.ui_home_security)) {
+            val securityModes = RadioConfig.Security.entries
+            ConnectedOptionGroup(
+                choices = securityModes.map(::securityOptionLabel),
+                selectedIndex = securityModes.indexOf(draft.security),
+                enabled = controlsEnabled,
+                isOptionEnabled = { index -> draft.isSecurityAllowed(securityModes[index]) },
+                onSelect = { index -> onDraftChange(draft.selectSecurity(securityModes[index])) },
+            )
+            if (draft.band == RadioConfig.Band.BAND_6G) {
+                SupportingText(stringResource(R.string.ui_profiles_security_6g_only))
+            }
+            draft.securityNotice?.let { notice ->
+                SupportingText(
+                    stringResource(
+                        R.string.ui_profiles_security_adjusted_6g,
+                        securityOptionLabel(notice.fromSecurity),
+                        securityOptionLabel(notice.toSecurity),
+                    ),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun DraftChoices(label: String, choices: List<String>) {
-    Text(label, style = MaterialTheme.typography.titleMedium)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.titleGap)) {
-        choices.forEach { choice ->
-            FilterChip(selected = false, onClick = {}, enabled = false, label = { Text(choice) })
+fun SettingsScreen(
+    draft: RadioDraftState,
+    onDraftChange: (RadioDraftState) -> Unit,
+    modifier: Modifier = Modifier,
+    privilegeState: PrivilegeState? = null,
+    onSelectPrivilege: ((PrivilegeState.Backend) -> Unit)? = null,
+    privilegeEnabled: Boolean = true,
+    languageEnabled: Boolean = true,
+    controlsEnabled: Boolean = true,
+) {
+    val context = LocalContext.current
+    val inspectionMode = LocalInspectionMode.current
+    var selectedLanguage by remember(context, inspectionMode) {
+        mutableStateOf(
+            if (inspectionMode) AppLanguage.Choice.CHINESE else LanguageSettings.choice(context),
+        )
+    }
+    var previewPrivilegeKey by rememberSaveable { mutableStateOf(PrivilegeState.Backend.ROOT.name) }
+    val selectedPrivilege = privilegeState?.backend
+        ?: (PrivilegeState.Backend.entries.firstOrNull { it.name == previewPrivilegeKey }
+            ?: PrivilegeState.Backend.ROOT)
+    val activePrivilegeUi = privilegeBackendUi(selectedPrivilege)
+    val activeGenerationUi = wifiGenerationUi(draft.wifiGeneration)
+    PageColumn(stringResource(R.string.ui_dock_advanced), modifier) {
+        SectionCard(title = stringResource(R.string.language_title)) {
+            LanguageSelector(
+                selected = selectedLanguage,
+                enabled = languageEnabled,
+                onSelect = { choice ->
+                    if (choice != selectedLanguage) {
+                        selectedLanguage = choice
+                        if (!inspectionMode) {
+                            LanguageSettings.save(context, choice)
+                            context.findActivity()?.recreate()
+                        }
+                    }
+                },
+            )
+        }
+        SectionCard(title = stringResource(R.string.btn_privilege)) {
+            val channelLabel = stringResource(activePrivilegeUi.labelRes)
+            val statusText = when {
+                privilegeState == null -> stringResource(
+                    R.string.privilege_status,
+                    channelLabel,
+                    stringResource(R.string.privilege_unchecked),
+                )
+                privilegeState.isReady -> stringResource(
+                    R.string.privilege_ready,
+                    channelLabel,
+                    privilegeState.uid,
+                )
+                else -> stringResource(
+                    R.string.privilege_status,
+                    channelLabel,
+                    stringResource(privilegeAvailabilityLabelRes(privilegeState.availability)),
+                )
+            }
+            Text(
+                statusText,
+                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                color = if (privilegeState?.isReady == true) AppTheme.statusColors.success
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            PrivilegeChannelSelector(
+                selected = selectedPrivilege,
+                enabled = privilegeEnabled,
+                onSelect = { backend ->
+                    if (onSelectPrivilege != null) {
+                        onSelectPrivilege(backend)
+                    } else {
+                        previewPrivilegeKey = backend.name
+                    }
+                },
+            )
+        }
+        SectionCard(title = stringResource(R.string.ui_layout_radio)) {
+            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap)) {
+                FieldLabel(stringResource(R.string.ui_wifi_gen_field_label))
+                WifiGenerationSelector(
+                    selected = draft.wifiGeneration,
+                    onSelect = { generation ->
+                        if (controlsEnabled) onDraftChange(draft.selectWifiGeneration(generation))
+                    },
+                )
+                SupportingText(stringResource(activeGenerationUi.summaryRes))
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SettingsSwitchRow(
+                title = stringResource(R.string.ui_layout_broadcast),
+                supportingText = stringResource(R.string.ui_layout_broadcast_hint),
+                checked = draft.ssidBroadcast,
+                onCheckedChange = { checked ->
+                    if (controlsEnabled) onDraftChange(draft.selectSsidBroadcast(checked))
+                },
+            )
         }
     }
 }
 
+internal fun privilegeAvailabilityLabelRes(availability: PrivilegeState.Availability): Int = when (availability) {
+    PrivilegeState.Availability.UNCHECKED -> R.string.privilege_unchecked
+    PrivilegeState.Availability.CHECKING -> R.string.privilege_checking
+    PrivilegeState.Availability.NEEDS_PERMISSION -> R.string.privilege_needs_permission
+    PrivilegeState.Availability.UNAVAILABLE -> R.string.privilege_unavailable
+    PrivilegeState.Availability.DENIED -> R.string.privilege_denied
+    PrivilegeState.Availability.TIMED_OUT -> R.string.privilege_timed_out
+    PrivilegeState.Availability.DISCONNECTED -> R.string.privilege_disconnected
+    PrivilegeState.Availability.FAILED -> R.string.privilege_failed
+    PrivilegeState.Availability.READY -> R.string.privilege_verified
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @Composable
-private fun StaticToggle(label: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.titleGap)) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-        Text(stringResource(R.string.ui_layout_pending), style = MaterialTheme.typography.bodyMedium)
+private fun PageColumn(title: String, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap)) {
+        Text(
+            title,
+            modifier = Modifier.semantics { heading() },
+            style = MaterialTheme.typography.headlineSmall,
+        )
+        content()
     }
 }
 
 @Composable
-private fun PendingSection(title: String, explanation: String) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(AppSpacing.card), verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap)) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            Text(explanation, style = MaterialTheme.typography.bodyMedium)
-            Text(stringResource(R.string.ui_layout_pending), style = MaterialTheme.typography.labelLarge)
+private fun FieldLabel(label: String) {
+    Text(label, style = MaterialTheme.typography.labelLarge)
+}
+
+@Composable
+private fun SupportingText(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun SingleChoiceField(
+    label: String,
+    choices: List<String>,
+    selectedIndex: Int? = null,
+    enabled: Boolean = false,
+    onSelect: (Int) -> Unit = {},
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap)) {
+        FieldLabel(label)
+        ConnectedOptionGroup(
+            choices = choices,
+            selectedIndex = selectedIndex,
+            enabled = enabled,
+            onSelect = onSelect,
+        )
+    }
+}
+
+private fun securityOptionLabel(mode: RadioConfig.Security): String = when (mode) {
+    RadioConfig.Security.WPA2_PSK -> "WPA2"
+    RadioConfig.Security.WPA2_WPA3_MIXED -> "WPA2/WPA3"
+    RadioConfig.Security.WPA3_SAE -> "WPA3"
+}
+
+private fun securityMetricLabel(mode: RadioConfig.Security): String = when (mode) {
+    RadioConfig.Security.WPA2_PSK -> "WPA2-PSK"
+    RadioConfig.Security.WPA2_WPA3_MIXED -> "WPA2/WPA3"
+    RadioConfig.Security.WPA3_SAE -> "WPA3-SAE"
+}
+
+@Composable
+private fun ChannelDropdownField(
+    label: String,
+    wifiGeneration: WifiGeneration,
+    band: RadioConfig.Band,
+    selectedChannel: Int,
+    onSelectChannel: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    availableChannels: List<Int>? = null,
+    channelHint: String? = null,
+    enabled: Boolean = true,
+) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap)) {
+        FieldLabel(label)
+        ChannelSelector(
+            wifiGeneration = wifiGeneration,
+            band = band,
+            selectedChannel = selectedChannel,
+            onSelectChannel = onSelectChannel,
+            availableChannels = availableChannels,
+            enabled = enabled,
+        )
+        channelHint?.let { SupportingText(it) }
+    }
+}
+
+/** Dynamic M3 discrete Slider whose stops adapt to the active (band, primaryChannel) policy
+ * and animates smoothly along the track using the active M3 MotionScheme spatial spring.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BandwidthSliderField(
+    label: String,
+    allowedWidths: List<Int>,
+    selectedWidth: Int,
+    onSelectWidth: (Int) -> Unit,
+    adjustmentHint: String? = null,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val singleStop = allowedWidths.size <= 1
+    val selectedIndex = allowedWidths.indexOf(selectedWidth).coerceAtLeast(0)
+    val currentValueLabel = stringResource(R.string.ui_profiles_width_value, selectedWidth)
+    val targetFraction = if (singleStop) 0f else selectedIndex.toFloat() / allowedWidths.lastIndex.toFloat()
+    val animatedFraction = remember { Animatable(targetFraction) }
+    val slideSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    LaunchedEffect(targetFraction, slideSpec) {
+        animatedFraction.animateTo(targetValue = targetFraction, animationSpec = slideSpec)
+    }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppSpacing.grid)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            FieldLabel(label)
+            AnimatedBandwidthValue(targetWidthMhz = selectedWidth, singleStop = singleStop)
         }
+        // Isolate key(allowedWidths) inside its own Box so recreating SliderState cannot collide
+        // with conditional sibling nodes (fixed-only / clamp hints) in the surrounding Column.
+        Box(Modifier.fillMaxWidth()) {
+            key(allowedWidths) {
+                val maxIndex = allowedWidths.lastIndex.coerceAtLeast(1)
+                val sliderState = rememberSliderState(
+                    value = (animatedFraction.value * maxIndex).coerceIn(0f, maxIndex.toFloat()),
+                    steps = if (singleStop) 0 else (allowedWidths.size - 2).coerceAtLeast(0),
+                    trackRange = 0f..maxIndex.toFloat(),
+                )
+                // Allow continuous spring-interpolated positions between discrete tick dots.
+                sliderState.shouldAutoSnap = false
+                LaunchedEffect(sliderState, maxIndex) {
+                    snapshotFlow { animatedFraction.value }.collect { fraction ->
+                        sliderState.value = (fraction * maxIndex).coerceIn(0f, maxIndex.toFloat())
+                    }
+                }
+                Slider(
+                    state = sliderState,
+                    onValueChange = { rawValue ->
+                        val idx = rawValue.roundToInt().coerceIn(0, allowedWidths.lastIndex)
+                        val width = allowedWidths[idx]
+                        if (width != selectedWidth) {
+                            onSelectWidth(width)
+                        }
+                    },
+                    enabled = enabled && !singleStop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { stateDescription = currentValueLabel },
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppSpacing.grid),
+            horizontalArrangement = if (singleStop) Arrangement.Start else Arrangement.SpaceBetween,
+        ) {
+            allowedWidths.forEachIndexed { index, width ->
+                val isCurrent = index == selectedIndex
+                Text(
+                    width.toString(),
+                    style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                    color = if (isCurrent && !singleStop) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
+        }
+        if (singleStop) {
+            SupportingText(stringResource(R.string.ui_profiles_width_fixed_only, allowedWidths.first()))
+        }
+        adjustmentHint?.let { SupportingText(it) }
+    }
+}
+
+@Composable
+private fun rememberNumericCounterSpec(): FiniteAnimationSpec<Int> {
+    val reducedMotion = AppTheme.reducedMotion
+    return remember(reducedMotion) {
+        if (reducedMotion) {
+            snap()
+        } else {
+            spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = NumericCounterStiffness,
+                visibilityThreshold = 1,
+            )
+        }
+    }
+}
+
+/** Leaf composable isolating bandwidth number roll-up recompositions from the Slider track. */
+@Composable
+private fun AnimatedBandwidthValue(targetWidthMhz: Int, singleStop: Boolean) {
+    val animatedWidth by animateIntAsState(
+        targetValue = targetWidthMhz,
+        animationSpec = rememberNumericCounterSpec(),
+        label = "Bandwidth value counter",
+    )
+    Text(
+        stringResource(R.string.ui_profiles_width_value, animatedWidth),
+        style = MaterialTheme.typography.labelLarge.tabularNumbers(),
+        color = if (singleStop) MaterialTheme.colorScheme.onSurfaceVariant
+        else MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.SemiBold,
+    )
+}
+
+/** Leaf composable rolling both bandwidth (MHz) and negotiated PHY rate (Mbps) smoothly. */
+@Composable
+private fun AnimatedRadioRateEstimate(
+    generationLabel: String,
+    bandLabel: String,
+    bandwidthMhz: Int,
+    rateMbps: Int,
+) {
+    val counterSpec = rememberNumericCounterSpec()
+    val animatedWidth by animateIntAsState(
+        targetValue = bandwidthMhz,
+        animationSpec = counterSpec,
+        label = "Estimate bandwidth counter",
+    )
+    val animatedRate by animateIntAsState(
+        targetValue = rateMbps,
+        animationSpec = counterSpec,
+        label = "Estimate PHY rate counter",
+    )
+    Text(
+        stringResource(
+            R.string.ui_profiles_phy_rate_estimate,
+            generationLabel,
+            bandLabel,
+            animatedWidth,
+            animatedRate,
+        ),
+        style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+private const val NumericCounterStiffness = 380f
+
+@Composable
+private fun SettingsSwitchRow(
+    title: String,
+    supportingText: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = AppSpacing.minimumListHeight)
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.card),
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.grid),
+        ) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            SupportingText(supportingText)
+        }
+        // onCheckedChange = null delegates toggle semantics to the full-row toggleable modifier.
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+        )
     }
 }
 
@@ -155,7 +1015,7 @@ fun HomeSampleGallery(modifier: Modifier = Modifier) {
 }
 
 class HomePreviewSamples : PreviewParameterProvider<HomeSample> {
-    override val values = SignalState.entries.asSequence().map(HomeSample::forState)
+    override val values = SignalState.entries.asSequence().map { HomeSample.forState(it) }
 }
 
 @Preview(name = "Home / light", widthDp = 360, heightDp = 900)

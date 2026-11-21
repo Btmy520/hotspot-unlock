@@ -1,0 +1,344 @@
+package com.btmy.wifi7hotspot
+
+import com.btmy.wifi7hotspot.ui.screens.profiles.WifiGeneration
+
+/** Typed snapshot decoded from `wifi7core status --json`. */
+internal data class RuntimeHotspotStatus(
+    val isRunning: Boolean,
+    val ssid: String?,
+    val isHidden: Boolean,
+    val band: RadioConfig.Band?,
+    val channel: Int?,
+    val frequencyMhz: Int?,
+    val bandwidthMhz: Int?,
+    val securityKey: String?,
+    val security: RadioConfig.Security?,
+    val reportedStandard: Int?,
+    val phyRateMbps: Int?,
+    val phyRateIsEstimate: Boolean,
+)
+
+/** Decoded payload from `wifi7core clients --json`. */
+internal data class ParsedClientSnapshot(
+    val status: String,
+    val sampledAtMs: Long,
+    val peers: List<HotspotCardState.Peer>,
+)
+
+/** Parses `wifi7core status --json` without relying on Android `org.json` stubs. */
+internal fun parseStatusJson(raw: String?): RuntimeHotspotStatus? {
+    if (raw.isNullOrBlank()) return null
+    val start = raw.indexOf('{')
+    val end = raw.lastIndexOf('}')
+    if (start < 0 || end <= start) return null
+    val root = parseJsonObject(raw.substring(start, end + 1)) ?: return null
+    val isRunning = root["is_running"] as? Boolean ?: return null
+    val rawSsid = (root["ssid"] as? String)?.trim()
+    val ssid = rawSsid?.takeIf { it.isNotEmpty() && it != "--" }
+    val isHidden = root["is_hidden"] as? Boolean ?: false
+    val frequency = (root["frequency"] as? Long)?.toInt()?.takeIf { it > 0 }
+    val bandKey = root["band"] as? String
+    val band = RadioConfig.Band.entries.firstOrNull { it.key == bandKey }
+        ?: frequency?.let { freq ->
+            when (FrameworkChannelState.bandFromFrequency(freq)) {
+                FrameworkChannelState.Band.GHZ_24 -> RadioConfig.Band.BAND_24G
+                FrameworkChannelState.Band.GHZ_5 -> RadioConfig.Band.BAND_5G
+                FrameworkChannelState.Band.GHZ_6 -> RadioConfig.Band.BAND_6G
+                FrameworkChannelState.Band.UNKNOWN -> null
+            }
+        }
+    val channel = (root["channel"] as? Long)?.toInt()?.takeIf { it > 0 }
+    val bandwidthMhz = (root["bandwidth_mhz"] as? Long)?.toInt()?.takeIf { it > 0 }
+    val securityKey = (root["security"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+    val security = securityKey?.let { RadioConfig.Security.fromKey(it) }
+    val reportedStandard = (root["reported_standard"] as? Long)?.toInt()
+    val phyRateMbps = (root["phy_rate_mbps"] as? Long)?.toInt()?.takeIf { it > 0 }
+    val phyRateIsEstimate = root["phy_rate_is_estimate"] as? Boolean ?: true
+    return RuntimeHotspotStatus(
+        isRunning = isRunning,
+        ssid = ssid,
+        isHidden = isHidden,
+        band = band,
+        channel = channel,
+        frequencyMhz = frequency,
+        bandwidthMhz = bandwidthMhz,
+        securityKey = securityKey,
+        security = security,
+        reportedStandard = reportedStandard,
+        phyRateMbps = phyRateMbps,
+        phyRateIsEstimate = phyRateIsEstimate,
+    )
+}
+
+/** Parses `wifi7core clients --json` matching MainActivity's strict schema checks. */
+internal fun parseClientTelemetryJson(raw: String?): ParsedClientSnapshot? {
+    if (raw.isNullOrBlank()) return null
+    val root = parseJsonObject(raw.trim()) ?: return null
+    val schemaVersion = (root["schema_version"] as? Long)?.toInt() ?: return null
+    if (schemaVersion != 1) return null
+    val status = root["status"] as? String ?: return null
+    if (status != "ready") {
+        return ParsedClientSnapshot(status = status, sampledAtMs = 0L, peers = emptyList())
+    }
+    val sampledAtMs = root["sampled_at_ms"] as? Long ?: return null
+    val rawClients = root["clients"] as? List<*> ?: return null
+    val peers = ArrayList<HotspotCardState.Peer>(rawClients.size)
+    for (entry in rawClients) {
+        val obj = entry as? Map<*, *> ?: return null
+        val iface = obj["interface"] as? String ?: return null
+        val mac = obj["mac"] as? String ?: return null
+        val connectedSeconds = obj["connected_seconds"] as? Long ?: return null
+        val txKbps = obj["tx_kbps"] as? Long ?: 0L
+        val rxKbps = obj["rx_kbps"] as? Long ?: 0L
+        val txPackets = obj["tx_packets"] as? Long ?: -1L
+        val rxPackets = obj["rx_packets"] as? Long ?: -1L
+        val protocol = obj["protocol"] as? String ?: ""
+        val protocolEvidence = obj["protocol_evidence"] as? String ?: ""
+        peers.add(
+            HotspotCardState.Peer(
+                iface,
+                mac,
+                connectedSeconds,
+                txKbps,
+                rxKbps,
+                txPackets,
+                rxPackets,
+                protocol,
+                protocolEvidence,
+            ),
+        )
+    }
+    return ParsedClientSnapshot(status = status, sampledAtMs = sampledAtMs, peers = peers)
+}
+
+/** Parses integer channel list returned by `wifi7core channels --device --json`. */
+internal fun parseDeviceChannelsJson(raw: String?): List<Int>? {
+    if (raw.isNullOrBlank()) return null
+    val trimmed = raw.trim()
+    val start = trimmed.indexOf('[')
+    val end = trimmed.lastIndexOf(']')
+    if (start < 0 || end <= start) return null
+    val parsed = MiniJsonParser(trimmed.substring(start, end + 1)).parseValue() as? List<*> ?: return null
+    val channels = LinkedHashSet<Int>(parsed.size)
+    for (item in parsed) {
+        val number = (item as? Long)?.toInt() ?: return null
+        if (number in 1..233) {
+            channels.add(number)
+        }
+    }
+    return channels.toList()
+}
+
+/** Parses real kernel hardware identifiers from `/sys/class/net/wlanN/device/uevent`. */
+internal fun parsePrivilegedWlanChip(raw: String?): String? {
+    if (raw.isNullOrBlank()) return null
+    var pciId: String? = null
+    var driver: String? = null
+    var ofCompatible: String? = null
+    for (line in raw.lineSequence()) {
+        val idx = line.indexOf('=')
+        if (idx <= 0) continue
+        val key = line.substring(0, idx).trim()
+        val value = line.substring(idx + 1).trim()
+        if (value.isEmpty()) continue
+        when (key) {
+            "PCI_ID" -> if (pciId == null) pciId = value
+            "DRIVER" -> if (driver == null) driver = value
+            "OF_COMPATIBLE_0" -> if (ofCompatible == null) ofCompatible = value
+        }
+    }
+    return when {
+        pciId != null && driver != null -> "PCI $pciId ($driver)"
+        pciId != null -> "PCI $pciId"
+        ofCompatible != null -> ofCompatible
+        driver != null -> driver
+        else -> null
+    }
+}
+
+/** Maps a framework `SoftApInfo.wifiStandard` integer (or verified client protocol) to UI tokens. */
+internal fun observedWifiGeneration(
+    clientProtocol: String?,
+    reportedStandard: Int?,
+    band: RadioConfig.Band?,
+): WifiGeneration? = when (clientProtocol) {
+    "wifi7" -> WifiGeneration.WIFI_7
+    "wifi6" -> if (band == RadioConfig.Band.BAND_6G) WifiGeneration.WIFI_6E else WifiGeneration.WIFI_6
+    "wifi5" -> WifiGeneration.WIFI_5
+    else -> when (reportedStandard) {
+        8 -> WifiGeneration.WIFI_7
+        6 -> if (band == RadioConfig.Band.BAND_6G) WifiGeneration.WIFI_6E else WifiGeneration.WIFI_6
+        5 -> WifiGeneration.WIFI_5
+        else -> null
+    }
+}
+
+internal fun observedProtocolLabel(
+    clientProtocol: String?,
+    reportedStandard: Int?,
+    band: RadioConfig.Band?,
+): String? = when (clientProtocol) {
+    "wifi7" -> "802.11be"
+    "wifi6" -> if (band == RadioConfig.Band.BAND_6G) "802.11ax (6E)" else "802.11ax"
+    "wifi5" -> "802.11ac"
+    else -> when (reportedStandard) {
+        8 -> "802.11be"
+        6 -> if (band == RadioConfig.Band.BAND_6G) "802.11ax (6E)" else "802.11ax"
+        5 -> "802.11ac"
+        4 -> "802.11n"
+        else -> null
+    }
+}
+
+internal fun parseJsonObject(text: String): Map<String, Any?>? {
+    return runCatching {
+        val parser = MiniJsonParser(text)
+        val value = parser.parseValue()
+        parser.skipWhitespace()
+        if (!parser.isAtEnd()) null else value as? Map<*, *>
+    }.getOrNull()?.let { rawMap ->
+        @Suppress("UNCHECKED_CAST")
+        rawMap as Map<String, Any?>
+    }
+}
+
+/** Minimal strict RFC-8259 JSON parser (JVM & Android compatible, zero external deps). */
+private class MiniJsonParser(private val input: String) {
+    private var pos: Int = 0
+
+    fun isAtEnd(): Boolean = pos >= input.length
+
+    fun skipWhitespace() {
+        while (pos < input.length && input[pos] in charArrayOf(' ', '\t', '\r', '\n')) {
+            pos++
+        }
+    }
+
+    fun parseValue(): Any? {
+        skipWhitespace()
+        if (pos >= input.length) throw IllegalArgumentException("Unexpected end of JSON")
+        return when (val ch = input[pos]) {
+            '{' -> parseObject()
+            '[' -> parseArray()
+            '"' -> parseString()
+            't' -> parseLiteral("true", true)
+            'f' -> parseLiteral("false", false)
+            'n' -> parseLiteral("null", null)
+            '-', in '0'..'9' -> parseNumber()
+            else -> throw IllegalArgumentException("Unexpected JSON char: $ch")
+        }
+    }
+
+    private fun parseObject(): Map<String, Any?> {
+        pos++ // '{'
+        skipWhitespace()
+        val map = LinkedHashMap<String, Any?>()
+        if (pos < input.length && input[pos] == '}') {
+            pos++
+            return map
+        }
+        while (true) {
+            skipWhitespace()
+            if (pos >= input.length || input[pos] != '"') {
+                throw IllegalArgumentException("Expected object key")
+            }
+            val key = parseString()
+            skipWhitespace()
+            if (pos >= input.length || input[pos] != ':') {
+                throw IllegalArgumentException("Expected ':'")
+            }
+            pos++
+            map[key] = parseValue()
+            skipWhitespace()
+            if (pos >= input.length) throw IllegalArgumentException("Unterminated object")
+            when (input[pos]) {
+                ',' -> pos++
+                '}' -> {
+                    pos++
+                    return map
+                }
+                else -> throw IllegalArgumentException("Expected ',' or '}'")
+            }
+        }
+    }
+
+    private fun parseArray(): List<Any?> {
+        pos++ // '['
+        skipWhitespace()
+        val list = ArrayList<Any?>()
+        if (pos < input.length && input[pos] == ']') {
+            pos++
+            return list
+        }
+        while (true) {
+            list.add(parseValue())
+            skipWhitespace()
+            if (pos >= input.length) throw IllegalArgumentException("Unterminated array")
+            when (input[pos]) {
+                ',' -> pos++
+                ']' -> {
+                    pos++
+                    return list
+                }
+                else -> throw IllegalArgumentException("Expected ',' or ']'")
+            }
+        }
+    }
+
+    private fun parseString(): String {
+        pos++ // opening '"'
+        val out = StringBuilder()
+        while (pos < input.length) {
+            val ch = input[pos++]
+            when (ch) {
+                '"' -> return out.toString()
+                '\\' -> {
+                    if (pos >= input.length) throw IllegalArgumentException("Unterminated escape")
+                    when (val esc = input[pos++]) {
+                        '"', '\\', '/' -> out.append(esc)
+                        'b' -> out.append('\b')
+                        'f' -> out.append('\u000C')
+                        'n' -> out.append('\n')
+                        'r' -> out.append('\r')
+                        't' -> out.append('\t')
+                        'u' -> {
+                            if (pos + 4 > input.length) throw IllegalArgumentException("Invalid unicode escape")
+                            val code = input.substring(pos, pos + 4).toInt(16)
+                            out.append(code.toChar())
+                            pos += 4
+                        }
+                        else -> throw IllegalArgumentException("Invalid escape: \\$esc")
+                    }
+                }
+                else -> out.append(ch)
+            }
+        }
+        throw IllegalArgumentException("Unterminated string")
+    }
+
+    private fun parseLiteral(literal: String, value: Any?): Any? {
+        if (!input.startsWith(literal, pos)) throw IllegalArgumentException("Expected $literal")
+        pos += literal.length
+        return value
+    }
+
+    private fun parseNumber(): Number {
+        val start = pos
+        if (input[pos] == '-') pos++
+        while (pos < input.length && input[pos] in '0'..'9') pos++
+        var isFloat = false
+        if (pos < input.length && input[pos] == '.') {
+            isFloat = true
+            pos++
+            while (pos < input.length && input[pos] in '0'..'9') pos++
+        }
+        if (pos < input.length && (input[pos] == 'e' || input[pos] == 'E')) {
+            isFloat = true
+            pos++
+            if (pos < input.length && (input[pos] == '+' || input[pos] == '-')) pos++
+            while (pos < input.length && input[pos] in '0'..'9') pos++
+        }
+        val token = input.substring(start, pos)
+        return if (isFloat) token.toDouble() else token.toLong()
+    }
+}

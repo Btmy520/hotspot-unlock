@@ -31,4 +31,12 @@
     <string name="ui_home_sample_evidence">Sample running snapshot</string>
     <string name="ui_home_protocol_evidence">Sample observed client frame; independent of the Wi-Fi 7 request</string>
     <string name="ui_home_no_data">No current observation</string>
+    <string name="ui_home_in_progress">Waiting for radio readback</string>
+    <string name="ui_device_baseband_label">Baseband</string>
+    <string name="ui_device_rf_label">RF</string>
+    <string name="ui_device_hardware_unknown">Unknown</string>
+    <string name="ui_live_rate_client_phy">Client PHY (%1$s)</string>
+    <string name="ui_live_rate_estimate">Estimated 2×2 PHY</string>
+    <string name="ui_live_ssid_hidden_suffix"> (Hidden)</string>
+    <string name="ui_live_channel_freq">%1$s · %2$d MHz</string>
 </resources>

@@ -18,6 +18,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.Wallpapers
 import com.btmy.wifi7hotspot.R
+import com.btmy.wifi7hotspot.ui.components.rememberTactileCardState
+import com.btmy.wifi7hotspot.ui.components.tactileCardMotion
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 import com.btmy.wifi7hotspot.ui.theme.AppTheme
 import com.btmy.wifi7hotspot.ui.theme.MotionPreference
@@ -62,10 +64,16 @@ internal fun ThemeTokenGallery(modifier: Modifier = Modifier) {
             ) {
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
                 Text("主题样本 · 非设备状态", style = MaterialTheme.typography.bodyMedium)
+                val sampleTactile = rememberTactileCardState()
                 Surface(
+                    onClick = {},
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .tactileCardMotion(sampleTactile),
                     color = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     shape = MaterialTheme.shapes.extraLarge,
+                    interactionSource = sampleTactile.interactionSource,
                 ) {
                     Column(Modifier.fillMaxWidth().padding(AppSpacing.card),
                         verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap)) {
@@ -88,11 +96,16 @@ internal fun ThemeTokenGallery(modifier: Modifier = Modifier) {
 
 @Composable
 private fun TokenSwatch(label: String, container: Color, onContainer: Color) {
+    val tactile = rememberTactileCardState()
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        onClick = {},
+        modifier = Modifier
+            .fillMaxWidth()
+            .tactileCardMotion(tactile),
         color = container,
         contentColor = onContainer,
         shape = MaterialTheme.shapes.medium,
+        interactionSource = tactile.interactionSource,
     ) {
         Text(label, modifier = Modifier.padding(AppSpacing.card), style = MaterialTheme.typography.bodyLarge)
     }

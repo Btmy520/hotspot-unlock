@@ -16,11 +16,11 @@ import kotlin.math.pow
  * The extent is the corner footprint, not a circular arc radius.
  */
 class ContinuousCornerShape private constructor(
-    private val startTop: CornerSize,
-    private val endTop: CornerSize,
-    private val endBottom: CornerSize,
-    private val startBottom: CornerSize,
-) : CornerBasedShape(startTop, endTop, endBottom, startBottom) {
+    topStart: CornerSize,
+    topEnd: CornerSize,
+    bottomEnd: CornerSize,
+    bottomStart: CornerSize,
+) : CornerBasedShape(topStart, topEnd, bottomEnd, bottomStart) {
     constructor(extent: Dp) : this(CornerSize(extent), CornerSize(extent), CornerSize(extent), CornerSize(extent)) {
         require(extent.value.isFinite() && extent.value >= 0f)
     }
@@ -29,24 +29,28 @@ class ContinuousCornerShape private constructor(
         ContinuousCornerShape(topStart, topEnd, bottomEnd, bottomStart)
 
     override fun equals(other: Any?): Boolean = other is ContinuousCornerShape &&
-        startTop == other.startTop && endTop == other.endTop &&
-        endBottom == other.endBottom && startBottom == other.startBottom
+        topStart == other.topStart && topEnd == other.topEnd &&
+        bottomEnd == other.bottomEnd && bottomStart == other.bottomStart
 
     override fun hashCode(): Int =
-        31 * (31 * (31 * startTop.hashCode() + endTop.hashCode()) + endBottom.hashCode()) + startBottom.hashCode()
+        31 * (31 * (31 * topStart.hashCode() + topEnd.hashCode()) + bottomEnd.hashCode()) + bottomStart.hashCode()
 
     override fun createOutline(
         size: Size,
-        topLeft: Float,
-        topRight: Float,
-        bottomRight: Float,
-        bottomLeft: Float,
+        topStart: Float,
+        topEnd: Float,
+        bottomEnd: Float,
+        bottomStart: Float,
         layoutDirection: LayoutDirection,
     ): Outline {
-        val tl = continuousCornerExtent(topLeft, size.width, size.height)
-        val tr = continuousCornerExtent(topRight, size.width, size.height)
-        val br = continuousCornerExtent(bottomRight, size.width, size.height)
-        val bl = continuousCornerExtent(bottomLeft, size.width, size.height)
+        val rawTopLeft = if (layoutDirection == LayoutDirection.Ltr) topStart else topEnd
+        val rawTopRight = if (layoutDirection == LayoutDirection.Ltr) topEnd else topStart
+        val rawBottomRight = if (layoutDirection == LayoutDirection.Ltr) bottomEnd else bottomStart
+        val rawBottomLeft = if (layoutDirection == LayoutDirection.Ltr) bottomStart else bottomEnd
+        val tl = continuousCornerExtent(rawTopLeft, size.width, size.height)
+        val tr = continuousCornerExtent(rawTopRight, size.width, size.height)
+        val br = continuousCornerExtent(rawBottomRight, size.width, size.height)
+        val bl = continuousCornerExtent(rawBottomLeft, size.width, size.height)
         if (tl + tr + br + bl == 0f) {
             return Outline.Rectangle(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
         }

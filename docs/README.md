@@ -28,6 +28,7 @@
 | 跑 CLI / 看命令 | [CLI 参考](notes/CLI.md) |
 | 分辨旧文档里的坑 | [阅读须知](notes/READ-FIRST.md) → [常见误解](GUIDE.md#11-常见误解读旧文档前先看) |
 | 启动/研究 MLO 射频 | [MLO 射频启动方案](MLO-RF-STARTUP-SOLUTION.md) |
+| 接手当前三页 Compose UI | [UI 真实功能接入报告（2026-11-22）](tasks/reports/REPORT-COMPOSE-LIVE-INTEGRATION-20261122.md) · [前期 UI 交接（2026-11-20）](tasks/reports/HANDOFF-COMPOSE-UI-20261120.md) |
 | 做前端 / 设计系统 | [M3 Expressive 设计规范](design/M3-EXPRESSIVE-SPEC.md) |
 | 交给 agent 做 UI 重构 | [UI Agent 提示词](agents/UI-COMPOSE-AGENT-PROMPT.md) |
 | 查某一轮做了什么 | [任务索引](tasks/README.md) |
