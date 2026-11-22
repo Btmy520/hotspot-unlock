@@ -671,6 +671,25 @@ pub fn start_standalone_6g(
         )));
     }
 
+    // 10.5 Verify real kernel radio emission on swlan0 (reject STA+AP SCC hijack to 2.4/5 GHz)
+    let observed = query_standalone_6g_status(executor);
+    let Some(live_radio) = observed else {
+        let _ = stop_standalone_6g(executor);
+        return Err(OrchestratorError::RadioVerification(
+            "swlan0 did not report an active RF channel/frequency in kernel (txpower 0 dBm). | swlan0 未在内核中进入有效射频发射状态（无活跃信道/频率）。"
+                .into(),
+        ));
+    };
+    if live_radio.band != Some(Band::B6G) {
+        let actual_band = live_radio.band.map_or("unknown", Band::key);
+        let actual_ch = live_radio.channel;
+        let actual_freq = live_radio.frequency;
+        let _ = stop_standalone_6g(executor);
+        return Err(OrchestratorError::RadioVerification(format!(
+            "Driver forced swlan0 onto {actual_band} ch {actual_ch} ({actual_freq} MHz) due to active phone Wi-Fi STA concurrency. Turn off phone Wi-Fi and retry 6 GHz. | 手机正连接 Wi-Fi（STA+AP 并发策略），驱动将 6 GHz 强制回落到 {actual_band} 信道 {actual_ch}（{actual_freq} MHz）；请关闭手机 Wi-Fi 后重试 6 GHz。"
+        )));
+    }
+
     // 11. Configure IP and routing
     executor.exec_checked("ip addr flush dev swlan0 2>/dev/null || true")?;
     executor.exec_checked("ip addr add 192.168.60.1/24 dev swlan0")?;
@@ -693,30 +712,10 @@ pub fn start_standalone_6g(
     executor.exec_quiet("nohup sh /data/local/tmp/hu6g_forwarding_daemon.sh >/dev/null 2>&1 < /dev/null &");
     executor.exec_quiet("echo hu6g_hotspot > /sys/power/wake_lock 2>/dev/null");
 
-    // 14. Build verified HotspotState (preferring live kernel readback from iw dev swlan0 info)
-    let verified_radio = query_standalone_6g_status(executor).unwrap_or_else(|| HotspotState {
-        is_running: true,
-        ssid: if hidden_ssid {
-            format!("[隐藏] {}", ssid)
-        } else {
-            ssid
-        },
-        is_hidden: hidden_ssid,
-        band: Some(Band::B6G),
-        bandwidth_mhz: Some(profile.bandwidth.mhz()),
-        bandwidth_id: Some(profile.bandwidth.aosp_id()),
-        frequency: freq,
-        channel: primary,
-        security: Some(Security::Wpa3Sae),
-        reported_standard: Some(if profile.wifi7 { 8 } else { 6 }),
-        wifi6_requested: Some(true),
-        wifi7_requested: profile.wifi7,
-        ap_instance_count: 1,
-        phy_rate_is_estimate: true,
-        wifi7: profile.wifi7,
-        wifi6: true,
-        phy_rate_mbps: profile.bandwidth.phy_rate_mbps(profile.wifi7),
-    });
+    // 14. Build verified HotspotState from the confirmed kernel 6 GHz readback
+    let verified_radio = query_standalone_6g_status(executor)
+        .filter(|s| s.band == Some(Band::B6G))
+        .unwrap_or(live_radio);
 
     let reported_width = verified_radio
         .bandwidth_mhz
@@ -755,41 +754,60 @@ pub fn stop_standalone_6g(executor: &dyn PrivilegeExecutor) -> Result<(), Orches
     Ok(())
 }
 
-/// Query active status of standalone 6 GHz AP on `swlan0`.
+fn band_from_frequency_mhz(freq: u32) -> Option<Band> {
+    match freq {
+        2400..=2500 => Some(Band::B2G4),
+        4900..=5895 => Some(Band::B5G),
+        5935..=7125 => Some(Band::B6G),
+        _ => None,
+    }
+}
+
+/// Query active status of standalone AP on `swlan0`.
+/// Requires real kernel-reported channel & frequency; an idle `type AP` interface
+/// without an active channel (`txpower 0.00 dBm`) returns `None`.
 pub fn query_standalone_6g_status(executor: &dyn PrivilegeExecutor) -> Option<HotspotState> {
     let out = executor.exec("iw dev swlan0 info 2>/dev/null").ok()?;
     if !out.success() || !out.stdout.contains("type AP") {
         return None;
     }
 
-    let mut channel = 37u8;
-    let mut frequency = 6135u32;
-    let mut bandwidth = Bandwidth::W320;
+    let mut channel: Option<u8> = None;
+    let mut frequency: Option<u32> = None;
+    let mut bandwidth: Option<Bandwidth> = None;
 
     for line in out.stdout.lines() {
         let trimmed = line.trim();
+        if !trimmed.starts_with("channel ") {
+            continue;
+        }
         if let Some(ch_idx) = trimmed.find("channel ") {
             let rest = &trimmed[ch_idx + 8..];
             let num: String = rest.chars().take_while(char::is_ascii_digit).collect();
             if let Ok(c) = num.parse::<u8>() {
-                channel = c;
+                channel = Some(c);
             }
         }
         if let Some(f_idx) = trimmed.find('(') {
             let rest = &trimmed[f_idx + 1..];
             let num: String = rest.chars().take_while(char::is_ascii_digit).collect();
             if let Ok(f) = num.parse::<u32>() {
-                frequency = f;
+                frequency = Some(f);
             }
         }
         if let Some(w_idx) = trimmed.find("width: ") {
             let rest = &trimmed[w_idx + 7..];
             let num: String = rest.chars().take_while(char::is_ascii_digit).collect();
             if let Ok(w) = num.parse::<u16>() {
-                bandwidth = Bandwidth::from_mhz_ceiling(w);
+                bandwidth = Some(Bandwidth::from_mhz_ceiling(w));
             }
         }
     }
+
+    let channel = channel?;
+    let frequency = frequency?;
+    let band = band_from_frequency_mhz(frequency);
+    let bandwidth = bandwidth.unwrap_or(Bandwidth::W20);
 
     let mut ssid = String::from("OPPO Find X7 Ultra SatelliteEdit");
     let mut is_hidden = true;
@@ -817,7 +835,7 @@ pub fn query_standalone_6g_status(executor: &dyn PrivilegeExecutor) -> Option<Ho
         is_running: true,
         ssid: if is_hidden { format!("[隐藏] {}", ssid) } else { ssid },
         is_hidden,
-        band: Some(Band::B6G),
+        band,
         bandwidth_mhz: Some(bandwidth.mhz()),
         bandwidth_id: Some(bandwidth.aosp_id()),
         frequency,
@@ -1415,6 +1433,65 @@ Wiphy phy2
         assert_eq!(summary.verified_radio.channel, 5);
         assert!(exec.commands().iter().any(|c| c.contains("gSapAllowAllChannel=1") && c.contains("rmmod qca_cld3_kiwi_v2")));
         assert!(exec.commands().iter().any(|c| c.contains("eht_oper_centr_freq_seg0_idx=31")));
+    }
+
+    #[test]
+    fn query_standalone_6g_status_returns_none_for_idle_swlan0_and_uses_real_band() {
+        use crate::exec::mock::MockExecutor;
+        // Dead/unstarted leftover swlan0 (txpower 0 dBm, no channel) must NEVER fabricate running 6 GHz.
+        let dead = MockExecutor::new().on_ok(
+            "iw dev swlan0 info 2>/dev/null",
+            "Interface swlan0\n\tifindex 46\n\ttype AP\n\ttxpower 0.00 dBm\n",
+        );
+        assert!(query_standalone_6g_status(&dead).is_none());
+
+        // Real 2.4 GHz frequency must be reported as 2.4g, never hardcoded as 6g.
+        let hijacked_24g = MockExecutor::new().on_ok(
+            "iw dev swlan0 info 2>/dev/null",
+            "Interface swlan0\n\ttype AP\n\tchannel 1 (2412 MHz), width: 20 MHz (no HT), center1: 2412 MHz\n",
+        );
+        let st = query_standalone_6g_status(&hijacked_24g).expect("active 2.4g swlan0");
+        assert_eq!(st.band, Some(Band::B2G4));
+        assert_eq!(st.channel, 1);
+        assert_eq!(st.frequency, 2412);
+        assert_eq!(st.bandwidth_mhz, Some(20));
+    }
+
+    #[test]
+    fn start_standalone_6g_rejects_and_cleans_up_when_sta_concurrency_forces_24g() {
+        use crate::exec::mock::MockExecutor;
+        let exec = MockExecutor::new()
+            .on_ok("id -u", "0\n")
+            .on_ok("if [ ! -f /vendor/lib/modules/qca_cld3_kiwi_v2.ko ]", "READY\n")
+            .on_ok("iw phy 2>/dev/null", "Wiphy phy0\n\tBand 4:\n\t\t* 6135 MHz [37] (24.0 dBm)\n")
+            .on_ok("PHY=$(iw dev wlan0 info", "phy0\n")
+            .on_ok("iw phy \"phy0\" interface add swlan0 type __ap", "")
+            .on_ok("test -e /sys/class/net/swlan0", "")
+            .on_ok("cat <<'EOF' > /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf", "")
+            .on_ok("/vendor/bin/hw/hostapd -dd", "")
+            .on_ok("test -S /data/vendor/wifi/hostapd/global", "")
+            .on_ok("/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd -i global ping", "PONG\n")
+            .on_ok("/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd -i global raw ADD swlan0", "OK\n")
+            .on_ok("/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd/ctrl -i swlan0 enable", "OK\n")
+            .on_ok("/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd/ctrl -i swlan0 status", "state=ENABLED\n")
+            .on_ok("iw dev swlan0 info 2>/dev/null", "Interface swlan0\n\ttype AP\n\tchannel 1 (2412 MHz), width: 20 MHz (no HT), center1: 2412 MHz\n");
+
+        let profile = RadioProfile {
+            band: Band::B6G,
+            bandwidth: Bandwidth::W320,
+            channel: Some(37),
+            security: Security::Wpa3Sae,
+            wifi6: true,
+            wifi7: true,
+            hidden_ssid: false,
+        };
+        let err = start_standalone_6g(&profile, Some("12345678".into()), false, &exec)
+            .expect_err("must reject 2.4 GHz hijack when 6 GHz requested");
+        let msg = err.to_string();
+        assert!(msg.contains("2.4g") && msg.contains("2412"), "unexpected err: {msg}");
+        assert!(msg.contains("关闭手机 Wi-Fi"), "missing zh guidance: {msg}");
+        // Must tear down swlan0 rather than leave a bogus 2.4 GHz AP up
+        assert!(exec.commands().iter().filter(|c| c.contains("iw dev swlan0 del")).count() >= 2);
     }
 
     #[test]
