@@ -56,8 +56,10 @@ internal class HotspotBackendController(private val activity: Activity) {
 
     private var selectedPeer by mutableStateOf<HotspotCardState.Peer?>(null)
     private var operationInProgress by mutableStateOf(false)
+    private var restartingActiveHotspot by mutableStateOf(false)
     private var controlSnapshot by mutableStateOf(readControlSnapshot())
     private var controlClockMs by mutableLongStateOf(SystemClock.elapsedRealtime())
+    private var currentDraft by mutableStateOf(RadioDraftStore.load(activity))
 
     private val clientCards = HotspotCardState()
     private val pollHandler = Handler(Looper.getMainLooper())
@@ -193,12 +195,20 @@ internal class HotspotBackendController(private val activity: Activity) {
     }
 
     fun onDraftChanged(draft: RadioDraftState) {
+        currentDraft = draft
         lastDraftBand = draft.band
         lastDraftWidth = draft.bandwidthMhz
         val key = "${draft.band.key}:${draft.bandwidthMhz}"
         if (key != channelProfileKey && isDeployed && !isBusy() && ShellUtils.getPrivilegeState().isReady) {
             queryChannelOptions(draft.band, draft.bandwidthMhz)
         }
+    }
+
+    /** Persists the edited radio configuration without turning on or restarting the hotspot. */
+    fun saveDraftOnly(draft: RadioDraftState) {
+        currentDraft = draft
+        RadioDraftStore.save(activity, draft)
+        postFeedback(activity.getString(R.string.ui_config_saved_only_notice))
     }
 
     fun onBlockedSixGhz() {
@@ -236,6 +246,8 @@ internal class HotspotBackendController(private val activity: Activity) {
             return
         }
         RadioDraftStore.save(activity, draft)
+        currentDraft = draft
+        restartingActiveHotspot = false
         val lang = if ("zh" == activity.resources.configuration.locales[0].language) "zh" else "en"
         val command = draft.buildApplyCommand(lang)
         ensureDeployedAndRun(command = command, kind = ControlOperationState.Kind.APPLY)
@@ -243,6 +255,7 @@ internal class HotspotBackendController(private val activity: Activity) {
 
     /** Persists the edited radio profile and immediately restarts / re-applies the Wi-Fi radio. */
     fun saveAndRestartRadio(draft: RadioDraftState) {
+        currentDraft = draft
         RadioDraftStore.save(activity, draft)
         val currentPrivilege = ShellUtils.getPrivilegeState()
         applyPrivilegeState(currentPrivilege)
@@ -255,11 +268,13 @@ internal class HotspotBackendController(private val activity: Activity) {
             showSixGhzRootDialog = true
             return
         }
+        val wasRunning = runtimeStatus?.isRunning == true
+        restartingActiveHotspot = wasRunning
         val lang = if ("zh" == activity.resources.configuration.locales[0].language) "zh" else "en"
         val stopCmd = LanguageSettings.coreCommand(activity, "stop")
         val command = draft.buildRestartRadioCommand(
             languageCode = lang,
-            currentlyRunning = runtimeStatus?.isRunning == true,
+            currentlyRunning = wasRunning,
             currentBand = runtimeStatus?.band,
             stopCommand = stopCmd,
         )
@@ -268,6 +283,13 @@ internal class HotspotBackendController(private val activity: Activity) {
 
     fun buildLiveBindings(): HotspotLiveBindings {
         val liveSample = buildLiveHomeSample(controlClockMs)
+        val activeStatus = runtimeStatus
+        val runningDiffers = !isBusy() && (activeStatus?.differsFromDraft(currentDraft) == true)
+        val runtimeKey = if (activeStatus?.isRunning == true) {
+            "${activeStatus.band?.key}:${activeStatus.channel}:${activeStatus.bandwidthMhz}:${activeStatus.securityKey}:${activeStatus.isHidden}"
+        } else {
+            ""
+        }
         return HotspotLiveBindings(
             liveSample = liveSample,
             privilegeState = privilegeState,
@@ -276,10 +298,13 @@ internal class HotspotBackendController(private val activity: Activity) {
             privilegedRfChip = privilegedRfChip,
             operationBusy = isBusy(),
             canUse6Ghz = privilegeState.canUse6Ghz(),
+            runningConfigDiffers = runningDiffers,
+            runningConfigKey = runtimeKey,
             showSixGhzRootDialog = showSixGhzRootDialog,
             snackbarMessage = snackbarMessage,
             snackbarVersion = snackbarVersion,
             onToggleHotspot = ::onPrimaryHotspotAction,
+            onSaveOnly = ::saveDraftOnly,
             onSaveAndRestartRadio = ::saveAndRestartRadio,
             onSelectPrivilege = ::selectPrivilegeBackend,
             onBlockedSixGhz = ::onBlockedSixGhz,
@@ -301,6 +326,8 @@ internal class HotspotBackendController(private val activity: Activity) {
             val state = if (kind == ControlOperationState.Kind.STOP) SignalState.Stopping else SignalState.Starting
             val phaseText = when {
                 snap.phase == ControlOperationState.Phase.PREPARING -> activity.getString(R.string.control_preparing)
+                kind == ControlOperationState.Kind.APPLY && restartingActiveHotspot ->
+                    activity.getString(R.string.ui_config_restarting_detail)
                 kind == ControlOperationState.Kind.APPLY -> activity.getString(R.string.control_applying)
                 else -> activity.getString(R.string.control_stopping)
             }
@@ -579,6 +606,7 @@ internal class HotspotBackendController(private val activity: Activity) {
     private fun finishControlUi(refreshAfter: Boolean) {
         if (activity.isDestroyed) return
         operationInProgress = false
+        restartingActiveHotspot = false
         applyPrivilegeState(ShellUtils.getPrivilegeState())
         if (refreshAfter && isForeground) {
             queryStatus()

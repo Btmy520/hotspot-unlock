@@ -44,8 +44,15 @@
     <string name="ui_6g_regulatory_inline_hint">Notice: 6 GHz is prohibited in Mainland China due to radio policy. Verify your RF regulatory region is compliant before starting.</string>
     <string name="ui_6g_regulatory_confirm_start">Confirm &amp; Start</string>
     <string name="ui_config_pending_title">Unsaved radio changes</string>
+    <string name="ui_config_restart_required_title">Restart hotspot to apply changes</string>
     <string name="ui_config_discard">Discard</string>
+    <string name="ui_config_restart_later">Later</string>
+    <string name="ui_config_save_only">Save</string>
+    <string name="ui_config_save_and_start">Save &amp; Start</string>
+    <string name="ui_config_restart_hotspot">Restart Hotspot</string>
     <string name="ui_config_save_restart">Save &amp; Restart RF</string>
+    <string name="ui_config_restarting_detail">Restarting hotspot to apply new radio configuration…</string>
+    <string name="ui_config_saved_only_notice">Radio configuration saved</string>
     <string name="ui_config_saved_need_privilege">Configuration saved. Verify Root or Shizuku in Settings to restart Wi-Fi radio.</string>
     <string name="ui_config_summary_auto">Auto</string>
     <string name="ui_config_summary_ch">Ch %1$d</string>

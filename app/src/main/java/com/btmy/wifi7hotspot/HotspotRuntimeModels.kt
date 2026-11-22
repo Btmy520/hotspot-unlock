@@ -1,5 +1,7 @@
 package com.btmy.wifi7hotspot
 
+import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftPolicy
+import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftState
 import com.btmy.wifi7hotspot.ui.screens.profiles.WifiGeneration
 
 /** Typed snapshot decoded from `wifi7core status --json`. */
@@ -16,7 +18,24 @@ internal data class RuntimeHotspotStatus(
     val reportedStandard: Int?,
     val phyRateMbps: Int?,
     val phyRateIsEstimate: Boolean,
-)
+) {
+    /** Whether this running hotspot's observed RF parameters differ from the user's draft profile,
+     * indicating a hotspot restart is required for the new configuration to take effect.
+     */
+    fun differsFromDraft(draft: RadioDraftState): Boolean {
+        if (!isRunning) return false
+        if (band != null && band != draft.band) return true
+        if (bandwidthMhz != null && bandwidthMhz != draft.bandwidthMhz) return true
+        if (draft.primaryChannel != RadioDraftPolicy.AUTO_CHANNEL &&
+            channel != null &&
+            channel != draft.primaryChannel
+        ) return true
+        if (security != null && security != draft.security) return true
+        // Standalone 6 GHz reports real hostapd hidden-SSID state; framework SoftAP dumpsys does not.
+        if (band == RadioConfig.Band.BAND_6G && isHidden != !draft.ssidBroadcast) return true
+        return false
+    }
+}
 
 /** Decoded payload from `wifi7core clients --json`. */
 internal data class ParsedClientSnapshot(

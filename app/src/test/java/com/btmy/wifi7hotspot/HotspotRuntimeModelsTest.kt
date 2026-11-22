@@ -149,4 +149,65 @@ class HotspotRuntimeModelsTest {
         assertEquals(WifiGeneration.WIFI_6E, observedWifiGeneration(null, 6, RadioConfig.Band.BAND_6G))
         assertNull(observedProtocolLabel(null, null, RadioConfig.Band.BAND_5G))
     }
+
+    @Test fun runtimeStatusDetectsWhenRunningHotspotNeedsRestartForNewDraft() {
+        val running5g = parseStatusJson(
+            """
+            {
+              "is_running": true,
+              "ssid": "TestAP",
+              "is_hidden": false,
+              "band": "5g",
+              "bandwidth_mhz": 160,
+              "frequency": 5180,
+              "channel": 36,
+              "security": "wpa3"
+            }
+            """.trimIndent(),
+        )!!
+        val matchingAuto = RadioDraftState(
+            band = RadioConfig.Band.BAND_5G,
+            primaryChannel = 0,
+            bandwidthMhz = 160,
+            security = RadioConfig.Security.WPA3_SAE,
+            ssidBroadcast = true,
+        )
+        assertFalse(running5g.differsFromDraft(matchingAuto))
+        // Framework SoftAP does not report real hidden state, so 5 GHz hidden toggle must not false-positive.
+        assertFalse(running5g.differsFromDraft(matchingAuto.selectSsidBroadcast(false)))
+        // Changing width, locked channel, band, or security requires hotspot restart.
+        assertTrue(running5g.differsFromDraft(matchingAuto.selectBandwidth(80)))
+        assertTrue(running5g.differsFromDraft(matchingAuto.selectChannel(149)))
+        assertTrue(running5g.differsFromDraft(matchingAuto.selectBand(RadioConfig.Band.BAND_24G)))
+        assertTrue(running5g.differsFromDraft(matchingAuto.selectSecurity(RadioConfig.Security.WPA2_PSK)))
+
+        // Standalone 6 GHz genuinely tracks hidden SSID and detects broadcast mismatch.
+        val running6gHidden = parseStatusJson(
+            """
+            {
+              "is_running": true,
+              "ssid": "[隐藏] Test6G",
+              "is_hidden": true,
+              "band": "6g",
+              "bandwidth_mhz": 320,
+              "frequency": 5975,
+              "channel": 5,
+              "security": "wpa3"
+            }
+            """.trimIndent(),
+        )!!
+        val sixGDraftBroadcast = RadioDraftState(
+            band = RadioConfig.Band.BAND_6G,
+            primaryChannel = 5,
+            bandwidthMhz = 320,
+            security = RadioConfig.Security.WPA3_SAE,
+            ssidBroadcast = true,
+        )
+        assertTrue(running6gHidden.differsFromDraft(sixGDraftBroadcast))
+        assertFalse(running6gHidden.differsFromDraft(sixGDraftBroadcast.selectSsidBroadcast(false)))
+
+        // Stopped hotspot never asks for a running-hotspot restart.
+        val stopped = parseStatusJson("""{"is_running": false}""")!!
+        assertFalse(stopped.differsFromDraft(matchingAuto))
+    }
 }

@@ -29,6 +29,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -88,6 +89,7 @@ import com.btmy.wifi7hotspot.ui.screens.home.SignalState
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftPolicy
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftState
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftStore
+import kotlinx.coroutines.delay
 
 private enum class Destination(val label: Int, val description: Int) {
     Home(R.string.ui_nav_home, R.string.ui_home_placeholder),
@@ -104,10 +106,13 @@ data class HotspotLiveBindings(
     val privilegedRfChip: String?,
     val operationBusy: Boolean,
     val canUse6Ghz: Boolean,
+    val runningConfigDiffers: Boolean,
+    val runningConfigKey: String,
     val showSixGhzRootDialog: Boolean,
     val snackbarMessage: String?,
     val snackbarVersion: Int,
     val onToggleHotspot: (RadioDraftState) -> Unit,
+    val onSaveOnly: (RadioDraftState) -> Unit,
     val onSaveAndRestartRadio: (RadioDraftState) -> Unit,
     val onSelectPrivilege: (PrivilegeState.Backend) -> Unit,
     val onBlockedSixGhz: () -> Unit,
@@ -142,7 +147,10 @@ fun HotspotApp(
         mutableStateOf(initialPersistedDraft)
     }
     var pendingSixGhzAction by rememberSaveable { mutableStateOf<String?>(null) }
+    var dismissedMismatchSignature by rememberSaveable { mutableStateOf<String?>(null) }
+    var previewRestartPhase by remember { mutableStateOf<SignalState?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val reducedMotion = AppTheme.reducedMotion
 
     if (liveBindings != null) {
         LaunchedEffect(liveBindings.canUse6Ghz) {
@@ -155,7 +163,7 @@ fun HotspotApp(
                 }
             }
         }
-        LaunchedEffect(radioDraft.band, radioDraft.bandwidthMhz, liveBindings.privilegeState) {
+        LaunchedEffect(radioDraft, liveBindings.privilegeState) {
             liveBindings.onDraftChanged(radioDraft)
         }
         LaunchedEffect(liveBindings.snackbarVersion, liveBindings.snackbarMessage) {
@@ -165,18 +173,57 @@ fun HotspotApp(
                 liveBindings.onConsumeSnackbar()
             }
         }
+    } else if (previewRestartPhase != null) {
+        LaunchedEffect(previewRestartPhase, reducedMotion) {
+            when (previewRestartPhase) {
+                SignalState.Stopping -> {
+                    if (!reducedMotion) delay(450L)
+                    previewRestartPhase = SignalState.Starting
+                }
+                SignalState.Starting -> {
+                    if (!reducedMotion) delay(550L)
+                    previewRestartPhase = null
+                }
+                else -> previewRestartPhase = null
+            }
+        }
     }
 
-    val effectiveSample = liveBindings?.liveSample ?: HomeSample.forState(sampleState, radioDraft)
+    val previewSample = remember(sampleState, radioDraft, previewRestartPhase) {
+        val activePreviewState = previewRestartPhase ?: sampleState
+        if (previewRestartPhase != null) {
+            HomeSample(state = activePreviewState, isPreviewSample = true)
+        } else {
+            HomeSample.forState(activePreviewState, radioDraft)
+        }
+    }
+    val effectiveSample = liveBindings?.liveSample ?: previewSample
     val effectiveState = effectiveSample.state
-    val isBusy = liveBindings?.operationBusy ?: false
+    val isBusy = (liveBindings?.operationBusy ?: false) || previewRestartPhase != null
+    val isHotspotRunning = effectiveState == SignalState.Running
     val isPrivilegeChecking = liveBindings?.privilegeState?.availability == PrivilegeState.Availability.CHECKING
     val hasPendingChanges = !radioDraft.hasSameConfigAs(savedDraft)
+    val mismatchSignature = remember(liveBindings?.runningConfigKey, radioDraft) {
+        "${liveBindings?.runningConfigKey}|${radioDraft.band.key}:${radioDraft.primaryChannel}:${radioDraft.bandwidthMhz}:${radioDraft.security.key}:${radioDraft.ssidBroadcast}"
+    }
+    val needsRuntimeRestart = (liveBindings?.runningConfigDiffers == true) &&
+        dismissedMismatchSignature != mismatchSignature
+    val showConfigActionBar = !isBusy && (hasPendingChanges || needsRuntimeRestart)
+
+    fun commitSaveOnly() {
+        val committed = radioDraft.clearNotices()
+        radioDraft = committed
+        savedDraft = committed
+        if (liveBindings != null) {
+            liveBindings.onSaveOnly(committed)
+        }
+    }
 
     fun commitSaveAndRestart() {
         val committed = radioDraft.clearNotices()
         radioDraft = committed
         savedDraft = committed
+        dismissedMismatchSignature = null
         if (liveBindings != null) {
             if (liveBindings.privilegeState.isReady) {
                 route = DockDestination.Dashboard.name
@@ -184,7 +231,9 @@ fun HotspotApp(
             liveBindings.onSaveAndRestartRadio(committed)
         } else {
             route = DockDestination.Dashboard.name
-            if (effectiveState != SignalState.Running && effectiveState != SignalState.Starting) {
+            if (sampleState == SignalState.Running) {
+                previewRestartPhase = SignalState.Stopping
+            } else {
                 onToggleHotspot()
             }
         }
@@ -193,7 +242,6 @@ fun HotspotApp(
     var dockHeightPx by remember { mutableStateOf(0) }
     val dockHeight = with(LocalDensity.current) { dockHeightPx.toDp() }
     val pageStates = rememberSaveableStateHolder()
-    val reducedMotion = AppTheme.reducedMotion
     val slideSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
     val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     // The Activity owns safe drawing insets. Only the dock surface overlays the
@@ -269,7 +317,7 @@ fun HotspotApp(
             verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap),
         ) {
             AnimatedVisibility(
-                visible = hasPendingChanges && !isBusy,
+                visible = showConfigActionBar,
                 enter = expandVertically(
                     animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
                     expandFrom = Alignment.Bottom,
@@ -282,8 +330,17 @@ fun HotspotApp(
             ) {
                 PendingRadioConfigBar(
                     draft = radioDraft,
+                    isHotspotRunning = isHotspotRunning,
+                    hasUnsavedEdits = hasPendingChanges,
                     enabled = !isBusy,
-                    onDiscard = { radioDraft = savedDraft },
+                    onSecondaryAction = {
+                        if (hasPendingChanges) {
+                            radioDraft = savedDraft
+                        } else {
+                            dismissedMismatchSignature = mismatchSignature
+                        }
+                    },
+                    onSaveOnly = ::commitSaveOnly,
                     onSaveAndRestart = {
                         val canUse6Ghz = liveBindings?.canUse6Ghz ?: true
                         val privilegeReady = liveBindings?.privilegeState?.isReady ?: true
@@ -435,8 +492,11 @@ fun HotspotApp(
 @Composable
 private fun PendingRadioConfigBar(
     draft: RadioDraftState,
+    isHotspotRunning: Boolean,
+    hasUnsavedEdits: Boolean,
     enabled: Boolean,
-    onDiscard: () -> Unit,
+    onSecondaryAction: () -> Unit,
+    onSaveOnly: () -> Unit,
     onSaveAndRestart: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -461,6 +521,22 @@ private fun PendingRadioConfigBar(
         }
     }.joinToString(" · ")
 
+    val titleRes = if (isHotspotRunning) {
+        R.string.ui_config_restart_required_title
+    } else {
+        R.string.ui_config_pending_title
+    }
+    val primaryRes = if (isHotspotRunning) {
+        R.string.ui_config_restart_hotspot
+    } else {
+        R.string.ui_config_save_and_start
+    }
+    val secondaryRes = if (hasUnsavedEdits) {
+        R.string.ui_config_discard
+    } else {
+        R.string.ui_config_restart_later
+    }
+
     Surface(
         onClick = {},
         modifier = modifier.tactileCardMotion(tactile),
@@ -479,7 +555,7 @@ private fun PendingRadioConfigBar(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    stringResource(R.string.ui_config_pending_title),
+                    stringResource(titleRes),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -497,16 +573,24 @@ private fun PendingRadioConfigBar(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 TextButton(
-                    onClick = onDiscard,
+                    onClick = onSecondaryAction,
                     enabled = enabled,
                 ) {
-                    Text(stringResource(R.string.ui_config_discard))
+                    Text(stringResource(secondaryRes))
+                }
+                if (!isHotspotRunning && hasUnsavedEdits) {
+                    FilledTonalButton(
+                        onClick = onSaveOnly,
+                        enabled = enabled,
+                    ) {
+                        Text(stringResource(R.string.ui_config_save_only))
+                    }
                 }
                 Button(
                     onClick = onSaveAndRestart,
                     enabled = enabled,
                 ) {
-                    Text(stringResource(R.string.ui_config_save_restart))
+                    Text(stringResource(primaryRes))
                 }
             }
         }
