@@ -357,6 +357,23 @@ data class RadioDraftState(
     fun selectSsidBroadcast(broadcast: Boolean): RadioDraftState =
         if (broadcast == ssidBroadcast) this else copy(ssidBroadcast = broadcast)
 
+    /** Compares only persisted radio configuration fields, ignoring transient UI adjustment notices. */
+    fun hasSameConfigAs(other: RadioDraftState): Boolean =
+        wifiGeneration == other.wifiGeneration &&
+            band == other.band &&
+            primaryChannel == other.primaryChannel &&
+            bandwidthMhz == other.bandwidthMhz &&
+            security == other.security &&
+            ssidBroadcast == other.ssidBroadcast
+
+    /** Clears transient validation/clamp notices once a draft is saved or restored. */
+    fun clearNotices(): RadioDraftState =
+        if (adjustmentNotice == null && securityNotice == null && bandFallbackNotice == null) {
+            this
+        } else {
+            copy(adjustmentNotice = null, securityNotice = null, bandFallbackNotice = null)
+        }
+
     /** Falls back from 6 GHz to 5 GHz when direct Root (UID 0) is unavailable, matching MainActivity. */
     fun fallbackFromSixGhzIfNeeded(canUse6Ghz: Boolean): RadioDraftState =
         if (!canUse6Ghz && band == RadioConfig.Band.BAND_6G) {
@@ -374,6 +391,22 @@ data class RadioDraftState(
         return "/data/local/tmp/wifi7core apply --band ${band.key} --width $bandwidthMhz " +
             "--channel $primaryChannel --sec ${security.key} --be $wifi7Enabled " +
             "--lang $lang --hidden-ssid $hiddenSsid"
+    }
+
+    /** Builds the radio restart command when saving configuration changes.
+     * Crossing between standalone 6 GHz (`swlan0`) and Android framework SoftAP (2.4/5 GHz)
+     * explicitly stops the previous engine before applying the new radio profile.
+     */
+    fun buildRestartRadioCommand(
+        languageCode: String,
+        currentlyRunning: Boolean,
+        currentBand: RadioConfig.Band?,
+        stopCommand: String,
+    ): String {
+        val applyCmd = buildApplyCommand(languageCode)
+        val switchesEngine = currentlyRunning &&
+            ((currentBand == RadioConfig.Band.BAND_6G) != (band == RadioConfig.Band.BAND_6G))
+        return if (switchesEngine) "$stopCommand && $applyCmd" else applyCmd
     }
 
     private fun clampBandwidth(requested: Int, allowed: List<Int>): Int =

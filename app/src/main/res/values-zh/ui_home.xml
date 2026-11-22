@@ -43,4 +43,11 @@
     <string name="ui_6g_regulatory_message">中国大陆地区由于政策原因禁止启动 6 GHz 热点。如确需启动，请先检查设备射频地区及当地法规是否合规。</string>
     <string name="ui_6g_regulatory_inline_hint">提示：中国大陆地区由于政策原因禁止启动 6 GHz，如启动请先检查射频地区是否合规。</string>
     <string name="ui_6g_regulatory_confirm_start">确认合规并启动</string>
+    <string name="ui_config_pending_title">配置已修改</string>
+    <string name="ui_config_discard">放弃</string>
+    <string name="ui_config_save_restart">保存并重启射频</string>
+    <string name="ui_config_saved_need_privilege">配置已保存，请先在 Settings 验证 Root 或 Shizuku 权限后再重启射频。</string>
+    <string name="ui_config_summary_auto">自动</string>
+    <string name="ui_config_summary_ch">信道 %1$d</string>
+    <string name="ui_config_summary_hidden">隐藏</string>
 </resources>

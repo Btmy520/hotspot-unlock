@@ -406,4 +406,47 @@ class RadioDraftPolicyTest {
             ),
         )
     }
+
+    @Test fun radioDraftDirtyCheckIgnoresTransientNoticesAndBuildsEngineAwareRestartCommand() {
+        val base = RadioDraftState(band = Band.BAND_5G, primaryChannel = 64, bandwidthMhz = 160)
+        val clampedTo149 = base.selectChannel(149)
+        assertFalse(base.hasSameConfigAs(clampedTo149))
+        assertTrue(clampedTo149.hasSameConfigAs(clampedTo149.clearNotices()))
+
+        val stopCmd = "/data/local/tmp/wifi7core stop --lang zh"
+        // Same engine (5 GHz -> 5 GHz) relies on atomic bridge restart inside apply.
+        val sameEngine = clampedTo149.buildRestartRadioCommand(
+            languageCode = "zh",
+            currentlyRunning = true,
+            currentBand = Band.BAND_5G,
+            stopCommand = stopCmd,
+        )
+        assertEquals(clampedTo149.buildApplyCommand("zh"), sameEngine)
+
+        // Crossing between standalone 6 GHz and Android SoftAP explicitly stops the old engine first.
+        val leaveSixG = clampedTo149.buildRestartRadioCommand(
+            languageCode = "zh",
+            currentlyRunning = true,
+            currentBand = Band.BAND_6G,
+            stopCommand = stopCmd,
+        )
+        assertEquals("$stopCmd && ${clampedTo149.buildApplyCommand("zh")}", leaveSixG)
+
+        val enterSixG = base.selectBand(Band.BAND_6G).buildRestartRadioCommand(
+            languageCode = "zh",
+            currentlyRunning = true,
+            currentBand = Band.BAND_5G,
+            stopCommand = stopCmd,
+        )
+        assertTrue(enterSixG.startsWith("$stopCmd && /data/local/tmp/wifi7core apply --band 6g"))
+
+        // Stopped hotspot applies directly without prepending stop.
+        val fromStopped = base.selectBand(Band.BAND_6G).buildRestartRadioCommand(
+            languageCode = "zh",
+            currentlyRunning = false,
+            currentBand = null,
+            stopCommand = stopCmd,
+        )
+        assertFalse(fromStopped.contains("&&"))
+    }
 }

@@ -3,14 +3,19 @@ package com.btmy.wifi7hotspot.ui.navigation
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +26,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -32,6 +38,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -49,7 +56,11 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -66,6 +77,8 @@ import com.btmy.wifi7hotspot.ui.components.rememberTactileCardState
 import com.btmy.wifi7hotspot.ui.components.tactileCardMotion
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 import com.btmy.wifi7hotspot.ui.theme.AppTheme
+import com.btmy.wifi7hotspot.ui.theme.BrandShapes
+import com.btmy.wifi7hotspot.ui.theme.tabularNumbers
 import com.btmy.wifi7hotspot.ui.screens.home.HomeSampleGallery
 import com.btmy.wifi7hotspot.ui.screens.home.HomeScreen
 import com.btmy.wifi7hotspot.ui.screens.home.ProfilesScreen
@@ -74,6 +87,7 @@ import com.btmy.wifi7hotspot.ui.screens.home.HomeSample
 import com.btmy.wifi7hotspot.ui.screens.home.SignalState
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftPolicy
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftState
+import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftStore
 
 private enum class Destination(val label: Int, val description: Int) {
     Home(R.string.ui_nav_home, R.string.ui_home_placeholder),
@@ -94,12 +108,16 @@ data class HotspotLiveBindings(
     val snackbarMessage: String?,
     val snackbarVersion: Int,
     val onToggleHotspot: (RadioDraftState) -> Unit,
+    val onSaveAndRestartRadio: (RadioDraftState) -> Unit,
     val onSelectPrivilege: (PrivilegeState.Backend) -> Unit,
     val onBlockedSixGhz: () -> Unit,
     val onDismissSixGhzDialog: () -> Unit,
     val onDraftChanged: (RadioDraftState) -> Unit,
     val onConsumeSnackbar: () -> Unit,
 )
+
+private const val PendingActionStart = "start"
+private const val PendingActionSaveRestart = "save_restart"
 
 /** Three-page Compose navigation shell shared by the real app (with liveBindings) and uiPreview. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -110,19 +128,31 @@ fun HotspotApp(
     onToggleHotspot: () -> Unit = {},
     liveBindings: HotspotLiveBindings? = null,
 ) {
+    val context = LocalContext.current
+    val inspectionMode = LocalInspectionMode.current
+    val initialPersistedDraft = remember(context, inspectionMode, liveBindings != null) {
+        if (liveBindings != null && !inspectionMode) RadioDraftStore.load(context) else RadioDraftState()
+    }
     var route by rememberSaveable { mutableStateOf(DockDestination.Dashboard.name) }
     val selected = DockDestination.entries.firstOrNull { it.name == route } ?: DockDestination.Dashboard
-    var radioDraft by rememberSaveable(stateSaver = RadioDraftState.Saver) {
-        mutableStateOf(RadioDraftState())
+    var savedDraft by rememberSaveable(stateSaver = RadioDraftState.Saver) {
+        mutableStateOf(initialPersistedDraft)
     }
-    var showSixGhzRegulatoryDialog by rememberSaveable { mutableStateOf(false) }
+    var radioDraft by rememberSaveable(stateSaver = RadioDraftState.Saver) {
+        mutableStateOf(initialPersistedDraft)
+    }
+    var pendingSixGhzAction by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     if (liveBindings != null) {
         LaunchedEffect(liveBindings.canUse6Ghz) {
+            val wasClean = radioDraft.hasSameConfigAs(savedDraft)
             val adjusted = radioDraft.fallbackFromSixGhzIfNeeded(liveBindings.canUse6Ghz)
             if (adjusted != radioDraft) {
                 radioDraft = adjusted
+                if (wasClean) {
+                    savedDraft = adjusted.clearNotices()
+                }
             }
         }
         LaunchedEffect(radioDraft.band, radioDraft.bandwidthMhz, liveBindings.privilegeState) {
@@ -141,6 +171,24 @@ fun HotspotApp(
     val effectiveState = effectiveSample.state
     val isBusy = liveBindings?.operationBusy ?: false
     val isPrivilegeChecking = liveBindings?.privilegeState?.availability == PrivilegeState.Availability.CHECKING
+    val hasPendingChanges = !radioDraft.hasSameConfigAs(savedDraft)
+
+    fun commitSaveAndRestart() {
+        val committed = radioDraft.clearNotices()
+        radioDraft = committed
+        savedDraft = committed
+        if (liveBindings != null) {
+            if (liveBindings.privilegeState.isReady) {
+                route = DockDestination.Dashboard.name
+            }
+            liveBindings.onSaveAndRestartRadio(committed)
+        } else {
+            route = DockDestination.Dashboard.name
+            if (effectiveState != SignalState.Running && effectiveState != SignalState.Starting) {
+                onToggleHotspot()
+            }
+        }
+    }
 
     var dockHeightPx by remember { mutableStateOf(0) }
     val dockHeight = with(LocalDensity.current) { dockHeightPx.toDp() }
@@ -211,12 +259,45 @@ fun HotspotApp(
                 .padding(horizontal = AppSpacing.page)
                 .padding(bottom = dockHeight + AppSpacing.grid),
         )
-        Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
                 .onSizeChanged { dockHeightPx = it.height }
                 .padding(horizontal = AppSpacing.page, vertical = AppSpacing.cardGap),
-            contentAlignment = Alignment.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap),
         ) {
+            AnimatedVisibility(
+                visible = hasPendingChanges && !isBusy,
+                enter = expandVertically(
+                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                    expandFrom = Alignment.Bottom,
+                ) + fadeIn(animationSpec = effectsSpec),
+                exit = shrinkVertically(
+                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                    shrinkTowards = Alignment.Bottom,
+                ) + fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()),
+                label = "Pending radio config bar",
+            ) {
+                PendingRadioConfigBar(
+                    draft = radioDraft,
+                    enabled = !isBusy,
+                    onDiscard = { radioDraft = savedDraft },
+                    onSaveAndRestart = {
+                        val canUse6Ghz = liveBindings?.canUse6Ghz ?: true
+                        val privilegeReady = liveBindings?.privilegeState?.isReady ?: true
+                        if (radioDraft.band == RadioConfig.Band.BAND_6G && !canUse6Ghz) {
+                            liveBindings?.onBlockedSixGhz?.invoke()
+                        } else if (radioDraft.band == RadioConfig.Band.BAND_6G && privilegeReady) {
+                            pendingSixGhzAction = PendingActionSaveRestart
+                        } else {
+                            commitSaveAndRestart()
+                        }
+                    },
+                    modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+                )
+            }
             val showActionFab = selected == DockDestination.Dashboard
             val fabProgress = animateFloatAsState(
                 targetValue = if (showActionFab) 1f else 0f,
@@ -251,10 +332,18 @@ fun HotspotApp(
                                 canUse6Ghz = liveBindings?.canUse6Ghz ?: true,
                             )
                             if (needsRegulatoryPrompt) {
-                                showSixGhzRegulatoryDialog = true
+                                pendingSixGhzAction = PendingActionStart
                             } else if (liveBindings != null) {
+                                if (!isActiveOrBusy && liveBindings.privilegeState.isReady) {
+                                    val committed = radioDraft.clearNotices()
+                                    radioDraft = committed
+                                    savedDraft = committed
+                                }
                                 liveBindings.onToggleHotspot(radioDraft)
                             } else {
+                                if (!isActiveOrBusy) {
+                                    savedDraft = radioDraft.clearNotices()
+                                }
                                 onToggleHotspot()
                             }
                         },
@@ -306,26 +395,32 @@ fun HotspotApp(
                 },
             )
         }
-        if (showSixGhzRegulatoryDialog) {
+        if (pendingSixGhzAction != null) {
+            val action = pendingSixGhzAction
             AlertDialog(
-                onDismissRequest = { showSixGhzRegulatoryDialog = false },
+                onDismissRequest = { pendingSixGhzAction = null },
                 title = { Text(stringResource(R.string.ui_6g_regulatory_title)) },
                 text = { Text(stringResource(R.string.ui_6g_regulatory_message)) },
                 dismissButton = {
-                    TextButton(onClick = { showSixGhzRegulatoryDialog = false }) {
+                    TextButton(onClick = { pendingSixGhzAction = null }) {
                         Text(stringResource(android.R.string.cancel))
                     }
                 },
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            showSixGhzRegulatoryDialog = false
-                            if (radioDraft.band == RadioConfig.Band.BAND_6G) {
-                                if (liveBindings != null) {
-                                    liveBindings.onToggleHotspot(radioDraft)
-                                } else {
-                                    onToggleHotspot()
-                                }
+                            pendingSixGhzAction = null
+                            if (radioDraft.band != RadioConfig.Band.BAND_6G) return@TextButton
+                            if (action == PendingActionSaveRestart) {
+                                commitSaveAndRestart()
+                            } else if (liveBindings != null) {
+                                val committed = radioDraft.clearNotices()
+                                radioDraft = committed
+                                savedDraft = committed
+                                liveBindings.onToggleHotspot(committed)
+                            } else {
+                                savedDraft = radioDraft.clearNotices()
+                                onToggleHotspot()
                             }
                         },
                     ) {
@@ -333,6 +428,87 @@ fun HotspotApp(
                     }
                 },
             )
+        }
+    }
+}
+
+@Composable
+private fun PendingRadioConfigBar(
+    draft: RadioDraftState,
+    enabled: Boolean,
+    onDiscard: () -> Unit,
+    onSaveAndRestart: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tactile = rememberTactileCardState()
+    val channelText = if (draft.primaryChannel == RadioDraftPolicy.AUTO_CHANNEL) {
+        stringResource(R.string.ui_config_summary_auto)
+    } else {
+        stringResource(R.string.ui_config_summary_ch, draft.primaryChannel)
+    }
+    val securityShort = when (draft.security) {
+        RadioConfig.Security.WPA2_PSK -> "WPA2"
+        RadioConfig.Security.WPA2_WPA3_MIXED -> "WPA2/WPA3"
+        RadioConfig.Security.WPA3_SAE -> "WPA3"
+    }
+    val summary = buildList {
+        add(draft.band.displayName)
+        add(channelText)
+        add("${draft.bandwidthMhz} MHz")
+        add(securityShort)
+        if (!draft.ssidBroadcast) {
+            add(stringResource(R.string.ui_config_summary_hidden))
+        }
+    }.joinToString(" · ")
+
+    Surface(
+        onClick = {},
+        modifier = modifier.tactileCardMotion(tactile),
+        shape = BrandShapes.card,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
+        shadowElevation = 0.dp,
+        interactionSource = tactile.interactionSource,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppSpacing.card, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    stringResource(R.string.ui_config_pending_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    summary,
+                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                TextButton(
+                    onClick = onDiscard,
+                    enabled = enabled,
+                ) {
+                    Text(stringResource(R.string.ui_config_discard))
+                }
+                Button(
+                    onClick = onSaveAndRestart,
+                    enabled = enabled,
+                ) {
+                    Text(stringResource(R.string.ui_config_save_restart))
+                }
+            }
         }
     }
 }
