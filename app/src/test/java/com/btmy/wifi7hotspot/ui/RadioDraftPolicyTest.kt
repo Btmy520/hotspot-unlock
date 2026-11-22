@@ -362,4 +362,48 @@ class RadioDraftPolicyTest {
         assertFalse(expired.toggled)
         assertEquals(1, expired.tracker.count)
     }
+
+    @Test fun sixGhzRegulatoryPromptAppliesOnlyWhenStartingEligibleSixGhz() {
+        assertTrue(
+            RadioDraftPolicy.shouldPromptSixGhzRegulatoryStart(
+                band = Band.BAND_6G,
+                isActiveOrBusy = false,
+                privilegeReady = true,
+                canUse6Ghz = true,
+            ),
+        )
+        // Never block stopping an already-active hotspot, non-6 GHz bands, or missing Root/privilege.
+        assertFalse(
+            RadioDraftPolicy.shouldPromptSixGhzRegulatoryStart(
+                band = Band.BAND_6G,
+                isActiveOrBusy = true,
+                privilegeReady = true,
+                canUse6Ghz = true,
+            ),
+        )
+        assertFalse(
+            RadioDraftPolicy.shouldPromptSixGhzRegulatoryStart(
+                band = Band.BAND_5G,
+                isActiveOrBusy = false,
+                privilegeReady = true,
+                canUse6Ghz = true,
+            ),
+        )
+        assertFalse(
+            RadioDraftPolicy.shouldPromptSixGhzRegulatoryStart(
+                band = Band.BAND_6G,
+                isActiveOrBusy = false,
+                privilegeReady = false,
+                canUse6Ghz = true,
+            ),
+        )
+        assertFalse(
+            RadioDraftPolicy.shouldPromptSixGhzRegulatoryStart(
+                band = Band.BAND_6G,
+                isActiveOrBusy = false,
+                privilegeReady = true,
+                canUse6Ghz = false,
+            ),
+        )
+    }
 }

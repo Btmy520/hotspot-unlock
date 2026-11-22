@@ -60,6 +60,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.btmy.wifi7hotspot.PrivilegeState
 import com.btmy.wifi7hotspot.R
+import com.btmy.wifi7hotspot.RadioConfig
 import com.btmy.wifi7hotspot.ui.components.flatCardElevation
 import com.btmy.wifi7hotspot.ui.components.rememberTactileCardState
 import com.btmy.wifi7hotspot.ui.components.tactileCardMotion
@@ -71,6 +72,7 @@ import com.btmy.wifi7hotspot.ui.screens.home.ProfilesScreen
 import com.btmy.wifi7hotspot.ui.screens.home.SettingsScreen
 import com.btmy.wifi7hotspot.ui.screens.home.HomeSample
 import com.btmy.wifi7hotspot.ui.screens.home.SignalState
+import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftPolicy
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftState
 
 private enum class Destination(val label: Int, val description: Int) {
@@ -113,6 +115,7 @@ fun HotspotApp(
     var radioDraft by rememberSaveable(stateSaver = RadioDraftState.Saver) {
         mutableStateOf(RadioDraftState())
     }
+    var showSixGhzRegulatoryDialog by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     if (liveBindings != null) {
@@ -228,6 +231,10 @@ fun HotspotApp(
                         selected = selected,
                         onSelect = { route = it.name },
                     )
+                    val isActiveOrBusy = isBusy ||
+                        effectiveState == SignalState.Running ||
+                        effectiveState == SignalState.Starting ||
+                        effectiveState == SignalState.Stopping
                     HotspotActionFab(
                         active = effectiveState == SignalState.Running ||
                             effectiveState == SignalState.Starting ||
@@ -237,7 +244,15 @@ fun HotspotApp(
                         stateLabel = stringResource(effectiveState.label),
                         enabled = !isBusy,
                         onClick = {
-                            if (liveBindings != null) {
+                            val needsRegulatoryPrompt = RadioDraftPolicy.shouldPromptSixGhzRegulatoryStart(
+                                band = radioDraft.band,
+                                isActiveOrBusy = isActiveOrBusy,
+                                privilegeReady = liveBindings?.privilegeState?.isReady ?: true,
+                                canUse6Ghz = liveBindings?.canUse6Ghz ?: true,
+                            )
+                            if (needsRegulatoryPrompt) {
+                                showSixGhzRegulatoryDialog = true
+                            } else if (liveBindings != null) {
                                 liveBindings.onToggleHotspot(radioDraft)
                             } else {
                                 onToggleHotspot()
@@ -287,6 +302,34 @@ fun HotspotApp(
                 confirmButton = {
                     TextButton(onClick = liveBindings.onDismissSixGhzDialog) {
                         Text(stringResource(android.R.string.ok))
+                    }
+                },
+            )
+        }
+        if (showSixGhzRegulatoryDialog) {
+            AlertDialog(
+                onDismissRequest = { showSixGhzRegulatoryDialog = false },
+                title = { Text(stringResource(R.string.ui_6g_regulatory_title)) },
+                text = { Text(stringResource(R.string.ui_6g_regulatory_message)) },
+                dismissButton = {
+                    TextButton(onClick = { showSixGhzRegulatoryDialog = false }) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showSixGhzRegulatoryDialog = false
+                            if (radioDraft.band == RadioConfig.Band.BAND_6G) {
+                                if (liveBindings != null) {
+                                    liveBindings.onToggleHotspot(radioDraft)
+                                } else {
+                                    onToggleHotspot()
+                                }
+                            }
+                        },
+                    ) {
+                        Text(stringResource(R.string.ui_6g_regulatory_confirm_start))
                     }
                 },
             )

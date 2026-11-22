@@ -39,4 +39,8 @@
     <string name="ui_live_rate_estimate">Estimated 2×2 PHY</string>
     <string name="ui_live_ssid_hidden_suffix"> (Hidden)</string>
     <string name="ui_live_channel_freq">%1$s · %2$d MHz</string>
+    <string name="ui_6g_regulatory_title">6 GHz Regulatory Notice</string>
+    <string name="ui_6g_regulatory_message">6 GHz hotspot operation is prohibited in Mainland China due to radio regulations. Before starting, please check whether your device RF regulatory region and local laws permit 6 GHz operation.</string>
+    <string name="ui_6g_regulatory_inline_hint">Notice: 6 GHz is prohibited in Mainland China due to radio policy. Verify your RF regulatory region is compliant before starting.</string>
+    <string name="ui_6g_regulatory_confirm_start">Confirm &amp; Start</string>
 </resources>

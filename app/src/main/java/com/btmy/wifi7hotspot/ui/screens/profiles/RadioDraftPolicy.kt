@@ -165,6 +165,16 @@ object RadioDraftPolicy {
     const val AUTO_CHANNEL: Int = 0
     const val MIN_BANDWIDTH_MHZ: Int = 20
     const val MAX_PRE_WIFI7_BANDWIDTH_MHZ: Int = 160
+
+    /** Whether tapping Start should pause for the 6 GHz regulatory compliance confirmation dialog.
+     * Never blocks stopping a running hotspot, non-6 GHz bands, or missing privilege/Root gates.
+     */
+    fun shouldPromptSixGhzRegulatoryStart(
+        band: RadioConfig.Band,
+        isActiveOrBusy: Boolean,
+        privilegeReady: Boolean,
+        canUse6Ghz: Boolean,
+    ): Boolean = band == RadioConfig.Band.BAND_6G && !isActiveOrBusy && privilegeReady && canUse6Ghz
 }
 
 /** Normalized IEEE 802.11 channel occupancy geometry on the active band's spectrum ruler. */

@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -15,8 +16,10 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -546,6 +549,31 @@ fun ProfilesScreen(
             )
             if (RadioConfig.Band.BAND_6G in bands && !canUse6Ghz) {
                 SupportingText(stringResource(R.string.warn_6g_requires_root))
+            }
+            AnimatedVisibility(
+                visible = draft.band == RadioConfig.Band.BAND_6G,
+                enter = expandVertically(
+                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                    expandFrom = Alignment.Top,
+                ) + fadeIn(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
+                exit = shrinkVertically(
+                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                    shrinkTowards = Alignment.Top,
+                ) + fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()),
+                label = "6 GHz regulatory inline warning",
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    color = AppTheme.statusColors.warningContainer,
+                    contentColor = AppTheme.statusColors.onWarningContainer,
+                ) {
+                    Text(
+                        stringResource(R.string.ui_6g_regulatory_inline_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
+                }
             }
             draft.bandFallbackNotice?.let { notice ->
                 SupportingText(
