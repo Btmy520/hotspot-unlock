@@ -48,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -86,10 +87,13 @@ import com.btmy.wifi7hotspot.ui.screens.home.ProfilesScreen
 import com.btmy.wifi7hotspot.ui.screens.home.SettingsScreen
 import com.btmy.wifi7hotspot.ui.screens.home.HomeSample
 import com.btmy.wifi7hotspot.ui.screens.home.SignalState
+import com.btmy.wifi7hotspot.ui.screens.profiles.ConfigBarPolicy
+import com.btmy.wifi7hotspot.ui.screens.profiles.ConfigBarPrimaryAction
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftPolicy
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftState
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftStore
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private enum class Destination(val label: Int, val description: Int) {
     Home(R.string.ui_nav_home, R.string.ui_home_placeholder),
@@ -138,6 +142,9 @@ fun HotspotApp(
     val initialPersistedDraft = remember(context, inspectionMode, liveBindings != null) {
         if (liveBindings != null && !inspectionMode) RadioDraftStore.load(context) else RadioDraftState()
     }
+    val initialRestartOnSave = remember(context, inspectionMode, liveBindings != null) {
+        if (liveBindings != null && !inspectionMode) RadioDraftStore.loadRestartOnSave(context) else true
+    }
     var route by rememberSaveable { mutableStateOf(DockDestination.Dashboard.name) }
     val selected = DockDestination.entries.firstOrNull { it.name == route } ?: DockDestination.Dashboard
     var savedDraft by rememberSaveable(stateSaver = RadioDraftState.Saver) {
@@ -146,10 +153,13 @@ fun HotspotApp(
     var radioDraft by rememberSaveable(stateSaver = RadioDraftState.Saver) {
         mutableStateOf(initialPersistedDraft)
     }
+    var restartHotspotOnSave by rememberSaveable { mutableStateOf(initialRestartOnSave) }
     var pendingSixGhzAction by rememberSaveable { mutableStateOf<String?>(null) }
     var dismissedMismatchSignature by rememberSaveable { mutableStateOf<String?>(null) }
     var previewRestartPhase by remember { mutableStateOf<SignalState?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val savedOnlyNotice = stringResource(R.string.ui_config_saved_only_notice)
     val reducedMotion = AppTheme.reducedMotion
 
     if (liveBindings != null) {
@@ -208,7 +218,13 @@ fun HotspotApp(
     }
     val needsRuntimeRestart = (liveBindings?.runningConfigDiffers == true) &&
         dismissedMismatchSignature != mismatchSignature
-    val showConfigActionBar = !isBusy && (hasPendingChanges || needsRuntimeRestart)
+    val configBarPolicy = RadioDraftPolicy.resolveConfigBarPolicy(
+        restartOnSave = restartHotspotOnSave,
+        isHotspotRunning = isHotspotRunning,
+        hasUnsavedEdits = hasPendingChanges,
+        runningConfigDiffers = needsRuntimeRestart,
+    )
+    val showConfigActionBar = !isBusy && configBarPolicy.visible
 
     fun commitSaveOnly() {
         val committed = radioDraft.clearNotices()
@@ -216,6 +232,8 @@ fun HotspotApp(
         savedDraft = committed
         if (liveBindings != null) {
             liveBindings.onSaveOnly(committed)
+        } else {
+            coroutineScope.launch { snackbarHostState.showSnackbar(savedOnlyNotice) }
         }
     }
 
@@ -296,6 +314,16 @@ fun HotspotApp(
                         privilegeEnabled = !isBusy && !isPrivilegeChecking,
                         languageEnabled = !isBusy && !isPrivilegeChecking,
                         controlsEnabled = !isBusy,
+                        restartHotspotOnSave = restartHotspotOnSave,
+                        onRestartHotspotOnSaveChange = { enabled ->
+                            restartHotspotOnSave = enabled
+                            if (enabled) {
+                                dismissedMismatchSignature = null
+                            }
+                            if (liveBindings != null && !inspectionMode) {
+                                RadioDraftStore.saveRestartOnSave(context, enabled)
+                            }
+                        },
                     )
                 }
             }
@@ -330,7 +358,7 @@ fun HotspotApp(
             ) {
                 PendingRadioConfigBar(
                     draft = radioDraft,
-                    isHotspotRunning = isHotspotRunning,
+                    policy = configBarPolicy,
                     hasUnsavedEdits = hasPendingChanges,
                     enabled = !isBusy,
                     onSecondaryAction = {
@@ -492,7 +520,7 @@ fun HotspotApp(
 @Composable
 private fun PendingRadioConfigBar(
     draft: RadioDraftState,
-    isHotspotRunning: Boolean,
+    policy: ConfigBarPolicy,
     hasUnsavedEdits: Boolean,
     enabled: Boolean,
     onSecondaryAction: () -> Unit,
@@ -521,15 +549,24 @@ private fun PendingRadioConfigBar(
         }
     }.joinToString(" · ")
 
-    val titleRes = if (isHotspotRunning) {
-        R.string.ui_config_restart_required_title
-    } else {
-        R.string.ui_config_pending_title
+    val titleRes = when (policy.primaryAction) {
+        ConfigBarPrimaryAction.SAVE_AND_RESTART,
+        ConfigBarPrimaryAction.RESTART_ONLY,
+        -> R.string.ui_config_restart_required_title
+        ConfigBarPrimaryAction.SAVE_ONLY,
+        ConfigBarPrimaryAction.SAVE_AND_START,
+        -> R.string.ui_config_pending_title
     }
-    val primaryRes = if (isHotspotRunning) {
-        R.string.ui_config_restart_hotspot
+    val primaryRes = when (policy.primaryAction) {
+        ConfigBarPrimaryAction.SAVE_ONLY -> R.string.ui_config_save_settings
+        ConfigBarPrimaryAction.SAVE_AND_START -> R.string.ui_config_save_and_start
+        ConfigBarPrimaryAction.SAVE_AND_RESTART -> R.string.ui_config_save_and_restart_hotspot
+        ConfigBarPrimaryAction.RESTART_ONLY -> R.string.ui_config_restart_hotspot
+    }
+    val primaryClick = if (policy.primaryAction == ConfigBarPrimaryAction.SAVE_ONLY) {
+        onSaveOnly
     } else {
-        R.string.ui_config_save_and_start
+        onSaveAndRestart
     }
     val secondaryRes = if (hasUnsavedEdits) {
         R.string.ui_config_discard
@@ -578,7 +615,7 @@ private fun PendingRadioConfigBar(
                 ) {
                     Text(stringResource(secondaryRes))
                 }
-                if (!isHotspotRunning && hasUnsavedEdits) {
+                if (policy.showSaveOnlyTonal) {
                     FilledTonalButton(
                         onClick = onSaveOnly,
                         enabled = enabled,
@@ -587,7 +624,7 @@ private fun PendingRadioConfigBar(
                     }
                 }
                 Button(
-                    onClick = onSaveAndRestart,
+                    onClick = primaryClick,
                     enabled = enabled,
                 ) {
                     Text(stringResource(primaryRes))

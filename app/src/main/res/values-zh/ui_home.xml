@@ -57,4 +57,8 @@
     <string name="ui_config_summary_auto">自动</string>
     <string name="ui_config_summary_ch">信道 %1$d</string>
     <string name="ui_config_summary_hidden">隐藏</string>
+    <string name="ui_settings_restart_on_save_title">修改配置后重启热点</string>
+    <string name="ui_settings_restart_on_save_hint">保存射频或安全配置时，若热点正在运行则自动重启热点以应用新设置</string>
+    <string name="ui_config_save_settings">保存设置</string>
+    <string name="ui_config_save_and_restart_hotspot">保存并重启热点</string>
 </resources>

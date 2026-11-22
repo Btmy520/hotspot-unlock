@@ -645,6 +645,8 @@ fun SettingsScreen(
     privilegeEnabled: Boolean = true,
     languageEnabled: Boolean = true,
     controlsEnabled: Boolean = true,
+    restartHotspotOnSave: Boolean = true,
+    onRestartHotspotOnSaveChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val inspectionMode = LocalInspectionMode.current
@@ -730,6 +732,15 @@ fun SettingsScreen(
                 checked = draft.ssidBroadcast,
                 onCheckedChange = { checked ->
                     if (controlsEnabled) onDraftChange(draft.selectSsidBroadcast(checked))
+                },
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SettingsSwitchRow(
+                title = stringResource(R.string.ui_settings_restart_on_save_title),
+                supportingText = stringResource(R.string.ui_settings_restart_on_save_hint),
+                checked = restartHotspotOnSave,
+                onCheckedChange = { checked ->
+                    if (controlsEnabled) onRestartHotspotOnSaveChange(checked)
                 },
             )
         }

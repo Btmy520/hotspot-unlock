@@ -175,7 +175,50 @@ object RadioDraftPolicy {
         privilegeReady: Boolean,
         canUse6Ghz: Boolean,
     ): Boolean = band == RadioConfig.Band.BAND_6G && !isActiveOrBusy && privilegeReady && canUse6Ghz
+
+    /** Resolves visibility and button semantics for the pending radio configuration bar
+     * according to the user's Settings toggle ("restart hotspot after config changes").
+     */
+    fun resolveConfigBarPolicy(
+        restartOnSave: Boolean,
+        isHotspotRunning: Boolean,
+        hasUnsavedEdits: Boolean,
+        runningConfigDiffers: Boolean,
+    ): ConfigBarPolicy {
+        if (!restartOnSave) {
+            return ConfigBarPolicy(
+                visible = hasUnsavedEdits,
+                primaryAction = ConfigBarPrimaryAction.SAVE_ONLY,
+                showSaveOnlyTonal = false,
+            )
+        }
+        val visible = hasUnsavedEdits || (isHotspotRunning && runningConfigDiffers)
+        val primary = when {
+            isHotspotRunning && hasUnsavedEdits -> ConfigBarPrimaryAction.SAVE_AND_RESTART
+            isHotspotRunning -> ConfigBarPrimaryAction.RESTART_ONLY
+            else -> ConfigBarPrimaryAction.SAVE_AND_START
+        }
+        return ConfigBarPolicy(
+            visible = visible,
+            primaryAction = primary,
+            showSaveOnlyTonal = !isHotspotRunning && hasUnsavedEdits,
+        )
+    }
 }
+
+enum class ConfigBarPrimaryAction {
+    SAVE_ONLY,
+    SAVE_AND_START,
+    SAVE_AND_RESTART,
+    RESTART_ONLY,
+}
+
+@Immutable
+data class ConfigBarPolicy(
+    val visible: Boolean,
+    val primaryAction: ConfigBarPrimaryAction,
+    val showSaveOnlyTonal: Boolean,
+)
 
 /** Normalized IEEE 802.11 channel occupancy geometry on the active band's spectrum ruler. */
 @Immutable

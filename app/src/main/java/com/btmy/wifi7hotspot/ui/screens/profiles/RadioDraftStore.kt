@@ -14,6 +14,7 @@ object RadioDraftStore {
     private const val KEY_WIDTH = "bandwidth_mhz"
     private const val KEY_SECURITY = "security"
     private const val KEY_SSID_BROADCAST = "ssid_broadcast"
+    private const val KEY_RESTART_ON_SAVE = "restart_hotspot_on_save"
 
     fun load(context: Context): RadioDraftState {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -61,6 +62,17 @@ object RadioDraftStore {
             .putInt(KEY_WIDTH, draft.bandwidthMhz)
             .putString(KEY_SECURITY, draft.security.key)
             .putBoolean(KEY_SSID_BROADCAST, draft.ssidBroadcast)
+            .apply()
+    }
+
+    fun loadRestartOnSave(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_RESTART_ON_SAVE, true)
+
+    fun saveRestartOnSave(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_RESTART_ON_SAVE, enabled)
             .apply()
     }
 }

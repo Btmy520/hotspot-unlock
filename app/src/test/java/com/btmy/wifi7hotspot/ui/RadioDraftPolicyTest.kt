@@ -12,6 +12,8 @@ import com.btmy.wifi7hotspot.ui.screens.home.resolveDeviceHeader
 import com.btmy.wifi7hotspot.ui.screens.home.resolveDeviceRadioInfo
 import com.btmy.wifi7hotspot.ui.screens.profiles.BandFallbackAdjustment
 import com.btmy.wifi7hotspot.ui.screens.profiles.BandwidthAdjustment
+import com.btmy.wifi7hotspot.ui.screens.profiles.ConfigBarPolicy
+import com.btmy.wifi7hotspot.ui.screens.profiles.ConfigBarPrimaryAction
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftPolicy
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftState
 import com.btmy.wifi7hotspot.ui.screens.profiles.SecurityAdjustment
@@ -448,5 +450,78 @@ class RadioDraftPolicyTest {
             stopCommand = stopCmd,
         )
         assertFalse(fromStopped.contains("&&"))
+    }
+
+    @Test fun configBarPolicyRespectsRestartHotspotOnSaveSetting() {
+        // Restart-on-save ON: running + unsaved edits -> Save & Restart Hotspot.
+        assertEquals(
+            ConfigBarPolicy(
+                visible = true,
+                primaryAction = ConfigBarPrimaryAction.SAVE_AND_RESTART,
+                showSaveOnlyTonal = false,
+            ),
+            RadioDraftPolicy.resolveConfigBarPolicy(
+                restartOnSave = true,
+                isHotspotRunning = true,
+                hasUnsavedEdits = true,
+                runningConfigDiffers = true,
+            ),
+        )
+        // Restart-on-save ON: running + already saved but drifting -> Restart Hotspot.
+        assertEquals(
+            ConfigBarPolicy(
+                visible = true,
+                primaryAction = ConfigBarPrimaryAction.RESTART_ONLY,
+                showSaveOnlyTonal = false,
+            ),
+            RadioDraftPolicy.resolveConfigBarPolicy(
+                restartOnSave = true,
+                isHotspotRunning = true,
+                hasUnsavedEdits = false,
+                runningConfigDiffers = true,
+            ),
+        )
+        // Restart-on-save ON: stopped + unsaved edits -> Save & Start (with Save Only secondary).
+        assertEquals(
+            ConfigBarPolicy(
+                visible = true,
+                primaryAction = ConfigBarPrimaryAction.SAVE_AND_START,
+                showSaveOnlyTonal = true,
+            ),
+            RadioDraftPolicy.resolveConfigBarPolicy(
+                restartOnSave = true,
+                isHotspotRunning = false,
+                hasUnsavedEdits = true,
+                runningConfigDiffers = false,
+            ),
+        )
+        // Restart-on-save OFF: unsaved edits -> Save Only (never restarts active hotspot).
+        assertEquals(
+            ConfigBarPolicy(
+                visible = true,
+                primaryAction = ConfigBarPrimaryAction.SAVE_ONLY,
+                showSaveOnlyTonal = false,
+            ),
+            RadioDraftPolicy.resolveConfigBarPolicy(
+                restartOnSave = false,
+                isHotspotRunning = true,
+                hasUnsavedEdits = true,
+                runningConfigDiffers = true,
+            ),
+        )
+        // Restart-on-save OFF: once saved, running drift does not nag for restart.
+        assertEquals(
+            ConfigBarPolicy(
+                visible = false,
+                primaryAction = ConfigBarPrimaryAction.SAVE_ONLY,
+                showSaveOnlyTonal = false,
+            ),
+            RadioDraftPolicy.resolveConfigBarPolicy(
+                restartOnSave = false,
+                isHotspotRunning = true,
+                hasUnsavedEdits = false,
+                runningConfigDiffers = true,
+            ),
+        )
     }
 }
