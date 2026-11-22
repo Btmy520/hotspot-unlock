@@ -15,6 +15,7 @@ import com.btmy.wifi7hotspot.ui.navigation.HotspotLiveBindings
 import com.btmy.wifi7hotspot.ui.screens.home.HomeSample
 import com.btmy.wifi7hotspot.ui.screens.home.SignalState
 import com.btmy.wifi7hotspot.ui.screens.home.privilegeAvailabilityLabelRes
+import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftPolicy
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftState
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftStore
 import rikka.shizuku.Shizuku
@@ -60,6 +61,8 @@ internal class HotspotBackendController(private val activity: Activity) {
     private var restartingActiveHotspot by mutableStateOf(false)
     private var liveCommandDetail by mutableStateOf<String?>(null)
     private var lastFailureDetail by mutableStateOf<String?>(null)
+    private var inFlightApplyDraft: RadioDraftState? = null
+    private var lastFailedApplyDraft by mutableStateOf<RadioDraftState?>(null)
     private var controlSnapshot by mutableStateOf(readControlSnapshot())
     private var controlClockMs by mutableLongStateOf(SystemClock.elapsedRealtime())
     private var currentDraft by mutableStateOf(RadioDraftStore.load(activity))
@@ -239,6 +242,8 @@ internal class HotspotBackendController(private val activity: Activity) {
 
         val running = runtimeStatus?.isRunning == true
         if (running) {
+            inFlightApplyDraft = null
+            lastFailedApplyDraft = null
             ensureDeployedAndRun(
                 command = LanguageSettings.coreCommand(activity, "stop"),
                 kind = ControlOperationState.Kind.STOP,
@@ -253,6 +258,8 @@ internal class HotspotBackendController(private val activity: Activity) {
         RadioDraftStore.save(activity, draft)
         currentDraft = draft
         restartingActiveHotspot = false
+        inFlightApplyDraft = draft
+        lastFailedApplyDraft = null
         val lang = if ("zh" == activity.resources.configuration.locales[0].language) "zh" else "en"
         val command = draft.buildApplyCommand(lang)
         ensureDeployedAndRun(command = command, kind = ControlOperationState.Kind.APPLY)
@@ -275,9 +282,43 @@ internal class HotspotBackendController(private val activity: Activity) {
         }
         val wasRunning = runtimeStatus?.isRunning == true
         restartingActiveHotspot = wasRunning
+        inFlightApplyDraft = draft
+        lastFailedApplyDraft = null
         val lang = if ("zh" == activity.resources.configuration.locales[0].language) "zh" else "en"
         val stopCmd = LanguageSettings.coreCommand(activity, "stop")
         val command = draft.buildRestartRadioCommand(
+            languageCode = lang,
+            currentlyRunning = wasRunning,
+            currentBand = runtimeStatus?.band,
+            stopCommand = stopCmd,
+        )
+        ensureDeployedAndRun(command = command, kind = ControlOperationState.Kind.APPLY)
+    }
+
+    /** Explicitly turns off phone Wi-Fi (STA) on user confirmation to clear STA+AP concurrency limits,
+     * then applies the saved radio profile.
+     */
+    fun disableWifiAndRetry(draft: RadioDraftState) {
+        currentDraft = draft
+        RadioDraftStore.save(activity, draft)
+        val currentPrivilege = ShellUtils.getPrivilegeState()
+        applyPrivilegeState(currentPrivilege)
+        if (!currentPrivilege.isReady) {
+            postFeedback(activity.getString(R.string.warn_privilege_required))
+            return
+        }
+        if (isBusy()) return
+        if (draft.band == RadioConfig.Band.BAND_6G && !currentPrivilege.canUse6Ghz()) {
+            showSixGhzRootDialog = true
+            return
+        }
+        val wasRunning = runtimeStatus?.isRunning == true
+        restartingActiveHotspot = wasRunning
+        inFlightApplyDraft = draft
+        lastFailedApplyDraft = null
+        val lang = if ("zh" == activity.resources.configuration.locales[0].language) "zh" else "en"
+        val stopCmd = LanguageSettings.coreCommand(activity, "stop")
+        val command = draft.buildDisableWifiAndRetryCommand(
             languageCode = lang,
             currentlyRunning = wasRunning,
             currentBand = runtimeStatus?.band,
@@ -296,6 +337,8 @@ internal class HotspotBackendController(private val activity: Activity) {
         restartingActiveHotspot = false
         liveCommandDetail = null
         lastFailureDetail = null
+        inFlightApplyDraft = null
+        lastFailedApplyDraft = null
         syncControlSnapshot()
         controlClockMs = now
         invalidateRuntimeSnapshot()
@@ -319,12 +362,23 @@ internal class HotspotBackendController(private val activity: Activity) {
         val liveSample = buildLiveHomeSample(controlClockMs)
         val activeStatus = runtimeStatus
         val runningDiffers = !isBusy() && (activeStatus?.differsFromDraft(currentDraft) == true)
+        val lastApplyFailedForDraft = lastFailedApplyDraft?.hasSameConfigAs(currentDraft) == true
+        val staBlocking = !isBusy() && RadioDraftPolicy.isStaConcurrencyBlock(
+            draft = currentDraft,
+            isHotspotRunning = activeStatus?.isRunning == true,
+            observedBand = activeStatus?.band,
+            observedWidthMhz = activeStatus?.bandwidthMhz,
+            staConnected = activeStatus?.staConnected == true,
+            lastApplyFailedForDraft = lastApplyFailedForDraft,
+        )
+        val suppressMismatchRestart = lastApplyFailedForDraft && !staBlocking
+        val staFlag = activeStatus?.staConnected == true
         val runtimeKey = if (activeStatus?.isRunning == true) {
             "${activeStatus.band?.key}:${activeStatus.channel}:${activeStatus.bandwidthMhz}:" +
                 "${activeStatus.securityKey}:${activeStatus.isHidden}:" +
-                "${activeStatus.wifi6Requested}:${activeStatus.wifi7Requested}"
+                "${activeStatus.wifi6Requested}:${activeStatus.wifi7Requested}:sta=$staFlag"
         } else {
-            ""
+            "stopped:sta=$staFlag:fail=$lastApplyFailedForDraft"
         }
         return HotspotLiveBindings(
             liveSample = liveSample,
@@ -336,6 +390,9 @@ internal class HotspotBackendController(private val activity: Activity) {
             canUse6Ghz = privilegeState.canUse6Ghz(),
             runningConfigDiffers = runningDiffers,
             runningConfigKey = runtimeKey,
+            staConcurrencyBlocking = staBlocking,
+            staFrequencyMhz = activeStatus?.staFrequencyMhz,
+            suppressMismatchRestart = suppressMismatchRestart,
             showSixGhzRootDialog = showSixGhzRootDialog,
             snackbarMessage = snackbarMessage,
             snackbarVersion = snackbarVersion,
@@ -343,6 +400,7 @@ internal class HotspotBackendController(private val activity: Activity) {
             onCancelStartup = ::cancelStartupAndStop,
             onSaveOnly = ::saveDraftOnly,
             onSaveAndRestartRadio = ::saveAndRestartRadio,
+            onDisableWifiAndRetry = ::disableWifiAndRetry,
             onSelectPrivilege = ::selectPrivilegeBackend,
             onBlockedSixGhz = ::onBlockedSixGhz,
             onDismissSixGhzDialog = ::dismissSixGhzDialog,
@@ -608,6 +666,7 @@ internal class HotspotBackendController(private val activity: Activity) {
                 )
                 syncControlSnapshot()
                 if (!prepared) {
+                    inFlightApplyDraft = null
                     finishControlUi(refreshAfter = false)
                     return
                 }
@@ -628,6 +687,7 @@ internal class HotspotBackendController(private val activity: Activity) {
                     SystemClock.elapsedRealtime(),
                 )
                 syncControlSnapshot()
+                inFlightApplyDraft = null
                 if (!activity.isDestroyed) {
                     isDeployed = false
                     deployedForBackend = null
@@ -663,6 +723,12 @@ internal class HotspotBackendController(private val activity: Activity) {
                     )
                 ) return
                 syncControlSnapshot()
+                if (kind == ControlOperationState.Kind.APPLY) {
+                    lastFailedApplyDraft = if (exitCode != 0) inFlightApplyDraft else null
+                } else {
+                    lastFailedApplyDraft = null
+                }
+                inFlightApplyDraft = null
                 if (exitCode != 0 && kind == ControlOperationState.Kind.APPLY) {
                     lastFailureDetail?.let(::postFeedback)
                 }
@@ -678,6 +744,7 @@ internal class HotspotBackendController(private val activity: Activity) {
                     )
                 ) return
                 syncControlSnapshot()
+                inFlightApplyDraft = null
                 postFeedback(LanguageSettings.errorMessage(activity, error))
                 finishControlUi(refreshAfter = false)
             }

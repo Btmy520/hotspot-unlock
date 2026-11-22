@@ -10,7 +10,7 @@ use super::OrchestratorError;
 
 // Fits inside the Android command deadline while allowing asynchronous AP startup
 // without stalling 90 s when firmware has already settled on a downgraded radio.
-const STARTUP_TIMEOUT: Duration = Duration::from_secs(25);
+const STARTUP_TIMEOUT: Duration = Duration::from_secs(35);
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(500);
 // 12 consecutive identical mismatched running snapshots (~6 s) indicate firmware
 // has settled on a fallback width/channel rather than still booting.
@@ -77,10 +77,21 @@ fn verify_samples(
                         && profile.bandwidth == crate::domain::Bandwidth::W160
                         && state.bandwidth_mhz.is_some_and(|w| w < 160)
                     {
-                        format!(
-                            "Firmware settled on {actual_band} ch {} ({actual_width}, requested 160 MHz). If phone Wi-Fi is connected, STA+AP concurrency limits 5 GHz hotspot to 80 MHz—turn off phone Wi-Fi and retry. | 固件实际运行于 {actual_band} 信道 {}（{actual_width}，请求 160 MHz）。若手机正连接 Wi-Fi，STA+AP 并发会将 5 GHz 热点降宽至 80 MHz，建议关闭手机 Wi-Fi 后重试。",
-                            state.channel, state.channel,
-                        )
+                        if state.sta_connected {
+                            let sta_band = state
+                                .sta_frequency
+                                .and_then(crate::domain::Band::from_frequency)
+                                .map_or("Wi-Fi", crate::domain::Band::display_name);
+                            format!(
+                                "Phone Wi-Fi ({sta_band}) is connected; driver STA+AP concurrency limits 5 GHz hotspot to {actual_width} (ch {}, requested 160 MHz). Turn off phone Wi-Fi and retry. | 手机正连接 {sta_band} Wi-Fi，驱动 STA+AP 并发已将 5 GHz 热点限制为 {actual_width}（信道 {}，请求 160 MHz）。请关闭手机 Wi-Fi 后重试。",
+                                state.channel, state.channel,
+                            )
+                        } else {
+                            format!(
+                                "Firmware settled on {actual_band} ch {} ({actual_width}, requested 160 MHz) with phone Wi-Fi disconnected; check country code or DFS channel policy. | 手机未连接 Wi-Fi，但固件仍运行于 {actual_band} 信道 {}（{actual_width}，请求 160 MHz），请检查国家码或 DFS 信道策略。",
+                                state.channel, state.channel,
+                            )
+                        }
                     } else {
                         let req_ch_en = profile
                             .channel
@@ -198,5 +209,35 @@ mod tests {
         );
         assert!(matches!(result, Err(OrchestratorError::RadioVerification(_))));
         assert_eq!(samples, STABLE_MISMATCH_SAMPLES);
+    }
+
+    #[test]
+    fn width_downgrade_distinguishes_verified_sta_concurrency_from_disconnected_wifi() {
+        let mut with_sta = running(36, 80);
+        with_sta.sta_connected = true;
+        with_sta.sta_frequency = Some(2412);
+        let sta_err = verify_samples(
+            RadioProfile::default(),
+            || Ok(with_sta.clone()),
+            || {},
+            Duration::from_secs(60),
+        )
+        .expect_err("must report STA+AP concurrency");
+        let sta_msg = sta_err.to_string();
+        assert!(sta_msg.contains("2.4 GHz"), "expected STA band in {sta_msg}");
+        assert!(sta_msg.contains("STA+AP"), "expected STA+AP note in {sta_msg}");
+
+        let no_sta_err = verify_samples(
+            RadioProfile::default(),
+            || Ok(running(36, 80)),
+            || {},
+            Duration::from_secs(60),
+        )
+        .expect_err("must report non-STA downgrade honestly");
+        let no_sta_msg = no_sta_err.to_string();
+        assert!(
+            no_sta_msg.contains("phone Wi-Fi disconnected"),
+            "must not blame STA when disconnected: {no_sta_msg}"
+        );
     }
 }

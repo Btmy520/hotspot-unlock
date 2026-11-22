@@ -257,4 +257,59 @@ class HotspotRuntimeModelsTest {
         val stopped = parseStatusJson("""{"is_running": false}""")!!
         assertFalse(stopped.differsFromDraft(matchingAuto))
     }
+
+    @Test fun parseStatusJsonDecodesStaConcurrencyFieldsWithSafeDefaults() {
+        val withSta = parseStatusJson(
+            """
+            {
+              "is_running": true,
+              "band": "5g",
+              "bandwidth_mhz": 80,
+              "frequency": 5180,
+              "channel": 36,
+              "sta_connected": true,
+              "sta_frequency": 2412
+            }
+            """.trimIndent(),
+        )
+        assertNotNull(withSta)
+        assertTrue(withSta!!.staConnected)
+        assertEquals(2412, withSta.staFrequencyMhz)
+
+        val omitted = parseStatusJson("""{"is_running": true, "sta_frequency": 0}""")
+        assertNotNull(omitted)
+        assertFalse(omitted!!.staConnected)
+        assertNull(omitted.staFrequencyMhz)
+    }
+
+    @Test fun buildDisableWifiAndRetryCommandDisablesStaAndRespectsEngineSwitch() {
+        val stopCmd = "/data/local/tmp/wifi7core stop --lang zh"
+        val fiveG160 = RadioDraftState(
+            wifiGeneration = WifiGeneration.WIFI_7,
+            band = RadioConfig.Band.BAND_5G,
+            primaryChannel = 0,
+            bandwidthMhz = 160,
+            security = RadioConfig.Security.WPA3_SAE,
+            ssidBroadcast = true,
+        )
+        val sameEngine = fiveG160.buildDisableWifiAndRetryCommand(
+            languageCode = "zh",
+            currentlyRunning = true,
+            currentBand = RadioConfig.Band.BAND_5G,
+            stopCommand = stopCmd,
+        )
+        assertTrue(sameEngine.contains("svc wifi disable"))
+        assertTrue(sameEngine.contains("Wifi is connected"))
+        assertTrue(sameEngine.endsWith(fiveG160.buildApplyCommand("zh")))
+        assertFalse(sameEngine.contains(stopCmd))
+
+        val crossEngine = fiveG160.selectBand(RadioConfig.Band.BAND_6G).buildDisableWifiAndRetryCommand(
+            languageCode = "en",
+            currentlyRunning = true,
+            currentBand = RadioConfig.Band.BAND_5G,
+            stopCommand = stopCmd,
+        )
+        assertTrue(crossEngine.contains("svc wifi disable"))
+        assertTrue(crossEngine.contains("$stopCmd && /data/local/tmp/wifi7core apply --band 6g"))
+    }
 }

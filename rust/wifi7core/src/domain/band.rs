@@ -49,6 +49,16 @@ impl Band {
         }
     }
 
+    /// 面向用户日志的人类可读频段名。
+    #[must_use]
+    pub const fn display_name(self) -> &'static str {
+        match self {
+            Self::B2G4 => "2.4 GHz",
+            Self::B5G => "5 GHz",
+            Self::B6G => "6 GHz",
+        }
+    }
+
     /// 从 CLI 键名解析频段（大小写不敏感，兼容旧脚本的全部别名）。
     ///
     /// 兼容别名表（对齐旧 `HotspotEngine.main` 的 if-else 链）：

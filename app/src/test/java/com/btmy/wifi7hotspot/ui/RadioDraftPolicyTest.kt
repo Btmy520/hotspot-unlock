@@ -598,4 +598,146 @@ class RadioDraftPolicyTest {
         assertFalse(RadioDraftPolicy.canCancelStartup(isStarting = true, isCancelling = true))
         assertFalse(RadioDraftPolicy.isActionFabEnabled(isBusy = true, isStarting = true, isCancelling = true))
     }
+
+    @Test fun staConcurrencyBlockDetectsDowngraded5g160AndFailed6gOnlyWhenStaConnected() {
+        val fiveG160 = RadioDraftState(band = Band.BAND_5G, bandwidthMhz = 160)
+        val fiveG80 = RadioDraftState(band = Band.BAND_5G, bandwidthMhz = 80)
+        val sixG = RadioDraftState(band = Band.BAND_6G, bandwidthMhz = 320)
+
+        assertTrue(
+            RadioDraftPolicy.isStaConcurrencyBlock(
+                draft = fiveG160,
+                isHotspotRunning = true,
+                observedBand = Band.BAND_5G,
+                observedWidthMhz = 80,
+                staConnected = true,
+                lastApplyFailedForDraft = false,
+            ),
+        )
+        assertFalse(
+            RadioDraftPolicy.isStaConcurrencyBlock(
+                draft = fiveG160,
+                isHotspotRunning = true,
+                observedBand = Band.BAND_5G,
+                observedWidthMhz = 80,
+                staConnected = false,
+                lastApplyFailedForDraft = false,
+            ),
+        )
+        assertFalse(
+            RadioDraftPolicy.isStaConcurrencyBlock(
+                draft = fiveG160,
+                isHotspotRunning = true,
+                observedBand = Band.BAND_5G,
+                observedWidthMhz = 160,
+                staConnected = true,
+                lastApplyFailedForDraft = false,
+            ),
+        )
+        assertFalse(
+            RadioDraftPolicy.isStaConcurrencyBlock(
+                draft = fiveG80,
+                isHotspotRunning = true,
+                observedBand = Band.BAND_5G,
+                observedWidthMhz = 80,
+                staConnected = true,
+                lastApplyFailedForDraft = false,
+            ),
+        )
+        assertTrue(
+            RadioDraftPolicy.isStaConcurrencyBlock(
+                draft = sixG,
+                isHotspotRunning = false,
+                observedBand = null,
+                observedWidthMhz = null,
+                staConnected = true,
+                lastApplyFailedForDraft = true,
+            ),
+        )
+        assertFalse(
+            RadioDraftPolicy.isStaConcurrencyBlock(
+                draft = sixG,
+                isHotspotRunning = false,
+                observedBand = null,
+                observedWidthMhz = null,
+                staConnected = true,
+                lastApplyFailedForDraft = false,
+            ),
+        )
+        assertFalse(
+            RadioDraftPolicy.isStaConcurrencyBlock(
+                draft = sixG,
+                isHotspotRunning = false,
+                observedBand = null,
+                observedWidthMhz = null,
+                staConnected = false,
+                lastApplyFailedForDraft = true,
+            ),
+        )
+    }
+
+    @Test fun configBarPolicyReplacesLoopingRestartWithDisableWifiOrHidesAfterFailedApply() {
+        // Verified STA concurrency replaces looping RESTART_ONLY with DISABLE_WIFI_AND_RETRY.
+        assertEquals(
+            ConfigBarPolicy(
+                visible = true,
+                primaryAction = ConfigBarPrimaryAction.DISABLE_WIFI_AND_RETRY,
+                showSaveOnlyTonal = false,
+            ),
+            RadioDraftPolicy.resolveConfigBarPolicy(
+                restartOnSave = true,
+                isHotspotRunning = true,
+                hasUnsavedEdits = false,
+                runningConfigDiffers = true,
+                staConcurrencyBlocking = true,
+                suppressMismatchRestart = true,
+            ),
+        )
+        // Even with restartOnSave OFF, an active verified STA block offers explicit one-tap fix.
+        assertEquals(
+            ConfigBarPolicy(
+                visible = true,
+                primaryAction = ConfigBarPrimaryAction.DISABLE_WIFI_AND_RETRY,
+                showSaveOnlyTonal = false,
+            ),
+            RadioDraftPolicy.resolveConfigBarPolicy(
+                restartOnSave = false,
+                isHotspotRunning = true,
+                hasUnsavedEdits = false,
+                runningConfigDiffers = true,
+                staConcurrencyBlocking = true,
+            ),
+        )
+        // Unsaved edits still allow saving normally instead of getting stuck behind STA action.
+        assertEquals(
+            ConfigBarPolicy(
+                visible = true,
+                primaryAction = ConfigBarPrimaryAction.SAVE_AND_RESTART,
+                showSaveOnlyTonal = false,
+            ),
+            RadioDraftPolicy.resolveConfigBarPolicy(
+                restartOnSave = true,
+                isHotspotRunning = true,
+                hasUnsavedEdits = true,
+                runningConfigDiffers = true,
+                staConcurrencyBlocking = true,
+            ),
+        )
+        // Without STA concurrency, failed apply suppresses the looping RESTART_ONLY nag bar.
+        assertEquals(
+            ConfigBarPolicy(
+                visible = false,
+                primaryAction = ConfigBarPrimaryAction.RESTART_ONLY,
+                showSaveOnlyTonal = false,
+            ),
+            RadioDraftPolicy.resolveConfigBarPolicy(
+                restartOnSave = true,
+                isHotspotRunning = true,
+                hasUnsavedEdits = false,
+                runningConfigDiffers = true,
+                staConcurrencyBlocking = false,
+                suppressMismatchRestart = true,
+            ),
+        )
+    }
 }

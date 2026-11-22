@@ -129,7 +129,8 @@ pub fn is_active(executor: &dyn PrivilegeExecutor) -> bool {
         }
     }
     let helper = executor.exec(
-        "pgrep -f 'hu6g_forwarding_daemon|wifi7core dhcp-server' 2>/dev/null; test -f /dev/.hu6g_country_forced && echo forced",
+        "pgrep -f 'hu6g_forwarding_daemon|wifi7core dhcp-server' 2>/dev/null; \
+         [ -f /dev/.hu6g_country_forced ] && echo forced",
     );
     matches!(helper, Ok(out) if !out.stdout.trim().is_empty())
 }
@@ -520,15 +521,30 @@ pub fn start_standalone_6g(
     hidden_ssid: bool,
     executor: &dyn PrivilegeExecutor,
 ) -> Result<ApplySummary, OrchestratorError> {
-    // 1. Verify root privilege
+    // 1. Verify root privilege before touching any radio state
     let id_out = executor.exec("id -u")?;
     if !id_out.success() || id_out.stdout.trim() != "0" {
         return Err(OrchestratorError::RootRequired);
     }
 
+    match start_standalone_6g_inner(*profile, passphrase, hidden_ssid, executor) {
+        Ok(summary) => Ok(summary),
+        Err(err) => {
+            let _ = stop_standalone_6g(executor);
+            Err(err)
+        }
+    }
+}
+
+fn start_standalone_6g_inner(
+    profile: RadioProfile,
+    passphrase: Option<String>,
+    hidden_ssid: bool,
+    executor: &dyn PrivilegeExecutor,
+) -> Result<ApplySummary, OrchestratorError> {
     // 2. Stop Android framework SoftAP and any previous standalone 6G instances
     executor.exec_quiet("cmd wifi stop-softap 2>/dev/null || true");
-    stop_standalone_6g(executor)?;
+    let _ = stop_standalone_6g(executor);
 
     // 3. Resolve SSID & Passphrase
     let (sys_ssid, sys_pass) = read_system_softap_config(executor);
@@ -611,7 +627,6 @@ pub fn start_standalone_6g(
             .map(|o| o.stdout)
             .unwrap_or_default();
         let reason = extract_hostapd_failure_reason("", "", &log, "");
-        let _ = stop_standalone_6g(executor);
         return Err(OrchestratorError::RadioVerification(format!(
             "hostapd global control socket did not start ({reason}) | hostapd 全局控制接口未就绪（{reason}）"
         )));
@@ -663,7 +678,6 @@ pub fn start_standalone_6g(
             .map(|o| o.stdout)
             .unwrap_or_default();
         let reason = extract_hostapd_failure_reason(&add_out.stdout, &enable_out.stdout, &log, &dmesg_tail);
-        let _ = stop_standalone_6g(executor);
         return Err(OrchestratorError::RadioVerification(format!(
             "Standalone 6 GHz AP failed on swlan0 (ch {primary} / {} MHz): {reason} | 独立 6 GHz 热点在 swlan0（信道 {primary} / {} MHz）启动失败：{reason}",
             profile.bandwidth.mhz(),
@@ -674,7 +688,6 @@ pub fn start_standalone_6g(
     // 10.5 Verify real kernel radio emission on swlan0 (reject STA+AP SCC hijack to 2.4/5 GHz)
     let observed = query_standalone_6g_status(executor);
     let Some(live_radio) = observed else {
-        let _ = stop_standalone_6g(executor);
         return Err(OrchestratorError::RadioVerification(
             "swlan0 did not report an active RF channel/frequency in kernel (txpower 0 dBm). | swlan0 未在内核中进入有效射频发射状态（无活跃信道/频率）。"
                 .into(),
@@ -684,7 +697,6 @@ pub fn start_standalone_6g(
         let actual_band = live_radio.band.map_or("unknown", Band::key);
         let actual_ch = live_radio.channel;
         let actual_freq = live_radio.frequency;
-        let _ = stop_standalone_6g(executor);
         return Err(OrchestratorError::RadioVerification(format!(
             "Driver forced swlan0 onto {actual_band} ch {actual_ch} ({actual_freq} MHz) due to active phone Wi-Fi STA concurrency. Turn off phone Wi-Fi and retry 6 GHz. | 手机正连接 Wi-Fi（STA+AP 并发策略），驱动将 6 GHz 强制回落到 {actual_band} 信道 {actual_ch}（{actual_freq} MHz）；请关闭手机 Wi-Fi 后重试 6 GHz。"
         )));
@@ -734,7 +746,7 @@ pub fn start_standalone_6g(
     })
 }
 
-/// Stop standalone 6 GHz hotspot and clean up all associated interfaces and daemons.
+/// Stop standalone 6 GHz hotspot and clean up all associated interfaces, daemons, and regdom override.
 pub fn stop_standalone_6g(executor: &dyn PrivilegeExecutor) -> Result<(), OrchestratorError> {
     executor.exec_quiet("/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd -i global raw REMOVE swlan0 2>/dev/null || true");
     executor.exec_quiet("pkill -f hu6g_forwarding_daemon.sh 2>/dev/null || true");
@@ -849,6 +861,8 @@ pub fn query_standalone_6g_status(executor: &dyn PrivilegeExecutor) -> Option<Ho
         wifi7: wifi7_enabled,
         wifi6: true,
         phy_rate_mbps: bandwidth.phy_rate_mbps(wifi7_enabled),
+        sta_connected: false,
+        sta_frequency: None,
     })
 }
 

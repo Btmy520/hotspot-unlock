@@ -67,4 +67,8 @@
     <string name="ui_control_cancelling">Cancelling startup and stopping hotspot…</string>
     <string name="ui_control_cancelled_disconnected">Startup cancelled, but privilege channel disconnected. Refresh status.</string>
     <string name="ui_control_apply_mismatch_banner">Requested settings were not fully confirmed: %1$s</string>
+    <string name="ui_sta_concurrency_bar_title_5g">Phone Wi-Fi is limiting hotspot to 80 MHz</string>
+    <string name="ui_sta_concurrency_bar_title_6g">Phone Wi-Fi is blocking 6 GHz hotspot</string>
+    <string name="ui_sta_concurrency_bar_subtitle">Turn off phone Wi-Fi (%1$s) to unlock %2$s · %3$d MHz</string>
+    <string name="ui_sta_concurrency_disable_wifi_retry">Turn Off Wi-Fi &amp; Retry</string>
 </resources>

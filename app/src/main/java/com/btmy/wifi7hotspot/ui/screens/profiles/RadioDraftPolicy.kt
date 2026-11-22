@@ -177,14 +177,24 @@ object RadioDraftPolicy {
     ): Boolean = band == RadioConfig.Band.BAND_6G && !isActiveOrBusy && privilegeReady && canUse6Ghz
 
     /** Resolves visibility and button semantics for the pending radio configuration bar
-     * according to the user's Settings toggle ("restart hotspot after config changes").
+     * according to the user's Settings toggle ("restart hotspot after config changes")
+     * and verified STA+AP concurrency state.
      */
     fun resolveConfigBarPolicy(
         restartOnSave: Boolean,
         isHotspotRunning: Boolean,
         hasUnsavedEdits: Boolean,
         runningConfigDiffers: Boolean,
+        staConcurrencyBlocking: Boolean = false,
+        suppressMismatchRestart: Boolean = false,
     ): ConfigBarPolicy {
+        if (!hasUnsavedEdits && staConcurrencyBlocking) {
+            return ConfigBarPolicy(
+                visible = true,
+                primaryAction = ConfigBarPrimaryAction.DISABLE_WIFI_AND_RETRY,
+                showSaveOnlyTonal = false,
+            )
+        }
         if (!restartOnSave) {
             return ConfigBarPolicy(
                 visible = hasUnsavedEdits,
@@ -192,7 +202,8 @@ object RadioDraftPolicy {
                 showSaveOnlyTonal = false,
             )
         }
-        val visible = hasUnsavedEdits || (isHotspotRunning && runningConfigDiffers)
+        val showMismatchRestart = isHotspotRunning && runningConfigDiffers && !suppressMismatchRestart
+        val visible = hasUnsavedEdits || showMismatchRestart
         val primary = when {
             isHotspotRunning && hasUnsavedEdits -> ConfigBarPrimaryAction.SAVE_AND_RESTART
             isHotspotRunning -> ConfigBarPrimaryAction.RESTART_ONLY
@@ -203,6 +214,30 @@ object RadioDraftPolicy {
             primaryAction = primary,
             showSaveOnlyTonal = !isHotspotRunning && hasUnsavedEdits,
         )
+    }
+
+    /** Whether an active phone Wi-Fi (STA) connection is verified to be limiting or blocking
+     * the requested radio profile (5 GHz 160 MHz clamped to < 160 MHz, or 6 GHz AP blocked).
+     */
+    fun isStaConcurrencyBlock(
+        draft: RadioDraftState,
+        isHotspotRunning: Boolean,
+        observedBand: RadioConfig.Band?,
+        observedWidthMhz: Int?,
+        staConnected: Boolean,
+        lastApplyFailedForDraft: Boolean,
+    ): Boolean {
+        if (!staConnected) return false
+        val fiveGhz160Downgraded = isHotspotRunning &&
+            draft.band == RadioConfig.Band.BAND_5G &&
+            draft.bandwidthMhz >= 160 &&
+            observedBand == RadioConfig.Band.BAND_5G &&
+            observedWidthMhz != null &&
+            observedWidthMhz < 160
+        val sixGhzStaBlocked = !isHotspotRunning &&
+            lastApplyFailedForDraft &&
+            draft.band == RadioConfig.Band.BAND_6G
+        return fiveGhz160Downgraded || sixGhzStaBlocked
     }
 
     /** Whether a security mode is permitted under the selected (generation, band) pair.
@@ -246,6 +281,7 @@ enum class ConfigBarPrimaryAction {
     SAVE_AND_START,
     SAVE_AND_RESTART,
     RESTART_ONLY,
+    DISABLE_WIFI_AND_RETRY,
 }
 
 @Immutable
@@ -503,6 +539,27 @@ data class RadioDraftState(
         val switchesEngine = currentlyRunning &&
             ((currentBand == RadioConfig.Band.BAND_6G) != (band == RadioConfig.Band.BAND_6G))
         return if (switchesEngine) "$stopCommand && $applyCmd" else applyCmd
+    }
+
+    /** Turns off phone Wi-Fi (STA), waits briefly for STA teardown so driver concurrency releases
+     * 160 MHz / 6 GHz, then applies the radio profile. Invoked only on explicit user action.
+     */
+    fun buildDisableWifiAndRetryCommand(
+        languageCode: String,
+        currentlyRunning: Boolean,
+        currentBand: RadioConfig.Band?,
+        stopCommand: String,
+    ): String {
+        val restartCmd = buildRestartRadioCommand(
+            languageCode = languageCode,
+            currentlyRunning = currentlyRunning,
+            currentBand = currentBand,
+            stopCommand = stopCommand,
+        )
+        return "(svc wifi disable >/dev/null 2>&1 || cmd wifi set-wifi-enabled disabled >/dev/null 2>&1 || true); " +
+            "i=0; while [ \$i -lt 16 ]; do " +
+            "(cmd wifi status 2>/dev/null | grep -q 'Wifi is connected' || iw dev wlan0 link 2>/dev/null | grep -q 'Connected to') || break; " +
+            "sleep 0.25; i=\$((i+1)); done; sleep 0.5; $restartCmd"
     }
 
     private fun clampBandwidth(requested: Int, allowed: List<Int>): Int =

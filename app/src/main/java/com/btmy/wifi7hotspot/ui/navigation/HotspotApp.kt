@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.btmy.wifi7hotspot.FrameworkChannelState
 import com.btmy.wifi7hotspot.PrivilegeState
 import com.btmy.wifi7hotspot.R
 import com.btmy.wifi7hotspot.RadioConfig
@@ -112,6 +113,9 @@ data class HotspotLiveBindings(
     val canUse6Ghz: Boolean,
     val runningConfigDiffers: Boolean,
     val runningConfigKey: String,
+    val staConcurrencyBlocking: Boolean = false,
+    val staFrequencyMhz: Int? = null,
+    val suppressMismatchRestart: Boolean = false,
     val showSixGhzRootDialog: Boolean,
     val snackbarMessage: String?,
     val snackbarVersion: Int,
@@ -119,6 +123,7 @@ data class HotspotLiveBindings(
     val onCancelStartup: () -> Unit = {},
     val onSaveOnly: (RadioDraftState) -> Unit,
     val onSaveAndRestartRadio: (RadioDraftState) -> Unit,
+    val onDisableWifiAndRetry: (RadioDraftState) -> Unit = {},
     val onSelectPrivilege: (PrivilegeState.Backend) -> Unit,
     val onBlockedSixGhz: () -> Unit,
     val onDismissSixGhzDialog: () -> Unit,
@@ -218,13 +223,16 @@ fun HotspotApp(
         "${liveBindings?.runningConfigKey}|${radioDraft.wifiGeneration.key}:${radioDraft.band.key}:" +
             "${radioDraft.primaryChannel}:${radioDraft.bandwidthMhz}:${radioDraft.security.key}:${radioDraft.ssidBroadcast}"
     }
-    val needsRuntimeRestart = (liveBindings?.runningConfigDiffers == true) &&
-        dismissedMismatchSignature != mismatchSignature
+    val notDismissed = dismissedMismatchSignature != mismatchSignature
+    val needsRuntimeRestart = (liveBindings?.runningConfigDiffers == true) && notDismissed
+    val staConcurrencyBlocking = (liveBindings?.staConcurrencyBlocking == true) && notDismissed
     val configBarPolicy = RadioDraftPolicy.resolveConfigBarPolicy(
         restartOnSave = restartHotspotOnSave,
         isHotspotRunning = isHotspotRunning,
         hasUnsavedEdits = hasPendingChanges,
         runningConfigDiffers = needsRuntimeRestart,
+        staConcurrencyBlocking = staConcurrencyBlocking,
+        suppressMismatchRestart = liveBindings?.suppressMismatchRestart == true,
     )
     val showConfigActionBar = !isBusy && configBarPolicy.visible
 
@@ -362,6 +370,7 @@ fun HotspotApp(
                     draft = radioDraft,
                     policy = configBarPolicy,
                     hasUnsavedEdits = hasPendingChanges,
+                    staFrequencyMhz = liveBindings?.staFrequencyMhz,
                     enabled = !isBusy,
                     onSecondaryAction = {
                         if (hasPendingChanges) {
@@ -380,6 +389,22 @@ fun HotspotApp(
                             pendingSixGhzAction = PendingActionSaveRestart
                         } else {
                             commitSaveAndRestart()
+                        }
+                    },
+                    onDisableWifiAndRetry = {
+                        val committed = radioDraft.clearNotices()
+                        radioDraft = committed
+                        savedDraft = committed
+                        dismissedMismatchSignature = null
+                        if (liveBindings != null) {
+                            if (committed.band == RadioConfig.Band.BAND_6G && !liveBindings.canUse6Ghz) {
+                                liveBindings.onBlockedSixGhz()
+                            } else {
+                                if (liveBindings.privilegeState.isReady) {
+                                    route = DockDestination.Dashboard.name
+                                }
+                                liveBindings.onDisableWifiAndRetry(committed)
+                            }
                         }
                     },
                     modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
@@ -543,10 +568,12 @@ private fun PendingRadioConfigBar(
     draft: RadioDraftState,
     policy: ConfigBarPolicy,
     hasUnsavedEdits: Boolean,
+    staFrequencyMhz: Int?,
     enabled: Boolean,
     onSecondaryAction: () -> Unit,
     onSaveOnly: () -> Unit,
     onSaveAndRestart: () -> Unit,
+    onDisableWifiAndRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tactile = rememberTactileCardState()
@@ -560,17 +587,38 @@ private fun PendingRadioConfigBar(
         RadioConfig.Security.WPA2_WPA3_MIXED -> "WPA2/WPA3"
         RadioConfig.Security.WPA3_SAE -> "WPA3"
     }
-    val summary = buildList {
-        add(draft.band.displayName)
-        add(channelText)
-        add("${draft.bandwidthMhz} MHz")
-        add(securityShort)
-        if (!draft.ssidBroadcast) {
-            add(stringResource(R.string.ui_config_summary_hidden))
-        }
-    }.joinToString(" · ")
+    val isStaAction = policy.primaryAction == ConfigBarPrimaryAction.DISABLE_WIFI_AND_RETRY
+    val summary = if (isStaAction) {
+        val staBandLabel = staFrequencyMhz?.let { freq ->
+            when (FrameworkChannelState.bandFromFrequency(freq)) {
+                FrameworkChannelState.Band.GHZ_24 -> "2.4 GHz"
+                FrameworkChannelState.Band.GHZ_5 -> "5 GHz"
+                FrameworkChannelState.Band.GHZ_6 -> "6 GHz"
+                FrameworkChannelState.Band.UNKNOWN -> "Wi-Fi"
+            }
+        } ?: "Wi-Fi"
+        stringResource(
+            R.string.ui_sta_concurrency_bar_subtitle,
+            staBandLabel,
+            draft.band.displayName,
+            draft.bandwidthMhz,
+        )
+    } else {
+        buildList {
+            add(draft.band.displayName)
+            add(channelText)
+            add("${draft.bandwidthMhz} MHz")
+            add(securityShort)
+            if (!draft.ssidBroadcast) {
+                add(stringResource(R.string.ui_config_summary_hidden))
+            }
+        }.joinToString(" · ")
+    }
 
     val titleRes = when (policy.primaryAction) {
+        ConfigBarPrimaryAction.DISABLE_WIFI_AND_RETRY ->
+            if (draft.band == RadioConfig.Band.BAND_6G) R.string.ui_sta_concurrency_bar_title_6g
+            else R.string.ui_sta_concurrency_bar_title_5g
         ConfigBarPrimaryAction.SAVE_AND_RESTART,
         ConfigBarPrimaryAction.RESTART_ONLY,
         -> R.string.ui_config_restart_required_title
@@ -583,11 +631,12 @@ private fun PendingRadioConfigBar(
         ConfigBarPrimaryAction.SAVE_AND_START -> R.string.ui_config_save_and_start
         ConfigBarPrimaryAction.SAVE_AND_RESTART -> R.string.ui_config_save_and_restart_hotspot
         ConfigBarPrimaryAction.RESTART_ONLY -> R.string.ui_config_restart_hotspot
+        ConfigBarPrimaryAction.DISABLE_WIFI_AND_RETRY -> R.string.ui_sta_concurrency_disable_wifi_retry
     }
-    val primaryClick = if (policy.primaryAction == ConfigBarPrimaryAction.SAVE_ONLY) {
-        onSaveOnly
-    } else {
-        onSaveAndRestart
+    val primaryClick = when (policy.primaryAction) {
+        ConfigBarPrimaryAction.SAVE_ONLY -> onSaveOnly
+        ConfigBarPrimaryAction.DISABLE_WIFI_AND_RETRY -> onDisableWifiAndRetry
+        else -> onSaveAndRestart
     }
     val secondaryRes = if (hasUnsavedEdits) {
         R.string.ui_config_discard

@@ -9,12 +9,13 @@ use serde::{Deserialize, Serialize};
 use crate::domain::{Band, Bandwidth, Security};
 use crate::exec::{ExecError, PrivilegeExecutor};
 
-/// `dumpsys wifi` 中热点状态查询的组合 shell 命令。
+/// `dumpsys wifi` 中热点状态与客户端 STA 并发状态查询的组合 shell 命令。
 pub const DUMPSYS_STATUS_CMD: &str = r"set -o pipefail; dumpsys wifi | awk '
 /mCurrentSoftApConfiguration/ && !config_seen { config_seen=1; config=1 }
 config && /mCurrentSoftApCapability/ { config=0 }
 config { print }
 /mCurrentSoftApInfoMap/ && !map_seen { print; map_seen=1 }
+/mWifiInfo / && /Supplicant state: COMPLETED/ && !sta_seen { print; sta_seen=1 }
 '";
 
 /// 当前热点运行状态强类型数据载体。
@@ -58,6 +59,12 @@ pub struct HotspotState {
     pub wifi6: bool,
     /// 理论最大物理层协商速率 (Mbps)
     pub phy_rate_mbps: u16,
+    /// 手机 Wi-Fi 客户端 (`wlan0` STA) 当前是否已连接路由器（用于识别 STA+AP 并发限宽）
+    #[serde(default)]
+    pub sta_connected: bool,
+    /// 已连接 STA 的工作频率 (MHz)，未连接时省略（不采集/暴露 STA SSID）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sta_frequency: Option<u32>,
 }
 
 impl Default for HotspotState {
@@ -80,6 +87,8 @@ impl Default for HotspotState {
             wifi7: false,
             wifi6: false,
             phy_rate_mbps: 0,
+            sta_connected: false,
+            sta_frequency: None,
         }
     }
 }
@@ -101,6 +110,34 @@ fn parse_bool_flag(line: &str, key: &str) -> Option<bool> {
     } else {
         None
     }
+}
+
+fn parse_sta_line(
+    trimmed: &str,
+    sta_connected: &mut bool,
+    sta_frequency: &mut Option<u32>,
+) -> bool {
+    if !trimmed.contains("mWifiInfo") || trimmed.contains("SoftApInfo{") {
+        return false;
+    }
+    if trimmed.contains("Supplicant state: COMPLETED") {
+        *sta_connected = true;
+        if let Some(val) = parse_u32_field(trimmed, "Frequency:") {
+            if val > 0 {
+                *sta_frequency = Some(val);
+            }
+        }
+    }
+    true
+}
+
+fn parse_quoted_ssid(trimmed: &str) -> Option<String> {
+    let idx = trimmed.find("ssid")?;
+    let rest = &trimmed[idx + 4..];
+    let start_quote = rest.find('"')?;
+    let end_quote = rest[start_quote + 1..].find('"')?;
+    let extracted = &rest[start_quote + 1..start_quote + 1 + end_quote];
+    (!extracted.is_empty()).then(|| extracted.to_string())
 }
 
 impl HotspotState {
@@ -126,10 +163,16 @@ impl HotspotState {
         let mut wifi6_requested = None;
         let mut wifi7_requested = false;
         let mut reported_standard = None;
+        let mut sta_connected = false;
+        let mut sta_frequency = None;
         let ap_instance_count = raw.matches("SoftApInfo{").count();
 
         for line in raw.lines() {
             let trimmed = line.trim();
+
+            if parse_sta_line(trimmed, &mut sta_connected, &mut sta_frequency) {
+                continue;
+            }
 
             if trimmed.contains("SoftApInfo{") {
                 if let Some(std_val) = parse_u32_field(trimmed, "wifiStandard") {
@@ -142,16 +185,8 @@ impl HotspotState {
             if let Some(val) = parse_u32_field(trimmed, "bandwidth=") {
                 bandwidth_id = u8::try_from(val).ok();
             }
-            if let Some(idx) = trimmed.find("ssid") {
-                let rest = &trimmed[idx + 4..];
-                if let Some(start_quote) = rest.find('"') {
-                    if let Some(end_quote) = rest[start_quote + 1..].find('"') {
-                        let extracted = &rest[start_quote + 1..start_quote + 1 + end_quote];
-                        if !extracted.is_empty() {
-                            ssid = extracted.to_string();
-                        }
-                    }
-                }
+            if let Some(extracted) = parse_quoted_ssid(trimmed) {
+                ssid = extracted;
             }
             if let Some(val) = parse_u32_field(trimmed, "SecurityType") {
                 security = u8::try_from(val).ok().and_then(Security::from_aosp_id);
@@ -212,6 +247,8 @@ impl HotspotState {
             wifi7,
             wifi6,
             phy_rate_mbps,
+            sta_connected,
+            sta_frequency,
         }
     }
 
@@ -407,5 +444,36 @@ mCurrentSoftApConfiguration:
         assert_eq!(state.ssid, "Current");
         assert_eq!(state.frequency, 5220);
         assert_eq!(state.reported_standard, Some(6));
+        assert!(!state.sta_connected);
+        assert_eq!(state.sta_frequency, None);
+    }
+
+    #[test]
+    fn parse_connected_sta_without_leaking_ssid_or_corrupting_softap_fields() {
+        let fixture = r#"
+mCurrentSoftApConfiguration:
+  ssid = "MyHotspot"
+  SecurityType = 3
+  Ieee80211beEnabled = true
+mCurrentSoftApInfoMap {wlan2=SoftApInfo{bandwidth= 4, frequency= 5180, wifiStandard= 6}}
+mWifiInfo SSID: "ssid=\"Evil\" frequency=2412", BSSID: f4:0a:2e:e2:ee:99, Supplicant state: COMPLETED, Frequency: 2412MHz, Net ID: 4
+"#;
+        let state = HotspotState::parse(fixture);
+        assert!(state.is_running);
+        assert_eq!(state.ssid, "MyHotspot");
+        assert_eq!(state.frequency, 5180);
+        assert_eq!(state.bandwidth_mhz, Some(80));
+        assert!(state.sta_connected);
+        assert_eq!(state.sta_frequency, Some(2412));
+        let json = state.to_json().expect("json");
+        assert!(json.contains(r#""sta_connected": true"#));
+        assert!(json.contains(r#""sta_frequency": 2412"#));
+        assert!(!json.contains("Evil"));
+
+        let disconnected = HotspotState::parse(
+            "mWifiInfo SSID: <unknown ssid>, Supplicant state: DISCONNECTED, Frequency: -1MHz\n",
+        );
+        assert!(!disconnected.sta_connected);
+        assert_eq!(disconnected.sta_frequency, None);
     }
 }

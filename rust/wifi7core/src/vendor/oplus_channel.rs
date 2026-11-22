@@ -68,10 +68,21 @@ fn wait_for_target_width(
                 let message = if profile.bandwidth == Bandwidth::W160
                     && state.bandwidth_mhz.is_some_and(|w| w < 160)
                 {
-                    format!(
-                        "Firmware started at {actual_width} (ch {}, requested 160 MHz). If phone Wi-Fi is connected, STA+AP concurrency downgrades 160 MHz to 80 MHz—turn off phone Wi-Fi and retry. | 固件实际以 {actual_width}（信道 {}）启动，未达到请求的 160 MHz。若手机正连接 Wi-Fi，STA+AP 并发会将 160 MHz 降宽至 80 MHz，建议关闭手机 Wi-Fi 后重试。",
-                        state.channel, state.channel,
-                    )
+                    if state.sta_connected {
+                        let sta_band = state
+                            .sta_frequency
+                            .and_then(Band::from_frequency)
+                            .map_or("Wi-Fi", Band::display_name);
+                        format!(
+                            "Phone Wi-Fi ({sta_band}) is connected; driver STA+AP concurrency limits 5 GHz hotspot to {actual_width} (ch {}, requested 160 MHz). Turn off phone Wi-Fi and retry. | 手机正连接 {sta_band} Wi-Fi，驱动 STA+AP 并发已将 5 GHz 热点限制为 {actual_width}（信道 {}，请求 160 MHz）。请关闭手机 Wi-Fi 后重试。",
+                            state.channel, state.channel,
+                        )
+                    } else {
+                        format!(
+                            "Firmware started at {actual_width} (ch {}, requested 160 MHz) with phone Wi-Fi disconnected; check country code or DFS channel policy. | 手机未连接 Wi-Fi，但固件仍以 {actual_width}（信道 {}）启动，未达到请求的 160 MHz，请检查国家码或 DFS 信道策略。",
+                            state.channel, state.channel,
+                        )
+                    }
                 } else {
                     format!(
                         "Firmware started at {actual_width} (ch {}) instead of requested {} MHz | 固件实际以 {actual_width}（信道 {}）启动，未达到请求的 {} MHz",

@@ -20,6 +20,8 @@ internal data class RuntimeHotspotStatus(
     val wifi7Requested: Boolean? = null,
     val phyRateMbps: Int?,
     val phyRateIsEstimate: Boolean,
+    val staConnected: Boolean = false,
+    val staFrequencyMhz: Int? = null,
 ) {
     /** Whether this running hotspot's observed RF parameters differ from the user's draft profile,
      * indicating a hotspot restart is required for the new configuration to take effect.
@@ -80,6 +82,8 @@ internal fun parseStatusJson(raw: String?): RuntimeHotspotStatus? {
     val wifi7Requested = root["wifi7_requested"] as? Boolean
     val phyRateMbps = (root["phy_rate_mbps"] as? Long)?.toInt()?.takeIf { it > 0 }
     val phyRateIsEstimate = root["phy_rate_is_estimate"] as? Boolean ?: true
+    val staConnected = root["sta_connected"] as? Boolean ?: false
+    val staFrequencyMhz = (root["sta_frequency"] as? Long)?.toInt()?.takeIf { it > 0 }
     return RuntimeHotspotStatus(
         isRunning = isRunning,
         ssid = ssid,
@@ -95,6 +99,8 @@ internal fun parseStatusJson(raw: String?): RuntimeHotspotStatus? {
         wifi7Requested = wifi7Requested,
         phyRateMbps = phyRateMbps,
         phyRateIsEstimate = phyRateIsEstimate,
+        staConnected = staConnected,
+        staFrequencyMhz = staFrequencyMhz,
     )
 }
 
