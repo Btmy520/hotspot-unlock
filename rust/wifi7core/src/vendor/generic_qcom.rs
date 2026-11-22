@@ -65,7 +65,7 @@ mod tests {
             bandwidth: Bandwidth::W160,
             channel: None,
             security: Security::Wpa3Sae,
-            wifi7: true,
+            ..RadioProfile::default()
         };
 
         let exec = MockExecutor::new();

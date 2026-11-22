@@ -172,7 +172,9 @@ mod tests {
             bandwidth: Bandwidth::W160,
             channel: None,
             security: Security::Wpa3Sae,
+            wifi6: true,
             wifi7: true,
+            hidden_ssid: false,
         };
 
         let summary = use_case
@@ -204,7 +206,9 @@ mod tests {
             bandwidth: Bandwidth::W160,
             channel: None,
             security: Security::Wpa2Psk,
+            wifi6: true,
             wifi7: false,
+            hidden_ssid: false,
         };
 
         let err = use_case

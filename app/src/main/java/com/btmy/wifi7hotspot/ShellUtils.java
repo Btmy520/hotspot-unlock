@@ -10,6 +10,7 @@ import android.util.Base64;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.security.MessageDigest;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -23,13 +24,15 @@ import rikka.shizuku.Shizuku;
 public final class ShellUtils {
     private static final long AUTH_TIMEOUT_MS = 20000;
     static final long COMMAND_TIMEOUT_MS = 30000;
-    // Vendor startup/correction and final verification each have a 90 s budget.
-    static final long HOTSPOT_APPLY_TIMEOUT_MS = 210000;
+    // Covers startup, bounded DFS/CSA channel correction, and fast-fail verification.
+    static final long HOTSPOT_APPLY_TIMEOUT_MS = 120000;
+    static final String ASSET_STAMP_PATH = "/data/local/tmp/.wifi7_asset_stamp";
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private static PrivilegeState state = new PrivilegeState(PrivilegeState.Backend.SHIZUKU,
             PrivilegeState.Availability.UNCHECKED, PrivilegeState.UNKNOWN_UID, "");
     private static ShellSession session;
+    private static volatile String cachedAssetStamp;
 
     private ShellUtils() {}
 
@@ -133,11 +136,55 @@ public final class ShellUtils {
         EXECUTOR.execute(() -> probePrivilege(request, callback));
     }
 
+    /** Immediately terminates any in-flight command by closing the session, then reconnects the same backend. */
+    public static synchronized void cancelActiveAndReconnect(PrivilegeCallback callback) {
+        PrivilegeState.Backend backend = state.backend;
+        if (backend == PrivilegeState.Backend.SHIZUKU && !hasShizukuPermission()) {
+            replaceState(backend, isShizukuAvailable()
+                    ? PrivilegeState.Availability.NEEDS_PERMISSION
+                    : PrivilegeState.Availability.UNAVAILABLE, "");
+            MAIN_HANDLER.post(() -> callback.onState(getPrivilegeState()));
+            return;
+        }
+        replaceState(backend, PrivilegeState.Availability.CHECKING, "");
+        final PrivilegeState request = state;
+        EXECUTOR.execute(() -> probePrivilege(request, callback));
+    }
+
+    /** Deterministic content stamp of bundled wifi7core + binderbridge.dex so APK updates always redeploy. */
+    public static String assetStamp(Context context) {
+        String existing = cachedAssetStamp;
+        if (existing != null) return existing;
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            Context app = context.getApplicationContext();
+            String[] fingerprinted = {"wifi7core", "binderbridge.dex"};
+            byte[] buffer = new byte[8192];
+            for (String asset : fingerprinted) {
+                try (InputStream source = app.getAssets().open(asset)) {
+                    int count;
+                    while ((count = source.read(buffer)) != -1) {
+                        digest.update(buffer, 0, count);
+                    }
+                }
+            }
+            byte[] hash = digest.digest();
+            StringBuilder hex = new StringBuilder(32);
+            for (int i = 0; i < 16 && i < hash.length; i++) {
+                hex.append(String.format(Locale.ROOT, "%02x", hash[i] & 0xff));
+            }
+            cachedAssetStamp = hex.toString();
+            return cachedAssetStamp;
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
     private static ShellSession startSession(PrivilegeState.Backend backend) throws Exception {
         if (backend == PrivilegeState.Backend.ROOT) {
             Process process = new ProcessBuilder("su", "-c", "exec 2>&1; exec sh")
                     .redirectErrorStream(true).start();
-            return new ShellSession(process.getInputStream(), process.getOutputStream(), process::destroy);
+            return new ShellSession(process.getInputStream(), process.getOutputStream(), process::destroyForcibly);
         }
         if (!hasShizukuPermission()) throw new SecurityException("Shizuku permission unavailable");
         // The bundled SDK has no Shizuku.newProcess facade. Its bundled AIDL
@@ -259,6 +306,10 @@ public final class ShellUtils {
                         && expected.uid == PrivilegeState.SHELL_UID) {
                     deployAsset(application, expected, "shizuku_watchdog.sh", callback);
                 }
+                String stamp = assetStamp(application);
+                if (!stamp.isEmpty()) {
+                    writeAssetStamp(expected, stamp);
+                }
                 postLine(callback, application.getString(R.string.log_deploy_success));
                 MAIN_HANDLER.post(() -> callback.onFinished(0));
             } catch (Exception error) {
@@ -346,6 +397,17 @@ public final class ShellUtils {
         int code = requireSession(expected).execute(script, COMMAND_TIMEOUT_MS,
                 line -> postLine(callback, line));
         if (code != 0) throw new IOException(context.getString(R.string.log_deploy_asset_warn, asset, code));
+    }
+
+    private static void writeAssetStamp(PrivilegeState expected, String stamp) throws Exception {
+        String token = UUID.randomUUID().toString().replace("-", "");
+        String temporary = ASSET_STAMP_PATH + "." + token + ".tmp";
+        String script = "set -e\ntrap " + ShellSession.quote("rm -f " + ShellSession.quote(temporary))
+                + " EXIT\nprintf '%s\\n' " + ShellSession.quote(stamp) + " > " + ShellSession.quote(temporary)
+                + "\nchmod 644 " + ShellSession.quote(temporary)
+                + "\nmv -f " + ShellSession.quote(temporary) + " " + ShellSession.quote(ASSET_STAMP_PATH);
+        int code = requireSession(expected).execute(script, COMMAND_TIMEOUT_MS, line -> { });
+        if (code != 0) throw new IOException("Unable to persist deployed asset stamp (code " + code + ")");
     }
 
     private static void postLine(OutputCallback callback, String line) {

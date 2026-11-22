@@ -190,6 +190,9 @@ public class Main {
         int channel = json.optInt("channel", 0);
         int security = json.optInt("security", 3);
         boolean wifi7 = json.optBoolean("wifi7", true);
+        boolean wifi6 = json.optBoolean("wifi6", true) || wifi7;
+        Boolean hiddenSsid = json.has("hidden_ssid") && !json.isNull("hidden_ssid")
+                ? Boolean.valueOf(json.getBoolean("hidden_ssid")) : null;
         String explicitPass = json.has("passphrase") && !json.isNull("passphrase") ? json.getString("passphrase") : null;
 
         if (json.has("bands")) {
@@ -218,9 +221,12 @@ public class Main {
         Constructor<?> builderCtor = builderClass.getConstructor(configClass);
         Object builder = builderCtor.newInstance(currentConfig);
 
-        // 1. Wi-Fi 6 & 7 protocols
-        builderClass.getMethod("setIeee80211axEnabled", boolean.class).invoke(builder, true);
+        // 1. Wi-Fi 6 & 7 protocols + SSID visibility
+        builderClass.getMethod("setIeee80211axEnabled", boolean.class).invoke(builder, wifi6);
         builderClass.getMethod("setIeee80211beEnabled", boolean.class).invoke(builder, wifi7);
+        if (hiddenSsid != null) {
+            builderClass.getMethod("setHiddenSsid", boolean.class).invoke(builder, hiddenSsid.booleanValue());
+        }
 
         // 2. Max channel bandwidth
         builderClass.getMethod("setMaxChannelBandwidth", int.class).invoke(builder, bandwidth);
@@ -241,16 +247,20 @@ public class Main {
         }
 
         // 4. Passphrase & Security
-        String pass = explicitPass;
-        if (pass == null || pass.length() < 8) {
-            try {
-                pass = (String) configClass.getMethod("getPassphrase").invoke(currentConfig);
-            } catch (Throwable ignored) {}
+        if (security == 0) {
+            builderClass.getMethod("setPassphrase", String.class, int.class).invoke(builder, null, security);
+        } else {
+            String pass = explicitPass;
+            if (pass == null || pass.length() < 8) {
+                try {
+                    pass = (String) configClass.getMethod("getPassphrase").invoke(currentConfig);
+                } catch (Throwable ignored) {}
+            }
+            if (pass == null || pass.length() < 8) {
+                pass = "12345678";
+            }
+            builderClass.getMethod("setPassphrase", String.class, int.class).invoke(builder, pass, security);
         }
-        if (pass == null || pass.length() < 8) {
-            pass = "12345678";
-        }
-        builderClass.getMethod("setPassphrase", String.class, int.class).invoke(builder, pass, security);
 
         // 5. Commit configuration
         Object newConfig = builderClass.getMethod("build").invoke(builder);

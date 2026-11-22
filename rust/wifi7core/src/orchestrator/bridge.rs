@@ -155,7 +155,9 @@ mod tests {
             allowed_acs_channels: vec![36],
             channel: 0,
             security: 3,
+            wifi6: true,
             wifi7: true,
+            hidden_ssid: false,
             passphrase: Some("it's-a-Test".to_string()),
         };
         let cmd = bridge_command("/data/local/tmp/binderbridge.dex", &BridgeRequest::Apply(payload))

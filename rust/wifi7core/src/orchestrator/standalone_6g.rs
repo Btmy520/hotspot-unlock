@@ -364,7 +364,8 @@ pub fn start_standalone_6g(
         frequency: freq,
         channel: primary,
         security: Some(Security::Wpa3Sae),
-        reported_standard: Some(8),
+        reported_standard: Some(if profile.wifi7 { 8 } else { 6 }),
+        wifi6_requested: Some(true),
         wifi7_requested: profile.wifi7,
         ap_instance_count: 1,
         phy_rate_is_estimate: true,
@@ -439,6 +440,7 @@ pub fn query_standalone_6g_status(executor: &dyn PrivilegeExecutor) -> Option<Ho
 
     let mut ssid = String::from("OPPO Find X7 Ultra SatelliteEdit");
     let mut is_hidden = true;
+    let mut wifi7_enabled = true;
     if let Ok(conf_out) = executor.exec("cat /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf 2>/dev/null") {
         if conf_out.success() {
             for line in conf_out.stdout.lines() {
@@ -451,6 +453,8 @@ pub fn query_standalone_6g_status(executor: &dyn PrivilegeExecutor) -> Option<Ho
                     }
                 } else if trimmed.starts_with("ignore_broadcast_ssid=0") {
                     is_hidden = false;
+                } else if trimmed.starts_with("ieee80211be=0") {
+                    wifi7_enabled = false;
                 }
             }
         }
@@ -466,13 +470,14 @@ pub fn query_standalone_6g_status(executor: &dyn PrivilegeExecutor) -> Option<Ho
         frequency,
         channel,
         security: Some(Security::Wpa3Sae),
-        reported_standard: Some(8),
-        wifi7_requested: true,
+        reported_standard: Some(if wifi7_enabled { 8 } else { 6 }),
+        wifi6_requested: Some(true),
+        wifi7_requested: wifi7_enabled,
         ap_instance_count: 1,
         phy_rate_is_estimate: true,
-        wifi7: true,
+        wifi7: wifi7_enabled,
         wifi6: true,
-        phy_rate_mbps: bandwidth.phy_rate_mbps(true),
+        phy_rate_mbps: bandwidth.phy_rate_mbps(wifi7_enabled),
     })
 }
 

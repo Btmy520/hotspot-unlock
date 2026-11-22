@@ -61,4 +61,9 @@
     <string name="ui_settings_restart_on_save_hint">保存射频或安全配置时，若热点正在运行则自动重启热点以应用新设置</string>
     <string name="ui_config_save_settings">保存设置</string>
     <string name="ui_config_save_and_restart_hotspot">保存并重启热点</string>
+    <string name="ui_home_cancel_startup">中止启动并停止热点</string>
+    <string name="ui_home_starting_cancel_hint">启动过程中可随时点击停止按钮结束</string>
+    <string name="ui_control_cancelling">正在中止启动并停止热点…</string>
+    <string name="ui_control_cancelled_disconnected">已中止启动，但特权通道已断开，请刷新状态或重新授权。</string>
+    <string name="ui_control_apply_mismatch_banner">请求参数未完全生效：%1$s</string>
 </resources>

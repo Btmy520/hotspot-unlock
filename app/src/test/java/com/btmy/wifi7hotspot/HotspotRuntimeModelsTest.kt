@@ -125,7 +125,7 @@ class HotspotRuntimeModelsTest {
             ssidBroadcast = false,
         )
         assertEquals(
-            "/data/local/tmp/wifi7core apply --band 6g --width 320 --channel 5 --sec wpa3 --be true --lang zh --hidden-ssid true",
+            "/data/local/tmp/wifi7core apply --band 6g --width 320 --channel 5 --sec wpa3 --ax true --be true --lang zh --hidden-ssid true",
             wifi7SixG.buildApplyCommand("zh"),
         )
 
@@ -137,9 +137,31 @@ class HotspotRuntimeModelsTest {
 
         val wifi6Broadcast = fallback.selectWifiGeneration(WifiGeneration.WIFI_6).selectSsidBroadcast(true)
         assertEquals(
-            "/data/local/tmp/wifi7core apply --band 5g --width 160 --channel 0 --sec wpa3 --be false --lang en --hidden-ssid false",
+            "/data/local/tmp/wifi7core apply --band 5g --width 160 --channel 0 --sec wpa3 --ax true --be false --lang en --hidden-ssid false",
             wifi6Broadcast.buildApplyCommand("en"),
         )
+
+        val wifi5Hidden = wifi6Broadcast.selectWifiGeneration(WifiGeneration.WIFI_5)
+            .selectBandwidth(80)
+            .selectSsidBroadcast(false)
+        assertEquals(
+            "/data/local/tmp/wifi7core apply --band 5g --width 80 --channel 0 --sec wpa3 --ax false --be false --lang zh --hidden-ssid true",
+            wifi5Hidden.buildApplyCommand("zh"),
+        )
+    }
+
+    @Test fun sanitizeControlOutputLineStripsTagsAndRedactsSecrets() {
+        assertEquals(
+            "Firmware settled on 80 MHz",
+            sanitizeControlOutputLine("[!] Firmware settled on 80 MHz"),
+        )
+        assertEquals(
+            "Waiting for CSA channel switch",
+            sanitizeControlOutputLine("[*] Waiting for CSA channel switch"),
+        )
+        assertNull(sanitizeControlOutputLine("[*] passphrase=secret"))
+        assertNull(sanitizeControlOutputLine("plain unprefixed line"))
+        assertNull(sanitizeControlOutputLine("   "))
     }
 
     @Test fun observedProtocolPrefersVerifiedClientOverFrameworkStandard() {
@@ -161,20 +183,27 @@ class HotspotRuntimeModelsTest {
               "bandwidth_mhz": 160,
               "frequency": 5180,
               "channel": 36,
-              "security": "wpa3"
+              "security": "wpa3",
+              "reported_standard": 6,
+              "wifi6_requested": true,
+              "wifi7_requested": true
             }
             """.trimIndent(),
         )!!
         val matchingAuto = RadioDraftState(
+            wifiGeneration = WifiGeneration.WIFI_7,
             band = RadioConfig.Band.BAND_5G,
             primaryChannel = 0,
             bandwidthMhz = 160,
             security = RadioConfig.Security.WPA3_SAE,
             ssidBroadcast = true,
         )
+        // PHY120 reports wifiStandard=6 even when Wi-Fi 7 (802.11be) is requested; must not false-positive.
         assertFalse(running5g.differsFromDraft(matchingAuto))
-        // Framework SoftAP does not report real hidden state, so 5 GHz hidden toggle must not false-positive.
-        assertFalse(running5g.differsFromDraft(matchingAuto.selectSsidBroadcast(false)))
+        // Toggling hidden SSID or Wi-Fi generation on 5 GHz now accurately requires restart.
+        assertTrue(running5g.differsFromDraft(matchingAuto.selectSsidBroadcast(false)))
+        assertTrue(running5g.differsFromDraft(matchingAuto.selectWifiGeneration(WifiGeneration.WIFI_6)))
+        assertTrue(running5g.differsFromDraft(matchingAuto.selectWifiGeneration(WifiGeneration.WIFI_5)))
         // Changing width, locked channel, band, or security requires hotspot restart.
         assertTrue(running5g.differsFromDraft(matchingAuto.selectBandwidth(80)))
         assertTrue(running5g.differsFromDraft(matchingAuto.selectChannel(149)))

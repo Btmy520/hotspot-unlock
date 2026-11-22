@@ -116,6 +116,7 @@ data class HotspotLiveBindings(
     val snackbarMessage: String?,
     val snackbarVersion: Int,
     val onToggleHotspot: (RadioDraftState) -> Unit,
+    val onCancelStartup: () -> Unit = {},
     val onSaveOnly: (RadioDraftState) -> Unit,
     val onSaveAndRestartRadio: (RadioDraftState) -> Unit,
     val onSelectPrivilege: (PrivilegeState.Backend) -> Unit,
@@ -214,7 +215,8 @@ fun HotspotApp(
     val isPrivilegeChecking = liveBindings?.privilegeState?.availability == PrivilegeState.Availability.CHECKING
     val hasPendingChanges = !radioDraft.hasSameConfigAs(savedDraft)
     val mismatchSignature = remember(liveBindings?.runningConfigKey, radioDraft) {
-        "${liveBindings?.runningConfigKey}|${radioDraft.band.key}:${radioDraft.primaryChannel}:${radioDraft.bandwidthMhz}:${radioDraft.security.key}:${radioDraft.ssidBroadcast}"
+        "${liveBindings?.runningConfigKey}|${radioDraft.wifiGeneration.key}:${radioDraft.band.key}:" +
+            "${radioDraft.primaryChannel}:${radioDraft.bandwidthMhz}:${radioDraft.security.key}:${radioDraft.ssidBroadcast}"
     }
     val needsRuntimeRestart = (liveBindings?.runningConfigDiffers == true) &&
         dismissedMismatchSignature != mismatchSignature
@@ -401,15 +403,34 @@ fun HotspotApp(
                         effectiveState == SignalState.Running ||
                         effectiveState == SignalState.Starting ||
                         effectiveState == SignalState.Stopping
+                    val canCancelStartup = RadioDraftPolicy.canCancelStartup(
+                        isStarting = effectiveState == SignalState.Starting,
+                        isCancelling = false,
+                    )
+                    val fabEnabled = RadioDraftPolicy.isActionFabEnabled(
+                        isBusy = isBusy,
+                        isStarting = effectiveState == SignalState.Starting,
+                        isCancelling = false,
+                    )
                     HotspotActionFab(
                         active = effectiveState == SignalState.Running ||
                             effectiveState == SignalState.Starting ||
                             effectiveState == SignalState.Stopping,
                         visible = showActionFab,
-                        actionLabel = stringResource(effectiveState.action),
+                        actionLabel = stringResource(
+                            if (canCancelStartup) R.string.ui_home_cancel_startup else effectiveState.action,
+                        ),
                         stateLabel = stringResource(effectiveState.label),
-                        enabled = !isBusy,
+                        enabled = fabEnabled,
                         onClick = {
+                            if (canCancelStartup) {
+                                if (liveBindings != null) {
+                                    liveBindings.onCancelStartup()
+                                } else {
+                                    previewRestartPhase = null
+                                }
+                                return@HotspotActionFab
+                            }
                             val needsRegulatoryPrompt = RadioDraftPolicy.shouldPromptSixGhzRegulatoryStart(
                                 band = radioDraft.band,
                                 isActiveOrBusy = isActiveOrBusy,

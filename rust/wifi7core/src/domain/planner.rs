@@ -52,7 +52,7 @@ mod tests {
             bandwidth: Bandwidth::W160,
             channel: None,
             security: Security::Wpa3Sae,
-            wifi7: true,
+            ..RadioProfile::default()
         };
         assert_eq!(ChannelPlanner::plan(&profile), channel::BAND5_160M);
     }
@@ -65,6 +65,7 @@ mod tests {
             channel: Some(6),
             security: Security::Wpa2Psk,
             wifi7: false,
+            ..RadioProfile::default()
         };
         assert_eq!(ChannelPlanner::plan(&profile), channel::BAND2G4_ALL);
     }
@@ -76,7 +77,7 @@ mod tests {
             bandwidth: Bandwidth::W320,
             channel: None,
             security: Security::Wpa3Sae,
-            wifi7: true,
+            ..RadioProfile::default()
         };
         assert_eq!(ChannelPlanner::plan(&profile), channel::BAND6G_WIDE);
     }

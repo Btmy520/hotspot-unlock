@@ -8,9 +8,13 @@ use crate::status::HotspotState;
 
 use super::OrchestratorError;
 
-// Fits inside the Android command deadline, while allowing asynchronous AP startup.
-const STARTUP_TIMEOUT: Duration = Duration::from_secs(90);
-const SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
+// Fits inside the Android command deadline while allowing asynchronous AP startup
+// without stalling 90 s when firmware has already settled on a downgraded radio.
+const STARTUP_TIMEOUT: Duration = Duration::from_secs(25);
+const SAMPLE_INTERVAL: Duration = Duration::from_millis(500);
+// 12 consecutive identical mismatched running snapshots (~6 s) indicate firmware
+// has settled on a fallback width/channel rather than still booting.
+const STABLE_MISMATCH_SAMPLES: usize = 12;
 
 fn matches_request(profile: RadioProfile, state: &HotspotState) -> bool {
     state.is_running
@@ -42,6 +46,8 @@ fn verify_samples(
 ) -> Result<HotspotState, OrchestratorError> {
     let deadline = Instant::now() + timeout;
     let mut previous_match = None;
+    let mut previous_mismatch = None;
+    let mut mismatch_streak = 0usize;
     loop {
         let state = query()?;
         if matches_request(profile, &state) {
@@ -50,8 +56,38 @@ fn verify_samples(
                 return Ok(state);
             }
             previous_match = Some(radio);
+            previous_mismatch = None;
+            mismatch_streak = 0;
         } else {
             previous_match = None;
+            if state.is_running && state.ap_instance_count == 1 && state.frequency > 0 {
+                let observed = (state.band, state.frequency, state.bandwidth_mhz);
+                if previous_mismatch == Some(observed) {
+                    mismatch_streak += 1;
+                } else {
+                    previous_mismatch = Some(observed);
+                    mismatch_streak = 1;
+                }
+                if mismatch_streak >= STABLE_MISMATCH_SAMPLES {
+                    let actual_band = state.band.map_or("?", crate::domain::Band::key);
+                    let actual_width = state
+                        .bandwidth_mhz
+                        .map_or_else(|| "?".to_string(), |w| format!("{w} MHz"));
+                    return Err(OrchestratorError::RadioVerification(format!(
+                        "Firmware settled on {actual_band} ch {} / {actual_width} instead of requested {} / ch {:?} / {} MHz / 固件实际稳定运行于 {actual_band} 信道 {} / {actual_width}（与请求的 {} / {} MHz 不符）",
+                        state.channel,
+                        profile.band.key(),
+                        profile.channel,
+                        profile.bandwidth.mhz(),
+                        state.channel,
+                        profile.band.key(),
+                        profile.bandwidth.mhz(),
+                    )));
+                }
+            } else {
+                previous_mismatch = None;
+                mismatch_streak = 0;
+            }
         }
         if Instant::now() >= deadline {
             return Err(OrchestratorError::RadioVerification(format!(
@@ -130,5 +166,21 @@ mod tests {
         };
         let result = verify_samples(profile, || Ok(running(44, 160)), || {}, Duration::ZERO);
         assert!(matches!(result, Err(OrchestratorError::RadioVerification(_))));
+    }
+
+    #[test]
+    fn stable_width_downgrade_fails_fast_without_waiting_for_full_timeout() {
+        let mut samples = 0usize;
+        let result = verify_samples(
+            RadioProfile::default(),
+            || {
+                samples += 1;
+                Ok(running(40, 80))
+            },
+            || {},
+            Duration::from_secs(60),
+        );
+        assert!(matches!(result, Err(OrchestratorError::RadioVerification(_))));
+        assert_eq!(samples, STABLE_MISMATCH_SAMPLES);
     }
 }

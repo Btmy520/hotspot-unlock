@@ -4,6 +4,7 @@
 //! 零 ART 开销原生 ELF 执行，支持本机 Shizuku/UID 2000 执行与 PC 端 ADB 远程驱动。
 
 use std::error::Error;
+use std::io::Write;
 use std::process::ExitCode;
 use std::str::FromStr;
 
@@ -116,6 +117,16 @@ struct ApplyArgs {
     /// Security: open | wpa2 | `wpa2_wpa3` | wpa3
     #[arg(short, long, visible_alias = "security", default_value = "wpa3")]
     sec: String,
+
+    /// 是否开启 Wi-Fi 6 (802.11ax)
+    #[arg(
+        long,
+        num_args = 0..=1,
+        default_missing_value = "true",
+        default_value = "true",
+        action = clap::ArgAction::Set
+    )]
+    ax: bool,
 
     /// 是否开启 Wi-Fi 7 (802.11be)
     #[arg(
@@ -405,12 +416,15 @@ fn run_apply(args: &ApplyArgs, lang: Lang, executor: &dyn PrivilegeExecutor) -> 
         Some(args.channel)
     };
 
+    let hidden = args.hidden_ssid.unwrap_or(false);
     let profile = RadioProfile {
         band,
         bandwidth,
         channel,
         security,
+        wifi6: args.ax,
         wifi7: args.be,
+        hidden_ssid: hidden,
     };
 
     println!(
@@ -425,15 +439,15 @@ fn run_apply(args: &ApplyArgs, lang: Lang, executor: &dyn PrivilegeExecutor) -> 
     );
 
     println!("{}", lang.msg(MsgKey::StartingTethering));
+    let _ = std::io::stdout().flush();
 
-    let hidden = args.hidden_ssid.unwrap_or(false);
     let summary = if profile.band == Band::B6G && wifi7core::orchestrator::standalone_6g::is_supported(executor) {
         let normalized = profile.normalized();
         normalized.validate().map_err(|errors| format!("{errors:?}"))?;
         wifi7core::orchestrator::standalone_6g::start_standalone_6g(
             &normalized,
             args.pass.clone(),
-            hidden,
+            normalized.hidden_ssid,
             executor,
         )?
     } else {
@@ -661,7 +675,9 @@ fn run_channels(args: &ChannelsArgs, executor: &dyn PrivilegeExecutor) -> Result
         bandwidth,
         channel: None,
         security: Security::Wpa3Sae,
+        wifi6: true,
         wifi7: true,
+        hidden_ssid: false,
     };
 
     profile.validate().map_err(|errors| format!("{errors:?}"))?;
@@ -811,6 +827,40 @@ mod security_cli_tests {
             };
             assert_eq!(Security::from_key(&options.sec), Some(expected));
         }
+    }
+
+    #[test]
+    fn ax_be_and_hidden_ssid_flags_parse_explicit_booleans() {
+        let wifi5 = Cli::try_parse_from([
+            "wifi7core",
+            "apply",
+            "--band",
+            "5g",
+            "--width",
+            "80",
+            "--ax",
+            "false",
+            "--be",
+            "false",
+            "--hidden-ssid",
+            "true",
+        ])
+        .expect("wifi5 apply flags");
+        let Commands::Apply(options) = wifi5.command else {
+            panic!("apply expected")
+        };
+        assert!(!options.ax);
+        assert!(!options.be);
+        assert_eq!(options.hidden_ssid, Some(true));
+
+        let legacy = Cli::try_parse_from(["wifi7core", "apply", "--band", "5g", "--be", "false"])
+            .expect("legacy flags without --ax");
+        let Commands::Apply(legacy_opts) = legacy.command else {
+            panic!("apply expected")
+        };
+        assert!(legacy_opts.ax);
+        assert!(!legacy_opts.be);
+        assert_eq!(legacy_opts.hidden_ssid, None);
     }
 }
 

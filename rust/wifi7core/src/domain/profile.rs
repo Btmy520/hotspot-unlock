@@ -46,8 +46,12 @@ pub struct RadioProfile {
     pub channel: Option<u8>,
     /// 安全认证模式
     pub security: Security,
-    /// 是否启用 802.11be（Wi-Fi 7）；802.11ax（Wi-Fi 6）始终开启
+    /// 是否启用 802.11ax（Wi-Fi 6）；启用 Wi-Fi 7 或 6 GHz 时自动为 true
+    pub wifi6: bool,
+    /// 是否启用 802.11be（Wi-Fi 7）
     pub wifi7: bool,
+    /// 是否隐藏广播 SSID (Hidden SSID)
+    pub hidden_ssid: bool,
 }
 
 /// 配置校验错误（类型化，替代旧代码的静默修正与散落 Toast）。
@@ -86,7 +90,7 @@ pub enum ValidationError {
 }
 
 impl Default for RadioProfile {
-    /// 默认档案 = CLI 旧默认值：`--band 5g --width 160 --channel 0 --sec wpa3 --be true`。
+    /// 默认档案 = CLI 旧默认值：`--band 5g --width 160 --channel 0 --sec wpa3 --ax true --be true`。
     /// （UI 同样默认自动；明确选择会显式传参。）
     fn default() -> Self {
         Self {
@@ -94,7 +98,9 @@ impl Default for RadioProfile {
             bandwidth: Bandwidth::W160,
             channel: None,
             security: Security::Wpa3Sae,
+            wifi6: true,
             wifi7: true,
+            hidden_ssid: false,
         }
     }
 }
@@ -131,7 +137,12 @@ impl RadioProfile {
             Band::B6G => Security::Wpa3Sae,
             _ => self.security,
         };
-        Self { security, ..self }
+        let wifi6 = self.wifi6 || self.wifi7 || self.band == Band::B6G;
+        Self {
+            security,
+            wifi6,
+            ..self
+        }
     }
 
     /// 校验档案硬约束。
@@ -206,8 +217,42 @@ mod tests {
         assert_eq!(p.bandwidth, Bandwidth::W160);
         assert_eq!(p.channel, None);
         assert_eq!(p.security, Security::Wpa3Sae);
+        assert!(p.wifi6);
         assert!(p.wifi7);
+        assert!(!p.hidden_ssid);
         assert!(p.validate().is_ok());
+    }
+
+    #[test]
+    fn normalize_enforces_wifi6_for_wifi7_and_6g_while_allowing_wifi5() {
+        let wifi5 = RadioProfile {
+            band: Band::B5G,
+            wifi6: false,
+            wifi7: false,
+            ..RadioProfile::default()
+        }
+        .normalized();
+        assert!(!wifi5.wifi6);
+        assert!(!wifi5.wifi7);
+
+        let wifi7 = RadioProfile {
+            band: Band::B5G,
+            wifi6: false,
+            wifi7: true,
+            ..RadioProfile::default()
+        }
+        .normalized();
+        assert!(wifi7.wifi6);
+        assert!(wifi7.wifi7);
+
+        let six_g = RadioProfile {
+            band: Band::B6G,
+            wifi6: false,
+            wifi7: false,
+            ..RadioProfile::default()
+        }
+        .normalized();
+        assert!(six_g.wifi6);
     }
 
     #[test]

@@ -16,6 +16,8 @@ internal data class RuntimeHotspotStatus(
     val securityKey: String?,
     val security: RadioConfig.Security?,
     val reportedStandard: Int?,
+    val wifi6Requested: Boolean? = null,
+    val wifi7Requested: Boolean? = null,
     val phyRateMbps: Int?,
     val phyRateIsEstimate: Boolean,
 ) {
@@ -31,8 +33,11 @@ internal data class RuntimeHotspotStatus(
             channel != draft.primaryChannel
         ) return true
         if (security != null && security != draft.security) return true
-        // Standalone 6 GHz reports real hostapd hidden-SSID state; framework SoftAP dumpsys does not.
-        if (band == RadioConfig.Band.BAND_6G && isHidden != !draft.ssidBroadcast) return true
+        if (isHidden != !draft.ssidBroadcast) return true
+        val desiredWifi7 = draft.wifiGeneration == WifiGeneration.WIFI_7
+        val desiredWifi6 = draft.wifiGeneration != WifiGeneration.WIFI_5
+        if (wifi7Requested != null && wifi7Requested != desiredWifi7) return true
+        if (wifi6Requested != null && wifi6Requested != desiredWifi6) return true
         return false
     }
 }
@@ -71,6 +76,8 @@ internal fun parseStatusJson(raw: String?): RuntimeHotspotStatus? {
     val securityKey = (root["security"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
     val security = securityKey?.let { RadioConfig.Security.fromKey(it) }
     val reportedStandard = (root["reported_standard"] as? Long)?.toInt()
+    val wifi6Requested = root["wifi6_requested"] as? Boolean
+    val wifi7Requested = root["wifi7_requested"] as? Boolean
     val phyRateMbps = (root["phy_rate_mbps"] as? Long)?.toInt()?.takeIf { it > 0 }
     val phyRateIsEstimate = root["phy_rate_is_estimate"] as? Boolean ?: true
     return RuntimeHotspotStatus(
@@ -84,9 +91,30 @@ internal fun parseStatusJson(raw: String?): RuntimeHotspotStatus? {
         securityKey = securityKey,
         security = security,
         reportedStandard = reportedStandard,
+        wifi6Requested = wifi6Requested,
+        wifi7Requested = wifi7Requested,
         phyRateMbps = phyRateMbps,
         phyRateIsEstimate = phyRateIsEstimate,
     )
+}
+
+/** Strips CLI tags from a wifi7core status/error line while excluding any credential-bearing text. */
+internal fun sanitizeControlOutputLine(raw: String?): String? {
+    val trimmed = raw?.trim().orEmpty()
+    if (trimmed.isEmpty()) return null
+    val lower = trimmed.lowercase()
+    if (lower.contains("passphrase") || lower.contains("sae_password") || lower.contains("password")) {
+        return null
+    }
+    val cleaned = when {
+        trimmed.startsWith("[!]") -> trimmed.removePrefix("[!]").trim()
+        trimmed.startsWith("[*]") -> trimmed.removePrefix("[*]").trim()
+        trimmed.startsWith("[OK]") -> trimmed.removePrefix("[OK]").trim()
+        trimmed.startsWith("->") -> trimmed.removePrefix("->").trim()
+        else -> return null
+    }
+    if (cleaned.isEmpty()) return null
+    return if (cleaned.length <= 240) cleaned else cleaned.take(237) + "..."
 }
 
 /** Parses `wifi7core clients --json` matching MainActivity's strict schema checks. */

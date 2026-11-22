@@ -86,6 +86,18 @@ public final class ControlOperationState {
         return true;
     }
 
+    /** Explicitly cancels an in-flight operation requested by the user, invalidating stale callbacks. */
+    public boolean cancel(long now) {
+        if (!busy) return false;
+        token++;
+        outcome = Outcome.NONE;
+        failure = Failure.NONE;
+        readback = StopReadback.NONE;
+        confirmationLost = false;
+        finish(now);
+        return true;
+    }
+
     private void finish(long now) {
         busy = false;
         phase = Phase.FINISHED;

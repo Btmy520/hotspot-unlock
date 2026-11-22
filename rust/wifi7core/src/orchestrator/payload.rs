@@ -56,6 +56,10 @@ pub enum BridgeRequest {
     },
 }
 
+const fn default_true() -> bool {
+    true
+}
+
 /// 热点启动参数负载。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApplyPayload {
@@ -69,8 +73,14 @@ pub struct ApplyPayload {
     pub channel: u8,
     /// 安全加密类型代号（AOSP `SoftApConfiguration.SECURITY_TYPE_*` 常量）
     pub security: u8,
+    /// 是否开启 802.11ax（Wi-Fi 6）
+    #[serde(default = "default_true")]
+    pub wifi6: bool,
     /// 是否开启 802.11be（Wi-Fi 7）
     pub wifi7: bool,
+    /// 是否隐藏广播 SSID
+    #[serde(default)]
+    pub hidden_ssid: bool,
     /// 热点密码；`None` 表示由 Java 侧沿用系统现有密码或默认密码
     pub passphrase: Option<String>,
 }
@@ -117,7 +127,9 @@ impl ApplyPayload {
             allowed_acs_channels: allowed,
             channel,
             security: profile.security.aosp_id(),
+            wifi6: profile.wifi6 || profile.wifi7,
             wifi7: profile.wifi7,
+            hidden_ssid: profile.hidden_ssid,
             passphrase,
         })
     }
@@ -177,7 +189,9 @@ mod tests {
             bandwidth: Bandwidth::W160,
             channel: None,
             security: Security::Wpa3Sae,
+            wifi6: true,
             wifi7: true,
+            hidden_ssid: true,
         };
         let payload = ApplyPayload::from_profile(&profile, &[36, 40, 44, 48], Some("12345678".to_string()))
             .expect("valid payload");
@@ -188,8 +202,26 @@ mod tests {
         assert!(json.contains(r#""band":2"#));
         assert!(json.contains(r#""bandwidth":6"#));
         assert!(json.contains(r#""allowed_acs_channels":[36,40,44,48]"#));
+        assert!(json.contains(r#""wifi6":true"#));
         assert!(json.contains(r#""wifi7":true"#));
+        assert!(json.contains(r#""hidden_ssid":true"#));
         assert!(!json.contains(r#""bands""#));
+
+        let wifi5_profile = RadioProfile {
+            band: Band::B5G,
+            bandwidth: Bandwidth::W80,
+            channel: None,
+            security: Security::Wpa2Psk,
+            wifi6: false,
+            wifi7: false,
+            hidden_ssid: false,
+        };
+        let wifi5_payload =
+            ApplyPayload::from_profile(&wifi5_profile, &[36, 40, 44, 48], None).expect("wifi5 payload");
+        let wifi5_json = serde_json::to_string(&BridgeRequest::Apply(wifi5_payload)).expect("serialize wifi5");
+        assert!(wifi5_json.contains(r#""wifi6":false"#));
+        assert!(wifi5_json.contains(r#""wifi7":false"#));
+        assert!(wifi5_json.contains(r#""hidden_ssid":false"#));
     }
 
     #[test]

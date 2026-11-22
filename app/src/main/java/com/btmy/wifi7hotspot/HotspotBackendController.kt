@@ -56,7 +56,10 @@ internal class HotspotBackendController(private val activity: Activity) {
 
     private var selectedPeer by mutableStateOf<HotspotCardState.Peer?>(null)
     private var operationInProgress by mutableStateOf(false)
+    private var cancellingStartup by mutableStateOf(false)
     private var restartingActiveHotspot by mutableStateOf(false)
+    private var liveCommandDetail by mutableStateOf<String?>(null)
+    private var lastFailureDetail by mutableStateOf<String?>(null)
     private var controlSnapshot by mutableStateOf(readControlSnapshot())
     private var controlClockMs by mutableLongStateOf(SystemClock.elapsedRealtime())
     private var currentDraft by mutableStateOf(RadioDraftStore.load(activity))
@@ -66,14 +69,16 @@ internal class HotspotBackendController(private val activity: Activity) {
 
     private var isForeground = false
     private var isDeployed = false
+    private var deployedForBackend: PrivilegeState.Backend? = null
+    private var assetCheckInProgress = false
     private var isWatchdogStarted = false
     private var statusQueryInProgress = false
     private var statusQueryGeneration = 0L
     private var channelQueryGeneration = 0L
     private var channelProfileKey: String? = null
     private var pendingChannelProfileKey: String? = null
-    private var lastDraftBand = RadioConfig.Band.BAND_5G
-    private var lastDraftWidth = 160
+    private var lastDraftBand = currentDraft.band
+    private var lastDraftWidth = currentDraft.bandwidthMhz
     private var clientQueryInProgress = false
     private var clientQueryGeneration = 0L
     private var lastClientRequestMs = 0L
@@ -184,7 +189,7 @@ internal class HotspotBackendController(private val activity: Activity) {
         }
     }
 
-    fun isBusy(): Boolean = operationInProgress || CONTROL.isBusy()
+    fun isBusy(): Boolean = operationInProgress || cancellingStartup || CONTROL.isBusy()
 
     fun selectPrivilegeBackend(backend: PrivilegeState.Backend) {
         if (isBusy()) return
@@ -281,12 +286,43 @@ internal class HotspotBackendController(private val activity: Activity) {
         ensureDeployedAndRun(command = command, kind = ControlOperationState.Kind.APPLY)
     }
 
+    /** Immediately aborts an in-flight hotspot startup, kills any lingering apply process, and stops SoftAP. */
+    fun cancelStartupAndStop() {
+        if (cancellingStartup || !isBusy() || CONTROL.kind() == ControlOperationState.Kind.STOP) return
+        val now = SystemClock.elapsedRealtime()
+        CONTROL.cancel(now)
+        cancellingStartup = true
+        operationInProgress = false
+        restartingActiveHotspot = false
+        liveCommandDetail = null
+        lastFailureDetail = null
+        syncControlSnapshot()
+        controlClockMs = now
+        invalidateRuntimeSnapshot()
+        clearClientTelemetry(HotspotCardState.Status.EXPIRED)
+        ShellUtils.cancelActiveAndReconnect { reconnected ->
+            if (activity.isDestroyed) return@cancelActiveAndReconnect
+            cancellingStartup = false
+            applyPrivilegeState(reconnected)
+            if (!reconnected.isReady) {
+                postFeedback(activity.getString(R.string.ui_control_cancelled_disconnected))
+                return@cancelActiveAndReconnect
+            }
+            val stopCmd = LanguageSettings.coreCommand(activity, "stop")
+            val cancelAndStop = "pkill -TERM -f '/data/local/tmp/wifi7core apply' 2>/dev/null || true; " +
+                "pkill -TERM -f 'binderbridge\\.Main.*apply' 2>/dev/null || true; $stopCmd"
+            ensureDeployedAndRun(command = cancelAndStop, kind = ControlOperationState.Kind.STOP)
+        }
+    }
+
     fun buildLiveBindings(): HotspotLiveBindings {
         val liveSample = buildLiveHomeSample(controlClockMs)
         val activeStatus = runtimeStatus
         val runningDiffers = !isBusy() && (activeStatus?.differsFromDraft(currentDraft) == true)
         val runtimeKey = if (activeStatus?.isRunning == true) {
-            "${activeStatus.band?.key}:${activeStatus.channel}:${activeStatus.bandwidthMhz}:${activeStatus.securityKey}:${activeStatus.isHidden}"
+            "${activeStatus.band?.key}:${activeStatus.channel}:${activeStatus.bandwidthMhz}:" +
+                "${activeStatus.securityKey}:${activeStatus.isHidden}:" +
+                "${activeStatus.wifi6Requested}:${activeStatus.wifi7Requested}"
         } else {
             ""
         }
@@ -304,6 +340,7 @@ internal class HotspotBackendController(private val activity: Activity) {
             snackbarMessage = snackbarMessage,
             snackbarVersion = snackbarVersion,
             onToggleHotspot = ::onPrimaryHotspotAction,
+            onCancelStartup = ::cancelStartupAndStop,
             onSaveOnly = ::saveDraftOnly,
             onSaveAndRestartRadio = ::saveAndRestartRadio,
             onSelectPrivilege = ::selectPrivilegeBackend,
@@ -322,6 +359,14 @@ internal class HotspotBackendController(private val activity: Activity) {
         val kind = snap.kind
         val elapsedSec = CONTROL.elapsedSeconds(nowMs)
 
+        if (cancellingStartup) {
+            return HomeSample(
+                state = SignalState.Stopping,
+                statusDetail = activity.getString(R.string.ui_control_cancelling),
+                isPreviewSample = false,
+            )
+        }
+
         if (busy) {
             val state = if (kind == ControlOperationState.Kind.STOP) SignalState.Stopping else SignalState.Starting
             val phaseText = when {
@@ -332,9 +377,16 @@ internal class HotspotBackendController(private val activity: Activity) {
                 else -> activity.getString(R.string.control_stopping)
             }
             val elapsedText = activity.getString(R.string.control_elapsed, elapsedSec)
+            val detail = if (state == SignalState.Starting) {
+                val progressNote = liveCommandDetail
+                    ?: activity.getString(R.string.ui_home_starting_cancel_hint)
+                "$phaseText · $elapsedText\n$progressNote"
+            } else {
+                "$phaseText · $elapsedText"
+            }
             return HomeSample(
                 state = state,
-                statusDetail = "$phaseText · $elapsedText",
+                statusDetail = detail,
                 isPreviewSample = false,
             )
         }
@@ -390,6 +442,13 @@ internal class HotspotBackendController(private val activity: Activity) {
             ) {
                 activity.getString(R.string.control_stop_still_running)
             } else null
+            val applyMismatchDetail = if (
+                kind == ControlOperationState.Kind.APPLY &&
+                outcome == ControlOperationState.Outcome.COMMAND_FAILED &&
+                !lastFailureDetail.isNullOrBlank()
+            ) {
+                activity.getString(R.string.ui_control_apply_mismatch_banner, lastFailureDetail)
+            } else null
 
             return HomeSample(
                 state = SignalState.Running,
@@ -404,7 +463,7 @@ internal class HotspotBackendController(private val activity: Activity) {
                 securityLabel = securityLabel,
                 ssid = status.ssid,
                 isHiddenSsid = status.isHidden,
-                statusDetail = stopStillRunningDetail,
+                statusDetail = stopStillRunningDetail ?: applyMismatchDetail,
                 rateLabel = rateLabel,
                 frequencyMhz = status.frequencyMhz,
                 protocolEvidence = protocolEvidence,
@@ -415,8 +474,11 @@ internal class HotspotBackendController(private val activity: Activity) {
 
         val controlErrorDetail = when (outcome) {
             ControlOperationState.Outcome.PREPARATION_FAILED -> activity.getString(R.string.control_preparation_failed)
-            ControlOperationState.Outcome.COMMAND_FAILED ->
-                activity.getString(R.string.control_exit_failed, snap.exitCode)
+            ControlOperationState.Outcome.COMMAND_FAILED -> {
+                val base = activity.getString(R.string.control_exit_failed, snap.exitCode)
+                val detail = lastFailureDetail
+                if (!detail.isNullOrBlank()) "$base\n$detail" else base
+            }
             ControlOperationState.Outcome.UNCONFIRMED -> activity.getString(
                 if (snap.failure == ControlOperationState.Failure.TIMEOUT) R.string.control_timeout
                 else R.string.control_unconfirmed,
@@ -479,11 +541,15 @@ internal class HotspotBackendController(private val activity: Activity) {
             deviceChannels = null
             channelHint = null
             clearClientTelemetry(HotspotCardState.Status.ROOT_REQUIRED)
-            isDeployed = false
+            // Keep deployed flag when reconnecting the exact same privilege backend after cancel.
+            isDeployed = state.isReady && deployedForBackend == state.backend
+            assetCheckInProgress = false
             isWatchdogStarted = false
             statusQueryGeneration++
             statusQueryInProgress = false
-            operationInProgress = false
+            if (!cancellingStartup) {
+                operationInProgress = false
+            }
             invalidateRuntimeSnapshot()
             if (state.uid != PrivilegeState.ROOT_UID || !state.isReady) {
                 privilegedRfChip = null
@@ -515,6 +581,8 @@ internal class HotspotBackendController(private val activity: Activity) {
         applyPrivilegeState(expected)
         if (!expected.isReady || isBusy()) return
         operationInProgress = true
+        liveCommandDetail = null
+        lastFailureDetail = null
         val request = CONTROL.begin(kind, expected, SystemClock.elapsedRealtime(), !isDeployed)
         syncControlSnapshot()
         controlClockMs = SystemClock.elapsedRealtime()
@@ -542,6 +610,7 @@ internal class HotspotBackendController(private val activity: Activity) {
                 }
                 if (!activity.isDestroyed) {
                     isDeployed = true
+                    deployedForBackend = expected.backend
                 }
                 ensureWatchdogRunning(expected)
                 runControlCommand(command, kind, request)
@@ -556,7 +625,10 @@ internal class HotspotBackendController(private val activity: Activity) {
                     SystemClock.elapsedRealtime(),
                 )
                 syncControlSnapshot()
-                if (!activity.isDestroyed) isDeployed = false
+                if (!activity.isDestroyed) {
+                    isDeployed = false
+                    deployedForBackend = null
+                }
                 finishControlUi(refreshAfter = false)
             }
         })
@@ -569,7 +641,15 @@ internal class HotspotBackendController(private val activity: Activity) {
             ShellUtils.COMMAND_TIMEOUT_MS
         }
         ShellUtils.runCommand(command, timeout, object : ShellUtils.OutputCallback {
-            override fun onLine(line: String) = Unit
+            override fun onLine(line: String) {
+                if (!CONTROL.owns(request) || activity.isDestroyed) return
+                val cleaned = sanitizeControlOutputLine(line) ?: return
+                if (line.trimStart().startsWith("[!]")) {
+                    lastFailureDetail = cleaned
+                }
+                liveCommandDetail = cleaned
+            }
+
             override fun onFinished(exitCode: Int) {
                 if (!CONTROL.completed(
                         request,
@@ -579,6 +659,9 @@ internal class HotspotBackendController(private val activity: Activity) {
                     )
                 ) return
                 syncControlSnapshot()
+                if (exitCode != 0 && kind == ControlOperationState.Kind.APPLY) {
+                    lastFailureDetail?.let(::postFeedback)
+                }
                 finishControlUi(refreshAfter = true)
             }
 
@@ -607,6 +690,7 @@ internal class HotspotBackendController(private val activity: Activity) {
         if (activity.isDestroyed) return
         operationInProgress = false
         restartingActiveHotspot = false
+        liveCommandDetail = null
         applyPrivilegeState(ShellUtils.getPrivilegeState())
         if (refreshAfter && isForeground) {
             queryStatus()
@@ -644,10 +728,14 @@ internal class HotspotBackendController(private val activity: Activity) {
     }
 
     private fun queryStatus() {
-        if (activity.isDestroyed || !isForeground || isBusy() || statusQueryInProgress) return
+        if (activity.isDestroyed || !isForeground || isBusy() || statusQueryInProgress || assetCheckInProgress) return
         val expected = ShellUtils.getPrivilegeState()
         applyPrivilegeState(expected)
         if (!expected.isReady) return
+        if (!isDeployed && autoDeployAttemptedForIdentity !== expected) {
+            verifyOrStageAssets(expected)
+            return
+        }
         val generation = ++statusQueryGeneration
         val controlRequest = CONTROL.token()
         statusQueryInProgress = true
@@ -661,14 +749,8 @@ internal class HotspotBackendController(private val activity: Activity) {
 
                 override fun onFinished(exitCode: Int) {
                     if (!acceptStatusResult(generation, expected)) return
-                    if (exitCode == 127 && !isDeployed && autoDeployAttemptedForIdentity !== expected) {
-                        // First launch before wifi7core is staged: deploy once and retry readback.
-                        stageRuntimeAssetsAndRetryStatus(expected)
-                        return
-                    }
                     val parsed = if (exitCode == 0) parseStatusJson(output.toString()) else null
                     val running = if (parsed != null) {
-                        isDeployed = true
                         statusQueryFailed = false
                         runtimeStatus = parsed
                         queryChannelOptions(lastDraftBand, lastDraftWidth)
@@ -694,14 +776,52 @@ internal class HotspotBackendController(private val activity: Activity) {
         )
     }
 
-    private fun stageRuntimeAssetsAndRetryStatus(expected: PrivilegeState) {
+    private fun verifyOrStageAssets(expected: PrivilegeState) {
         autoDeployAttemptedForIdentity = expected
+        assetCheckInProgress = true
+        val expectedStamp = ShellUtils.assetStamp(activity)
+        val checkCmd = if (expectedStamp.isNotEmpty()) {
+            "[ \"\$(cat ${ShellUtils.ASSET_STAMP_PATH} 2>/dev/null)\" = '$expectedStamp' ] && " +
+                "[ -x /data/local/tmp/wifi7core ] && [ -f /data/local/tmp/binderbridge.dex ]"
+        } else {
+            "[ -x /data/local/tmp/wifi7core ] && [ -f /data/local/tmp/binderbridge.dex ]"
+        }
+        ShellUtils.runCommand(checkCmd, object : ShellUtils.OutputCallback {
+            override fun onLine(line: String) = Unit
+            override fun onFinished(exitCode: Int) {
+                if (activity.isDestroyed || !isForeground || ShellUtils.getPrivilegeState() !== expected) {
+                    assetCheckInProgress = false
+                    return
+                }
+                if (exitCode == 0) {
+                    assetCheckInProgress = false
+                    isDeployed = true
+                    deployedForBackend = expected.backend
+                    ensureWatchdogRunning(expected)
+                    queryStatus()
+                } else {
+                    stageRuntimeAssetsAndRetryStatus(expected)
+                }
+            }
+
+            override fun onError(error: Throwable) {
+                assetCheckInProgress = false
+                if (!activity.isDestroyed && isForeground) {
+                    statusQueryFailed = true
+                }
+            }
+        })
+    }
+
+    private fun stageRuntimeAssetsAndRetryStatus(expected: PrivilegeState) {
         ShellUtils.ensureAssets(activity, object : ShellUtils.OutputCallback {
             override fun onLine(line: String) = Unit
             override fun onFinished(exitCode: Int) {
+                assetCheckInProgress = false
                 if (activity.isDestroyed || !isForeground || ShellUtils.getPrivilegeState() !== expected) return
                 if (exitCode == 0) {
                     isDeployed = true
+                    deployedForBackend = expected.backend
                     ensureWatchdogRunning(expected)
                     queryStatus()
                 } else {
@@ -710,6 +830,7 @@ internal class HotspotBackendController(private val activity: Activity) {
             }
 
             override fun onError(error: Throwable) {
+                assetCheckInProgress = false
                 if (activity.isDestroyed || !isForeground) return
                 statusQueryFailed = true
             }

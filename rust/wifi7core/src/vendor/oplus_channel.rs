@@ -4,6 +4,7 @@
 //! A fixed-channel startup also loses the requested wide bandwidth. Start with
 //! ACS, then use hostapd CSA with an explicit center and secondary offset.
 
+use std::io::Write;
 use std::time::{Duration, Instant};
 
 use crate::domain::{channel, Band, Bandwidth, RadioProfile};
@@ -12,29 +13,37 @@ use crate::status::{HotspotState, DUMPSYS_STATUS_CMD};
 
 use super::VendorError;
 
+const AP_READY_TIMEOUT: Duration = Duration::from_secs(20);
+const CSA_DFS_TIMEOUT: Duration = Duration::from_secs(75);
+const CSA_NON_DFS_TIMEOUT: Duration = Duration::from_secs(15);
+const STABLE_WIDTH_MISMATCH_SAMPLES: usize = 6;
+
 pub(super) fn settle(profile: RadioProfile, executor: &dyn PrivilegeExecutor) -> Result<(), VendorError> {
+    let csa_timeout = if profile.bandwidth == Bandwidth::W160 {
+        CSA_DFS_TIMEOUT
+    } else {
+        CSA_NON_DFS_TIMEOUT
+    };
     settle_with_wait(
         profile,
         executor,
-        || std::thread::sleep(Duration::from_secs(3)),
-        Duration::from_secs(90),
+        || std::thread::sleep(Duration::from_secs(1)),
+        || std::thread::sleep(Duration::from_secs(2)),
+        AP_READY_TIMEOUT,
+        csa_timeout,
     )
 }
 
-fn settle_with_wait(
+fn wait_for_target_width(
     profile: RadioProfile,
     executor: &dyn PrivilegeExecutor,
-    mut wait: impl FnMut(),
-    timeout: Duration,
-) -> Result<(), VendorError> {
-    let Some(primary) = profile.channel else {
-        return Ok(());
-    };
-    if profile.band != Band::B5G || !matches!(profile.bandwidth, Bandwidth::W80 | Bandwidth::W160) {
-        return Ok(());
-    }
-    let deadline = Instant::now() + timeout;
-    let (state, interface) = loop {
+    mut wait_ready: impl FnMut(),
+    ready_timeout: Duration,
+) -> Result<(HotspotState, String), VendorError> {
+    let ready_deadline = Instant::now() + ready_timeout;
+    let mut previous_mismatch = None;
+    let mut mismatch_streak = 0usize;
+    loop {
         let output = executor.exec_checked(DUMPSYS_STATUS_CMD)?;
         let state = HotspotState::parse(&output.stdout);
         if state.is_running
@@ -42,15 +51,56 @@ fn settle_with_wait(
             && state.band == Some(profile.band)
             && state.bandwidth_mhz == Some(profile.bandwidth.mhz())
         {
-            break (state, interface_name(&output.stdout)?);
+            return Ok((state, interface_name(&output.stdout)?));
         }
-        if Instant::now() >= deadline {
+        if state.is_running && state.ap_instance_count == 1 && state.frequency > 0 {
+            let observed = (state.band, state.frequency, state.bandwidth_mhz);
+            if previous_mismatch == Some(observed) {
+                mismatch_streak += 1;
+            } else {
+                previous_mismatch = Some(observed);
+                mismatch_streak = 1;
+            }
+            if mismatch_streak >= STABLE_WIDTH_MISMATCH_SAMPLES {
+                let actual_width = state
+                    .bandwidth_mhz
+                    .map_or_else(|| "?".to_string(), |w| format!("{w} MHz"));
+                return Err(VendorError::RfPostConfigure(format!(
+                    "Firmware started at {actual_width} (ch {}) instead of requested {} MHz / 固件实际以 {actual_width}（信道 {}）启动，未达到请求的 {} MHz",
+                    state.channel,
+                    profile.bandwidth.mhz(),
+                    state.channel,
+                    profile.bandwidth.mhz(),
+                )));
+            }
+        } else {
+            previous_mismatch = None;
+            mismatch_streak = 0;
+        }
+        if Instant::now() >= ready_deadline {
             return Err(VendorError::RfPostConfigure(
                 "Hotspot has not reached the requested width / 热点尚未达到请求带宽".into(),
             ));
         }
-        wait();
+        wait_ready();
+    }
+}
+
+fn settle_with_wait(
+    profile: RadioProfile,
+    executor: &dyn PrivilegeExecutor,
+    wait_ready: impl FnMut(),
+    mut wait_csa: impl FnMut(),
+    ready_timeout: Duration,
+    csa_timeout: Duration,
+) -> Result<(), VendorError> {
+    let Some(primary) = profile.channel else {
+        return Ok(());
     };
+    if profile.band != Band::B5G || !matches!(profile.bandwidth, Bandwidth::W80 | Bandwidth::W160) {
+        return Ok(());
+    }
+    let (state, interface) = wait_for_target_width(profile, executor, wait_ready, ready_timeout)?;
     if state.channel == primary {
         return Ok(());
     }
@@ -63,24 +113,39 @@ fn settle_with_wait(
     let (center, offset) = channel::bonded_layout_5g(primary, profile.bandwidth).ok_or_else(|| {
         VendorError::RfPostConfigure("No bonded channel layout / 无有效捆绑信道布局".into())
     })?;
-    let modulation = if profile.wifi7 { "eht" } else { "he" };
+    let modulation = if profile.wifi7 {
+        "eht"
+    } else if profile.wifi6 {
+        "he"
+    } else {
+        "vht"
+    };
     let command = format!(
         "CHAN_SWITCH 6 {} bandwidth={} center_freq1={center} sec_channel_offset={offset} {modulation}",
         profile.band.frequency_of(primary),
         profile.bandwidth.mhz(),
     );
     let path = format!("/data/vendor/wifi/hostapd/ctrl/{interface}");
+    println!(
+        "[*] Waiting for CSA channel switch {} -> {primary} ({} MHz) / 正在等待主信道切换 {} -> {primary} ({} MHz)...",
+        state.channel,
+        profile.bandwidth.mhz(),
+        state.channel,
+        profile.bandwidth.mhz(),
+    );
+    let _ = std::io::stdout().flush();
+    let csa_deadline = Instant::now() + csa_timeout;
     loop {
         // Framework info appears before the driver completes DFS CAC. While
         // CAC is running the driver rejects CSA; retry within one deadline.
         // An unbound datagram needs no reply permission or temporary socket file.
         executor.send_datagram(&path, command.as_bytes())?;
-        if Instant::now() >= deadline {
+        if Instant::now() >= csa_deadline {
             return Err(VendorError::RfPostConfigure(
                 "Channel correction was not observed before the startup deadline / 启动等待期内未检测到指定信道生效".into(),
             ));
         }
-        wait();
+        wait_csa();
         let state = HotspotState::query(executor)?;
         if state.is_running
             && state.ap_instance_count == 1
@@ -133,10 +198,33 @@ mod tests {
             channel: Some(40),
             ..RadioProfile::default()
         };
-        assert!(settle_with_wait(profile, &exec, || {}, Duration::ZERO).is_err());
+        assert!(settle_with_wait(profile, &exec, || {}, || {}, Duration::ZERO, Duration::ZERO).is_err());
         assert!(exec.commands().last().expect("command").contains(
             "/ctrl/wlan2 CHAN_SWITCH 6 5200 bandwidth=160 center_freq1=5250 sec_channel_offset=-1 eht"
         ));
+    }
+
+    #[test]
+    fn stable_width_downgrade_fails_fast_during_settle() {
+        let exec = MockExecutor::new().on_ok(
+            DUMPSYS_STATUS_CMD,
+            "mCurrentSoftApInfoMap {wlan2=SoftApInfo{bandwidth= 4, frequency= 5200, wifiStandard= 6}}",
+        );
+        let profile = RadioProfile {
+            channel: Some(40),
+            ..RadioProfile::default()
+        };
+        let err = settle_with_wait(
+            profile,
+            &exec,
+            || {},
+            || {},
+            Duration::from_secs(60),
+            Duration::from_secs(60),
+        )
+        .expect_err("must fail fast on stable width downgrade");
+        assert!(matches!(err, VendorError::RfPostConfigure(_)));
+        assert_eq!(exec.commands().len(), STABLE_WIDTH_MISMATCH_SAMPLES);
     }
 
     #[test]
@@ -200,7 +288,15 @@ mod tests {
             channel: Some(40),
             ..RadioProfile::default()
         };
-        settle_with_wait(profile, &executor, || {}, Duration::from_secs(1)).expect("observed correction");
+        settle_with_wait(
+            profile,
+            &executor,
+            || {},
+            || {},
+            Duration::from_secs(1),
+            Duration::from_secs(1),
+        )
+        .expect("observed correction");
         assert_eq!(executor.sends.load(Ordering::Relaxed), 2);
     }
 }

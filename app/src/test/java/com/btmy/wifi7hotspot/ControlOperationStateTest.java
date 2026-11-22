@@ -9,6 +9,7 @@ public final class ControlOperationStateTest {
         changedIdentityAndStaleCallbacks();
         failuresKeepFacts();
         independentStopObservation();
+        userCancellationReleasesLockAndDropsStaleCallbacks();
         frequencyNeverComesFromChannel();
         System.out.println("PASS: " + checks + " control/status assertions");
     }
@@ -126,6 +127,20 @@ public final class ControlOperationStateTest {
         state.backgrounded();
         state.completed(completedInBackground, identity, 0, 9000);
         check(state.stopReadback() == ControlOperationState.StopReadback.PENDING, "foreground owner may freshly read completion from background");
+    }
+    private static void userCancellationReleasesLockAndDropsStaleCallbacks() {
+        ControlOperationState state = new ControlOperationState();
+        Object identity = new Object();
+        check(!state.cancel(1000), "idle state cannot be cancelled");
+        long apply = state.begin(ControlOperationState.Kind.APPLY, identity, 1000, false);
+        check(state.cancel(2500), "busy apply may be cancelled by the user");
+        check(!state.isBusy() && !state.owns(apply), "cancel unlocks immediately and invalidates old token");
+        check(!state.completed(apply, identity, 0, 3000), "stale completion after cancel is ignored");
+        check(!state.failed(apply, identity, ControlOperationState.Failure.OTHER, 3000), "stale failure after cancel is ignored");
+        long stop = state.begin(ControlOperationState.Kind.STOP, identity, 3500, false);
+        check(state.isBusy() && state.owns(stop) && state.kind() == ControlOperationState.Kind.STOP,
+                "follow-up stop can start immediately after cancel");
+        check(state.completed(stop, identity, 0, 4000), "follow-up stop completes normally");
     }
     private static void frequencyNeverComesFromChannel() {
         check(FrameworkChannelState.bandFromFrequency(0) == FrameworkChannelState.Band.UNKNOWN, "missing frequency cannot infer 2.4 GHz from a primary channel");

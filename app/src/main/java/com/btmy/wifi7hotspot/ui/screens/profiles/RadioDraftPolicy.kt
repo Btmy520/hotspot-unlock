@@ -204,6 +204,14 @@ object RadioDraftPolicy {
             showSaveOnlyTonal = !isHotspotRunning && hasUnsavedEdits,
         )
     }
+
+    /** Whether tapping the primary action button while busy should cancel an in-flight startup. */
+    fun canCancelStartup(isStarting: Boolean, isCancelling: Boolean): Boolean =
+        isStarting && !isCancelling
+
+    /** Keeps the Dashboard action FAB interactive during Starting so users can abort at any time. */
+    fun isActionFabEnabled(isBusy: Boolean, isStarting: Boolean, isCancelling: Boolean): Boolean =
+        !isBusy || canCancelStartup(isStarting = isStarting, isCancelling = isCancelling)
 }
 
 enum class ConfigBarPrimaryAction {
@@ -425,14 +433,15 @@ data class RadioDraftState(
             this
         }
 
-    /** Builds the exact wifi7core apply shell invocation matching RadioConfig.buildShellCommand. */
+    /** Builds the exact wifi7core apply shell invocation including Wi-Fi 5/6/7 and hidden SSID flags. */
     fun buildApplyCommand(languageCode: String): String {
         check(security.allowedOn(band)) { "Security mode is not allowed on the selected band" }
         val lang = if (languageCode == "zh") "zh" else "en"
+        val wifi6Enabled = wifiGeneration != WifiGeneration.WIFI_5
         val wifi7Enabled = wifiGeneration == WifiGeneration.WIFI_7
         val hiddenSsid = !ssidBroadcast
         return "/data/local/tmp/wifi7core apply --band ${band.key} --width $bandwidthMhz " +
-            "--channel $primaryChannel --sec ${security.key} --be $wifi7Enabled " +
+            "--channel $primaryChannel --sec ${security.key} --ax $wifi6Enabled --be $wifi7Enabled " +
             "--lang $lang --hidden-ssid $hiddenSsid"
     }
 

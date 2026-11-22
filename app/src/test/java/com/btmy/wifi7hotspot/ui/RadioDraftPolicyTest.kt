@@ -524,4 +524,20 @@ class RadioDraftPolicyTest {
             ),
         )
     }
+
+    @Test fun actionFabRemainsClickableWhileStartingSoUserCanCancelAtAnyTime() {
+        // Idle / Running: not busy -> clickable, not a startup cancellation.
+        assertFalse(RadioDraftPolicy.canCancelStartup(isStarting = false, isCancelling = false))
+        assertTrue(RadioDraftPolicy.isActionFabEnabled(isBusy = false, isStarting = false, isCancelling = false))
+
+        // Starting: busy, yet FAB stays enabled so the user can abort startup immediately.
+        assertTrue(RadioDraftPolicy.canCancelStartup(isStarting = true, isCancelling = false))
+        assertTrue(RadioDraftPolicy.isActionFabEnabled(isBusy = true, isStarting = true, isCancelling = false))
+
+        // Stopping / Cancelling: busy and not cancellable -> disabled until stop finishes.
+        assertFalse(RadioDraftPolicy.canCancelStartup(isStarting = false, isCancelling = false))
+        assertFalse(RadioDraftPolicy.isActionFabEnabled(isBusy = true, isStarting = false, isCancelling = false))
+        assertFalse(RadioDraftPolicy.canCancelStartup(isStarting = true, isCancelling = true))
+        assertFalse(RadioDraftPolicy.isActionFabEnabled(isBusy = true, isStarting = true, isCancelling = true))
+    }
 }

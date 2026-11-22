@@ -43,6 +43,9 @@ pub struct HotspotState {
     pub security: Option<Security>,
     /// Framework `SoftApInfo` protocol report; not client negotiation or air capture.
     pub reported_standard: Option<u8>,
+    /// Configuration intent for 802.11ax, kept separate from the runtime protocol report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wifi6_requested: Option<bool>,
     /// Configuration intent, kept separate from the runtime protocol report.
     pub wifi7_requested: bool,
     /// Number of AP instances observed in the current runtime snapshot.
@@ -70,6 +73,7 @@ impl Default for HotspotState {
             channel: 0,
             security: None,
             reported_standard: None,
+            wifi6_requested: None,
             wifi7_requested: false,
             ap_instance_count: 0,
             phy_rate_is_estimate: true,
@@ -77,6 +81,25 @@ impl Default for HotspotState {
             wifi6: false,
             phy_rate_mbps: 0,
         }
+    }
+}
+
+fn parse_u32_field(line: &str, key: &str) -> Option<u32> {
+    let rest = line.split_once(key)?.1.trim_start();
+    let rest = rest.strip_prefix('=').unwrap_or(rest).trim_start();
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().ok()
+}
+
+fn parse_bool_flag(line: &str, key: &str) -> Option<bool> {
+    let rest = line.split_once(key)?.1.trim_start();
+    let value = rest.strip_prefix('=')?.trim_start();
+    if value.starts_with("true") {
+        Some(true)
+    } else if value.starts_with("false") {
+        Some(false)
+    } else {
+        None
     }
 }
 
@@ -98,7 +121,9 @@ impl HotspotState {
         let mut freq = 0u32;
         let mut bandwidth_id = None;
         let mut ssid = String::from("--");
+        let mut is_hidden = false;
         let mut security = None;
+        let mut wifi6_requested = None;
         let mut wifi7_requested = false;
         let mut reported_standard = None;
         let ap_instance_count = raw.matches("SoftApInfo{").count();
@@ -107,35 +132,16 @@ impl HotspotState {
             let trimmed = line.trim();
 
             if trimmed.contains("SoftApInfo{") {
-                if let Some((_, rest)) = trimmed.split_once("wifiStandard=") {
-                    let digits: String = rest
-                        .trim_start()
-                        .chars()
-                        .take_while(char::is_ascii_digit)
-                        .collect();
-                    reported_standard = digits.parse::<u8>().ok();
+                if let Some(std_val) = parse_u32_field(trimmed, "wifiStandard") {
+                    reported_standard = u8::try_from(std_val).ok();
                 }
             }
-
-            // 1. frequency=5180 或 frequency= 5220
-            if let Some(idx) = trimmed.find("frequency=") {
-                let rest = trimmed[idx + 10..].trim_start();
-                let num_str: String = rest.chars().take_while(char::is_ascii_digit).collect();
-                if let Ok(val) = num_str.parse::<u32>() {
-                    freq = val;
-                }
+            if let Some(val) = parse_u32_field(trimmed, "frequency=") {
+                freq = val;
             }
-
-            // 2. bandwidth=6 或 bandwidth = 6 或 bandwidth= 6
-            if let Some(idx) = trimmed.find("bandwidth=") {
-                let rest = trimmed[idx + 10..].trim_start();
-                let num_str: String = rest.chars().take_while(char::is_ascii_digit).collect();
-                if let Ok(val) = num_str.parse::<u8>() {
-                    bandwidth_id = Some(val);
-                }
+            if let Some(val) = parse_u32_field(trimmed, "bandwidth=") {
+                bandwidth_id = u8::try_from(val).ok();
             }
-
-            // 3. ssid = "..."
             if let Some(idx) = trimmed.find("ssid") {
                 let rest = &trimmed[idx + 4..];
                 if let Some(start_quote) = rest.find('"') {
@@ -147,25 +153,17 @@ impl HotspotState {
                     }
                 }
             }
-
-            // 5. SecurityType = 3
-            if let Some(idx) = trimmed.find("SecurityType") {
-                let rest = &trimmed[idx + 12..];
-                if let Some(eq_pos) = rest.find('=') {
-                    let num_str: String = rest[eq_pos + 1..]
-                        .trim()
-                        .chars()
-                        .take_while(char::is_ascii_digit)
-                        .collect();
-                    if let Ok(val) = num_str.parse::<u8>() {
-                        security = Security::from_aosp_id(val);
-                    }
-                }
+            if let Some(val) = parse_u32_field(trimmed, "SecurityType") {
+                security = u8::try_from(val).ok().and_then(Security::from_aosp_id);
             }
-
-            // 6. Ieee80211beEnabled / Ieee80211axEnabled
-            if trimmed.contains("Ieee80211beEnabled = true") || trimmed.contains("Ieee80211beEnabled=true") {
+            if let Some(hidden) = parse_bool_flag(trimmed, "HiddenSsid") {
+                is_hidden = hidden;
+            }
+            if parse_bool_flag(trimmed, "Ieee80211beEnabled") == Some(true) {
                 wifi7_requested = true;
+            }
+            if let Some(ax) = parse_bool_flag(trimmed, "Ieee80211axEnabled") {
+                wifi6_requested = Some(ax);
             }
         }
 
@@ -199,7 +197,7 @@ impl HotspotState {
         Self {
             is_running,
             ssid,
-            is_hidden: false,
+            is_hidden,
             band,
             bandwidth_mhz,
             bandwidth_id,
@@ -207,6 +205,7 @@ impl HotspotState {
             channel,
             security,
             reported_standard,
+            wifi6_requested,
             wifi7_requested,
             ap_instance_count,
             phy_rate_is_estimate: true,
@@ -270,6 +269,9 @@ mCurrentSoftApConfiguration:
         assert_eq!(state.bandwidth_id, Some(6));
         assert_eq!(state.bandwidth_mhz, Some(160));
         assert_eq!(state.security, Some(Security::Wpa3Sae));
+        assert!(!state.is_hidden);
+        assert_eq!(state.wifi6_requested, Some(true));
+        assert!(state.wifi7_requested);
         assert!(state.wifi7);
         assert!(state.wifi6);
         assert_eq!(state.phy_rate_mbps, 2882);
@@ -277,6 +279,28 @@ mCurrentSoftApConfiguration:
         let json = state.to_json().expect("to json");
         assert!(json.contains(r#""is_running": true"#));
         assert!(json.contains(r#""phy_rate_mbps": 2882"#));
+    }
+
+    #[test]
+    fn parse_hidden_ssid_and_wifi5_request_from_softap_configuration() {
+        let fixture = r#"
+mCurrentSoftApInfoMap={wlan2=SoftApInfo{band=BAND_5_GHZ, frequency=5745, bandwidth=4, wifiStandard=5}}
+mCurrentSoftApConfiguration:
+  ssid = "HiddenLabAP"
+  HiddenSsid = true
+  SecurityType = 1
+  Ieee80211axEnabled = false
+  Ieee80211beEnabled = false
+"#;
+        let state = HotspotState::parse(fixture);
+        assert!(state.is_running);
+        assert!(state.is_hidden);
+        assert_eq!(state.wifi6_requested, Some(false));
+        assert!(!state.wifi7_requested);
+        assert_eq!(state.reported_standard, Some(5));
+        let json = state.to_json().expect("to json");
+        assert!(json.contains(r#""is_hidden": true"#));
+        assert!(json.contains(r#""wifi6_requested": false"#));
     }
 
     #[test]
