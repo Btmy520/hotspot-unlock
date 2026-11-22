@@ -65,6 +65,12 @@ pub struct HotspotState {
     /// 已连接 STA 的工作频率 (MHz)，未连接时省略（不采集/暴露 STA SSID）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sta_frequency: Option<u32>,
+    /// Root 下从活跃 `hostapd_<iface>.conf` 直接读回的 `ieee80211be` 开关（ADB/不可读时省略）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hostapd_11be_enabled: Option<bool>,
+    /// 内部标记：`mCurrentSoftApConfiguration` 明确打印了 `Ieee80211beEnabled = false`
+    #[serde(skip)]
+    pub wifi7_explicitly_disabled: bool,
 }
 
 impl Default for HotspotState {
@@ -89,6 +95,8 @@ impl Default for HotspotState {
             phy_rate_mbps: 0,
             sta_connected: false,
             sta_frequency: None,
+            hostapd_11be_enabled: None,
+            wifi7_explicitly_disabled: false,
         }
     }
 }
@@ -140,6 +148,34 @@ fn parse_quoted_ssid(trimmed: &str) -> Option<String> {
     (!extracted.is_empty()).then(|| extracted.to_string())
 }
 
+fn parse_active_ap_interface(raw: &str) -> Option<&str> {
+    raw.lines()
+        .find_map(|line| {
+            let (_, map) = line.split_once("mCurrentSoftApInfoMap")?;
+            let (_, body) = map.split_once('{')?;
+            Some(body.split_once('=')?.0.trim())
+        })
+        .filter(|name| {
+            !name.is_empty()
+                && name.len() <= 15
+                && name
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        })
+}
+
+fn probe_hostapd_11be(iface: &str, executor: &dyn PrivilegeExecutor) -> Option<bool> {
+    let cmd = format!(
+        "awk -F= '/^ieee80211be=/{{print $2; exit}}' /data/vendor/wifi/hostapd/hostapd_{iface}.conf 2>/dev/null || true"
+    );
+    let out = executor.exec(&cmd).ok()?;
+    match out.stdout.trim() {
+        "1" => Some(true),
+        "0" => Some(false),
+        _ => None,
+    }
+}
+
 impl HotspotState {
     /// 经由特权执行器执行 `dumpsys wifi` 并解析出强类型热点状态。
     ///
@@ -147,7 +183,13 @@ impl HotspotState {
     /// 进程无法启动或 IO 异常时抛出 [`ExecError`]。
     pub fn query(executor: &dyn PrivilegeExecutor) -> Result<Self, ExecError> {
         let out = executor.exec_checked(DUMPSYS_STATUS_CMD)?;
-        Ok(Self::parse(&out.stdout))
+        let mut state = Self::parse(&out.stdout);
+        if state.is_running && state.ap_instance_count == 1 {
+            if let Some(iface) = parse_active_ap_interface(&out.stdout) {
+                state.hostapd_11be_enabled = probe_hostapd_11be(iface, executor);
+            }
+        }
+        Ok(state)
     }
 
     /// 纯函数：扫描 `dumpsys wifi` 文本构建状态对象。
@@ -162,6 +204,7 @@ impl HotspotState {
         let mut security = None;
         let mut wifi6_requested = None;
         let mut wifi7_requested = false;
+        let mut wifi7_explicitly_disabled = false;
         let mut reported_standard = None;
         let mut sta_connected = false;
         let mut sta_frequency = None;
@@ -194,8 +237,9 @@ impl HotspotState {
             if let Some(hidden) = parse_bool_flag(trimmed, "HiddenSsid") {
                 is_hidden = hidden;
             }
-            if parse_bool_flag(trimmed, "Ieee80211beEnabled") == Some(true) {
-                wifi7_requested = true;
+            if let Some(be) = parse_bool_flag(trimmed, "Ieee80211beEnabled") {
+                wifi7_requested = be;
+                wifi7_explicitly_disabled = !be;
             }
             if let Some(ax) = parse_bool_flag(trimmed, "Ieee80211axEnabled") {
                 wifi6_requested = Some(ax);
@@ -249,6 +293,8 @@ impl HotspotState {
             phy_rate_mbps,
             sta_connected,
             sta_frequency,
+            hostapd_11be_enabled: None,
+            wifi7_explicitly_disabled,
         }
     }
 
@@ -475,5 +521,35 @@ mWifiInfo SSID: "ssid=\"Evil\" frequency=2412", BSSID: f4:0a:2e:e2:ee:99, Suppli
         );
         assert!(!disconnected.sta_connected);
         assert_eq!(disconnected.sta_frequency, None);
+    }
+
+    #[test]
+    fn query_reads_hostapd_11be_when_readable_and_omits_under_nonroot() {
+        let fixture = "mCurrentSoftApConfiguration:\n  Ieee80211beEnabled = true\nmCurrentSoftApInfoMap {wlan2=SoftApInfo{bandwidth= 6, frequency= 5220, wifiStandard= 6}}\n";
+        let root_exec = MockExecutor::new()
+            .on_ok(DUMPSYS_STATUS_CMD, fixture)
+            .on_ok("awk -F= '/^ieee80211be=/", "1\n");
+        let root_state = HotspotState::query(&root_exec).expect("root status");
+        assert_eq!(root_state.hostapd_11be_enabled, Some(true));
+        assert!(root_state.wifi7_requested);
+        assert!(!root_state.wifi7_explicitly_disabled);
+        assert!(root_state
+            .to_json()
+            .expect("json")
+            .contains(r#""hostapd_11be_enabled": true"#));
+
+        let adb_exec = MockExecutor::new().on_ok(DUMPSYS_STATUS_CMD, fixture);
+        let adb_state = HotspotState::query(&adb_exec).expect("adb status");
+        assert_eq!(adb_state.hostapd_11be_enabled, None);
+        assert!(!adb_state
+            .to_json()
+            .expect("json")
+            .contains("hostapd_11be_enabled"));
+
+        let stripped = HotspotState::parse(
+            "mCurrentSoftApConfiguration:\n  Ieee80211beEnabled = false\nmCurrentSoftApInfoMap {wlan2=SoftApInfo{bandwidth= 6, frequency= 5220, wifiStandard= 6}}\n",
+        );
+        assert!(!stripped.wifi7_requested);
+        assert!(stripped.wifi7_explicitly_disabled);
     }
 }

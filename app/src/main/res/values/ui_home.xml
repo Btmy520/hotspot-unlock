@@ -37,7 +37,8 @@
     <string name="ui_device_hardware_unknown">Unknown</string>
     <string name="ui_live_rate_client_phy">Client PHY (%1$s)</string>
     <string name="ui_live_rate_estimate">Estimated 2×2 PHY</string>
-    <string name="ui_live_protocol_wifi7_requested_hint">Wi-Fi 7 enabled · awaiting client PHY</string>
+    <string name="ui_live_protocol_wifi7_hostapd_verified">hostapd ieee80211be=1 active</string>
+    <string name="ui_live_protocol_wifi7_requested_hint">802.11be active · HAL reports 11ax</string>
     <string name="ui_live_ssid_hidden_suffix"> (Hidden)</string>
     <string name="ui_live_channel_freq">%1$s · %2$d MHz</string>
     <string name="ui_6g_regulatory_title">6 GHz Regulatory Notice</string>

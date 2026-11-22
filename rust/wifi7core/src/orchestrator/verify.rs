@@ -16,12 +16,17 @@ const SAMPLE_INTERVAL: Duration = Duration::from_millis(500);
 // has settled on a fallback width/channel rather than still booting.
 const STABLE_MISMATCH_SAMPLES: usize = 12;
 
+fn wifi7_stripped(profile: RadioProfile, state: &HotspotState) -> bool {
+    profile.wifi7 && (state.wifi7_explicitly_disabled || state.hostapd_11be_enabled == Some(false))
+}
+
 fn matches_request(profile: RadioProfile, state: &HotspotState) -> bool {
     state.is_running
         && state.ap_instance_count == 1
         && state.band == Some(profile.band)
         && state.bandwidth_mhz == Some(profile.bandwidth.mhz())
         && profile.channel.is_none_or(|channel| state.channel == channel)
+        && !wifi7_stripped(profile, state)
 }
 
 pub(super) fn verify_radio(
@@ -73,7 +78,10 @@ fn verify_samples(
                     let actual_width = state
                         .bandwidth_mhz
                         .map_or_else(|| "?".to_string(), |w| format!("{w} MHz"));
-                    let message = if profile.band == crate::domain::Band::B5G
+                    let message = if wifi7_stripped(profile, &state) {
+                        "System disabled 802.11be (Wi-Fi 7) for this SoftAP configuration; hotspot fell back to Wi-Fi 6. Verify WPA3 / WPA2+WPA3 security and 11be overlay support. | 系统在启动时禁用了 802.11be（Wi-Fi 7），热点已回落为 Wi-Fi 6；请确认安全模式为 WPA3 或 WPA2/WPA3 混合并检查 11be 覆盖开关。"
+                            .to_string()
+                    } else if profile.band == crate::domain::Band::B5G
                         && profile.bandwidth == crate::domain::Bandwidth::W160
                         && state.bandwidth_mhz.is_some_and(|w| w < 160)
                     {
@@ -239,5 +247,31 @@ mod tests {
             no_sta_msg.contains("phone Wi-Fi disconnected"),
             "must not blame STA when disconnected: {no_sta_msg}"
         );
+    }
+
+    #[test]
+    fn rejects_real_system_11be_downgrade_when_wifi7_requested() {
+        let mut stripped_cfg = running(44, 160);
+        stripped_cfg.wifi7_explicitly_disabled = true;
+        let err = verify_samples(
+            RadioProfile::default(),
+            || Ok(stripped_cfg.clone()),
+            || {},
+            Duration::from_secs(60),
+        )
+        .expect_err("must reject explicit Ieee80211beEnabled=false");
+        assert!(err.to_string().contains("802.11be"));
+
+        let mut hostapd_off = running(44, 160);
+        hostapd_off.wifi7_requested = true;
+        hostapd_off.hostapd_11be_enabled = Some(false);
+        let err2 = verify_samples(
+            RadioProfile::default(),
+            || Ok(hostapd_off.clone()),
+            || {},
+            Duration::from_secs(60),
+        )
+        .expect_err("must reject hostapd ieee80211be=0");
+        assert!(err2.to_string().contains("Wi-Fi 6"));
     }
 }

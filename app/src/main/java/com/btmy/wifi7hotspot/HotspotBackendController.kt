@@ -376,7 +376,8 @@ internal class HotspotBackendController(private val activity: Activity) {
         val runtimeKey = if (activeStatus?.isRunning == true) {
             "${activeStatus.band?.key}:${activeStatus.channel}:${activeStatus.bandwidthMhz}:" +
                 "${activeStatus.securityKey}:${activeStatus.isHidden}:" +
-                "${activeStatus.wifi6Requested}:${activeStatus.wifi7Requested}:sta=$staFlag"
+                "${activeStatus.wifi6Requested}:${activeStatus.wifi7Requested}:" +
+                "${activeStatus.hostapd11beEnabled}:sta=$staFlag"
         } else {
             "stopped:sta=$staFlag:fail=$lastApplyFailedForDraft"
         }
@@ -466,27 +467,46 @@ internal class HotspotBackendController(private val activity: Activity) {
         if (status != null && status.isRunning) {
             val peer = selectedPeer
             val measuredKbps = peer?.let { max(it.txKbps, it.rxKbps) }?.takeIf { it > 0L }
+            val clientProtocol = peer?.protocol?.takeIf { it.isNotEmpty() }
+            val protocolLabel = observedProtocolLabel(
+                clientProtocol = clientProtocol,
+                reportedStandard = status.reportedStandard,
+                band = status.band,
+                wifi7Requested = status.wifi7Requested,
+                hostapd11beEnabled = status.hostapd11beEnabled,
+            )
+            val wifiGeneration = observedWifiGeneration(
+                clientProtocol = clientProtocol,
+                reportedStandard = status.reportedStandard,
+                band = status.band,
+                wifi7Requested = status.wifi7Requested,
+                hostapd11beEnabled = status.hostapd11beEnabled,
+            )
+            val estimatedRateMbps = if (wifiGeneration != null && status.band != null && status.bandwidthMhz != null) {
+                RadioDraftPolicy.phyRateMbps(wifiGeneration, status.band, status.bandwidthMhz)
+            } else {
+                status.phyRateMbps
+            }
             val rateMbps = when {
                 measuredKbps != null -> (measuredKbps / 1000L).toInt().coerceAtLeast(1)
-                status.phyRateMbps != null -> status.phyRateMbps
+                estimatedRateMbps != null -> estimatedRateMbps
                 else -> null
             }
             val rateLabel = when {
                 measuredKbps != null ->
                     activity.getString(R.string.ui_live_rate_client_phy, peer.interfaceName)
-                status.phyRateMbps != null && status.phyRateIsEstimate ->
+                rateMbps != null && status.phyRateIsEstimate ->
                     activity.getString(R.string.ui_live_rate_estimate)
                 else -> null
             }
-            val clientProtocol = peer?.protocol?.takeIf { it.isNotEmpty() }
-            val protocolLabel = observedProtocolLabel(clientProtocol, status.reportedStandard, status.band)
-            val wifiGeneration = observedWifiGeneration(clientProtocol, status.reportedStandard, status.band)
             val protocolEvidence = when {
                 clientProtocol != null -> activity.getString(
                     if (peer.protocolEvidence == "kernel_rate") R.string.client_protocol_kernel
                     else R.string.client_protocol_eht_frames,
                 )
-                status.wifi7Requested == true && status.reportedStandard == 6 ->
+                status.hostapd11beEnabled == true && status.reportedStandard != 8 ->
+                    activity.getString(R.string.ui_live_protocol_wifi7_hostapd_verified)
+                status.wifi7Requested == true && status.reportedStandard == 6 && status.hostapd11beEnabled != false ->
                     activity.getString(R.string.ui_live_protocol_wifi7_requested_hint)
                 else -> null
             }

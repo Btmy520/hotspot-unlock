@@ -863,6 +863,8 @@ pub fn query_standalone_6g_status(executor: &dyn PrivilegeExecutor) -> Option<Ho
         phy_rate_mbps: bandwidth.phy_rate_mbps(wifi7_enabled),
         sta_connected: false,
         sta_frequency: None,
+        hostapd_11be_enabled: Some(wifi7_enabled),
+        wifi7_explicitly_disabled: !wifi7_enabled,
     })
 }
 

@@ -188,6 +188,39 @@ class HotspotRuntimeModelsTest {
         assertEquals("802.11ax (6E)", observedProtocolLabel(null, 6, RadioConfig.Band.BAND_6G))
         assertEquals(WifiGeneration.WIFI_6E, observedWifiGeneration(null, 6, RadioConfig.Band.BAND_6G))
         assertNull(observedProtocolLabel(null, null, RadioConfig.Band.BAND_5G))
+
+        // PHY120 AIDL V1 hostapd reports reportedStandard=6 even while 802.11be is active.
+        assertEquals(
+            "802.11be",
+            observedProtocolLabel(null, 6, RadioConfig.Band.BAND_5G, wifi7Requested = true, hostapd11beEnabled = true),
+        )
+        assertEquals(
+            WifiGeneration.WIFI_7,
+            observedWifiGeneration(null, 6, RadioConfig.Band.BAND_5G, wifi7Requested = true, hostapd11beEnabled = true),
+        )
+        // Under ADB/Shizuku (hostapd conf unreadable -> null), active SoftApConfiguration 11be stays Wi-Fi 7.
+        assertEquals(
+            WifiGeneration.WIFI_7,
+            observedWifiGeneration(null, 6, RadioConfig.Band.BAND_5G, wifi7Requested = true, hostapd11beEnabled = null),
+        )
+        assertEquals(
+            "802.11be",
+            observedProtocolLabel(null, 6, RadioConfig.Band.BAND_5G, wifi7Requested = true, hostapd11beEnabled = null),
+        )
+        // If hostapd explicitly disabled 11be (ieee80211be=0), honestly report Wi-Fi 6 / 802.11ax.
+        assertEquals(
+            WifiGeneration.WIFI_6,
+            observedWifiGeneration(null, 6, RadioConfig.Band.BAND_5G, wifi7Requested = true, hostapd11beEnabled = false),
+        )
+        assertEquals(
+            "802.11ax",
+            observedProtocolLabel(null, 6, RadioConfig.Band.BAND_5G, wifi7Requested = true, hostapd11beEnabled = false),
+        )
+        // Explicit Wi-Fi 6 configuration keeps Wi-Fi 6 / 802.11ax.
+        assertEquals(
+            WifiGeneration.WIFI_6,
+            observedWifiGeneration(null, 6, RadioConfig.Band.BAND_5G, wifi7Requested = false, hostapd11beEnabled = null),
+        )
     }
 
     @Test fun runtimeStatusDetectsWhenRunningHotspotNeedsRestartForNewDraft() {
@@ -280,6 +313,18 @@ class HotspotRuntimeModelsTest {
         assertNotNull(omitted)
         assertFalse(omitted!!.staConnected)
         assertNull(omitted.staFrequencyMhz)
+        assertNull(omitted.hostapd11beEnabled)
+
+        val hostapd11beOn = parseStatusJson(
+            """{"is_running": true, "band": "5g", "bandwidth_mhz": 160, "frequency": 5220, "channel": 44, "reported_standard": 6, "wifi7_requested": true, "hostapd_11be_enabled": true}""",
+        )!!
+        assertEquals(true, hostapd11beOn.hostapd11beEnabled)
+
+        val hostapd11beOff = parseStatusJson(
+            """{"is_running": true, "band": "5g", "bandwidth_mhz": 160, "frequency": 5220, "channel": 44, "reported_standard": 6, "wifi7_requested": true, "hostapd_11be_enabled": false}""",
+        )!!
+        assertEquals(false, hostapd11beOff.hostapd11beEnabled)
+        assertTrue(hostapd11beOff.differsFromDraft(RadioDraftState(wifiGeneration = WifiGeneration.WIFI_7)))
     }
 
     @Test fun buildDisableWifiAndRetryCommandDisablesStaAndRespectsEngineSwitch() {

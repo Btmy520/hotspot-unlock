@@ -22,6 +22,7 @@ internal data class RuntimeHotspotStatus(
     val phyRateIsEstimate: Boolean,
     val staConnected: Boolean = false,
     val staFrequencyMhz: Int? = null,
+    val hostapd11beEnabled: Boolean? = null,
 ) {
     /** Whether this running hotspot's observed RF parameters differ from the user's draft profile,
      * indicating a hotspot restart is required for the new configuration to take effect.
@@ -39,6 +40,7 @@ internal data class RuntimeHotspotStatus(
         val desiredWifi7 = draft.wifiGeneration == WifiGeneration.WIFI_7
         val desiredWifi6 = draft.wifiGeneration != WifiGeneration.WIFI_5
         if (wifi7Requested != null && wifi7Requested != desiredWifi7) return true
+        if (hostapd11beEnabled != null && hostapd11beEnabled != desiredWifi7) return true
         if (wifi6Requested != null && wifi6Requested != desiredWifi6) return true
         return false
     }
@@ -84,6 +86,7 @@ internal fun parseStatusJson(raw: String?): RuntimeHotspotStatus? {
     val phyRateIsEstimate = root["phy_rate_is_estimate"] as? Boolean ?: true
     val staConnected = root["sta_connected"] as? Boolean ?: false
     val staFrequencyMhz = (root["sta_frequency"] as? Long)?.toInt()?.takeIf { it > 0 }
+    val hostapd11beEnabled = root["hostapd_11be_enabled"] as? Boolean
     return RuntimeHotspotStatus(
         isRunning = isRunning,
         ssid = ssid,
@@ -101,6 +104,7 @@ internal fun parseStatusJson(raw: String?): RuntimeHotspotStatus? {
         phyRateIsEstimate = phyRateIsEstimate,
         staConnected = staConnected,
         staFrequencyMhz = staFrequencyMhz,
+        hostapd11beEnabled = hostapd11beEnabled,
     )
 }
 
@@ -241,19 +245,38 @@ internal fun parsePrivilegedWlanChip(raw: String?): String? {
     }
 }
 
-/** Maps a framework `SoftApInfo.wifiStandard` integer (or verified client protocol) to UI tokens. */
+/** Whether 802.11be (Wi-Fi 7) is genuinely active on the running AP.
+ * On Qualcomm/ColorOS AIDL V1 hostapd (e.g. PHY120), `onApInstanceInfoChanged` hardcodes
+ * `Generation=WIFI_STANDARD_11AX` (`reportedStandard=6`) even when `SoftApManager` accepted
+ * 802.11be (`mCurrentSoftApConfiguration` retains `Ieee80211beEnabled=true`) and hostapd wrote
+ * `ieee80211be=1`. If hostapd explicitly reports `ieee80211be=0`, never report Wi-Fi 7.
+ */
+internal fun isEffectiveWifi7Active(
+    reportedStandard: Int?,
+    wifi7Requested: Boolean? = null,
+    hostapd11beEnabled: Boolean? = null,
+): Boolean {
+    if (reportedStandard == 8) return true
+    if (hostapd11beEnabled == true) return true
+    if (hostapd11beEnabled == false) return false
+    return reportedStandard == 6 && wifi7Requested == true
+}
+
+/** Maps a framework `SoftApInfo.wifiStandard` integer (or verified client/AP 11be state) to UI tokens. */
 internal fun observedWifiGeneration(
     clientProtocol: String?,
     reportedStandard: Int?,
     band: RadioConfig.Band?,
+    wifi7Requested: Boolean? = null,
+    hostapd11beEnabled: Boolean? = null,
 ): WifiGeneration? = when (clientProtocol) {
     "wifi7" -> WifiGeneration.WIFI_7
     "wifi6" -> if (band == RadioConfig.Band.BAND_6G) WifiGeneration.WIFI_6E else WifiGeneration.WIFI_6
     "wifi5" -> WifiGeneration.WIFI_5
-    else -> when (reportedStandard) {
-        8 -> WifiGeneration.WIFI_7
-        6 -> if (band == RadioConfig.Band.BAND_6G) WifiGeneration.WIFI_6E else WifiGeneration.WIFI_6
-        5 -> WifiGeneration.WIFI_5
+    else -> when {
+        isEffectiveWifi7Active(reportedStandard, wifi7Requested, hostapd11beEnabled) -> WifiGeneration.WIFI_7
+        reportedStandard == 6 -> if (band == RadioConfig.Band.BAND_6G) WifiGeneration.WIFI_6E else WifiGeneration.WIFI_6
+        reportedStandard == 5 -> WifiGeneration.WIFI_5
         else -> null
     }
 }
@@ -262,15 +285,17 @@ internal fun observedProtocolLabel(
     clientProtocol: String?,
     reportedStandard: Int?,
     band: RadioConfig.Band?,
+    wifi7Requested: Boolean? = null,
+    hostapd11beEnabled: Boolean? = null,
 ): String? = when (clientProtocol) {
     "wifi7" -> "802.11be"
     "wifi6" -> if (band == RadioConfig.Band.BAND_6G) "802.11ax (6E)" else "802.11ax"
     "wifi5" -> "802.11ac"
-    else -> when (reportedStandard) {
-        8 -> "802.11be"
-        6 -> if (band == RadioConfig.Band.BAND_6G) "802.11ax (6E)" else "802.11ax"
-        5 -> "802.11ac"
-        4 -> "802.11n"
+    else -> when {
+        isEffectiveWifi7Active(reportedStandard, wifi7Requested, hostapd11beEnabled) -> "802.11be"
+        reportedStandard == 6 -> if (band == RadioConfig.Band.BAND_6G) "802.11ax (6E)" else "802.11ax"
+        reportedStandard == 5 -> "802.11ac"
+        reportedStandard == 4 -> "802.11n"
         else -> null
     }
 }
