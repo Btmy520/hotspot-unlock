@@ -90,6 +90,7 @@ import com.btmy.wifi7hotspot.ui.components.tactileCardMotion
 import com.btmy.wifi7hotspot.ui.components.wifiGenerationUi
 import com.btmy.wifi7hotspot.ui.screens.profiles.BandwidthAdjustment
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftState
+import com.btmy.wifi7hotspot.ui.screens.profiles.SecurityAdjustmentReason
 import com.btmy.wifi7hotspot.ui.screens.profiles.WifiGeneration
 import com.btmy.wifi7hotspot.ui.theme.AppPillShape
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
@@ -621,11 +622,17 @@ fun ProfilesScreen(
             )
             if (draft.band == RadioConfig.Band.BAND_6G) {
                 SupportingText(stringResource(R.string.ui_profiles_security_6g_only))
+            } else if (draft.wifiGeneration == WifiGeneration.WIFI_7) {
+                SupportingText(stringResource(R.string.ui_profiles_security_wifi7_hint))
             }
             draft.securityNotice?.let { notice ->
+                val noticeRes = when (notice.reason) {
+                    SecurityAdjustmentReason.SIX_GHZ_REQUIRES_WPA3 -> R.string.ui_profiles_security_adjusted_6g
+                    SecurityAdjustmentReason.WIFI_7_REQUIRES_WPA3_OR_MIXED -> R.string.ui_profiles_security_adjusted_wifi7
+                }
                 SupportingText(
                     stringResource(
-                        R.string.ui_profiles_security_adjusted_6g,
+                        noticeRes,
                         securityOptionLabel(notice.fromSecurity),
                         securityOptionLabel(notice.toSecurity),
                     ),

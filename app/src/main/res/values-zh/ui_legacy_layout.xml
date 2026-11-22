@@ -47,6 +47,8 @@
     <string name="ui_hero_gen_short_7">Wi-Fi 7</string>
     <string name="ui_profiles_security_6g_only">6 GHz 频段仅允许 WPA3-SAE，已禁用 WPA2 与 WPA2/WPA3 混合模式。</string>
     <string name="ui_profiles_security_adjusted_6g">切入 6 GHz 后，安全模式已从 %1$s 调整为 %2$s。</string>
+    <string name="ui_profiles_security_wifi7_hint">Wi-Fi 7 (802.11be) 需要 WPA2/WPA3 混合或 WPA3-SAE；纯 WPA2 会被 Android 系统强制降级为 Wi-Fi 6。</string>
+    <string name="ui_profiles_security_adjusted_wifi7">Wi-Fi 7 不支持纯 WPA2，安全模式已从 %1$s 自动调整为 %2$s。</string>
     <string name="ui_privilege_root_label">Root</string>
     <string name="ui_privilege_root_summary">UID 0 · 完整控制、6 GHz 与客户端速率</string>
     <string name="ui_privilege_adb_label">ADB · Shizuku</string>

@@ -423,12 +423,15 @@ internal class HotspotBackendController(private val activity: Activity) {
             val clientProtocol = peer?.protocol?.takeIf { it.isNotEmpty() }
             val protocolLabel = observedProtocolLabel(clientProtocol, status.reportedStandard, status.band)
             val wifiGeneration = observedWifiGeneration(clientProtocol, status.reportedStandard, status.band)
-            val protocolEvidence = if (clientProtocol != null) {
-                activity.getString(
+            val protocolEvidence = when {
+                clientProtocol != null -> activity.getString(
                     if (peer.protocolEvidence == "kernel_rate") R.string.client_protocol_kernel
                     else R.string.client_protocol_eht_frames,
                 )
-            } else null
+                status.wifi7Requested == true && status.reportedStandard == 6 ->
+                    activity.getString(R.string.ui_live_protocol_wifi7_requested_hint)
+                else -> null
+            }
             val securityLabel = status.securityKey?.let {
                 activity.getString(RadioConfig.Security.statusLabelResource(it))
             }
@@ -643,7 +646,8 @@ internal class HotspotBackendController(private val activity: Activity) {
         ShellUtils.runCommand(command, timeout, object : ShellUtils.OutputCallback {
             override fun onLine(line: String) {
                 if (!CONTROL.owns(request) || activity.isDestroyed) return
-                val cleaned = sanitizeControlOutputLine(line) ?: return
+                val preferChinese = "zh" == activity.resources.configuration.locales[0].language
+                val cleaned = sanitizeControlOutputLine(line, preferChinese = preferChinese) ?: return
                 if (line.trimStart().startsWith("[!]")) {
                     lastFailureDetail = cleaned
                 }

@@ -47,6 +47,8 @@
     <string name="ui_hero_gen_short_7">Wi-Fi 7</string>
     <string name="ui_profiles_security_6g_only">6 GHz requires WPA3-SAE only; WPA2 and mixed modes are disabled.</string>
     <string name="ui_profiles_security_adjusted_6g">After switching to 6 GHz, security was adjusted from %1$s to %2$s.</string>
+    <string name="ui_profiles_security_wifi7_hint">Wi-Fi 7 (802.11be) requires WPA2/WPA3 Mixed or WPA3-SAE; pure WPA2 is automatically downgraded to Wi-Fi 6 by Android.</string>
+    <string name="ui_profiles_security_adjusted_wifi7">Wi-Fi 7 does not allow pure WPA2; security was adjusted from %1$s to %2$s.</string>
     <string name="ui_privilege_root_label">Root</string>
     <string name="ui_privilege_root_summary">UID 0 · Full control, 6 GHz, and client PHY</string>
     <string name="ui_privilege_adb_label">ADB · Shizuku</string>

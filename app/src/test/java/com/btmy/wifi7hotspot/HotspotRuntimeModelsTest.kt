@@ -159,6 +159,24 @@ class HotspotRuntimeModelsTest {
             "Waiting for CSA channel switch",
             sanitizeControlOutputLine("[*] Waiting for CSA channel switch"),
         )
+        val bilingual = "[!] 操作执行失败: vendor adaptation failed: vendor RF post-configuration failed: " +
+            "Firmware started at 80 MHz (ch 36, requested 160 MHz). Turn off phone Wi-Fi and retry. | " +
+            "固件实际以 80 MHz（信道 36）启动，未达到请求的 160 MHz。建议关闭手机 Wi-Fi 后重试。"
+        assertEquals(
+            "固件实际以 80 MHz（信道 36）启动，未达到请求的 160 MHz。建议关闭手机 Wi-Fi 后重试。",
+            sanitizeControlOutputLine(bilingual, preferChinese = true),
+        )
+        assertEquals(
+            "Firmware started at 80 MHz (ch 36, requested 160 MHz). Turn off phone Wi-Fi and retry.",
+            sanitizeControlOutputLine(bilingual, preferChinese = false),
+        )
+        assertEquals(
+            "正在等待主信道切换 36 -> 64（160 MHz）...",
+            sanitizeControlOutputLine(
+                "[*] Waiting for CSA channel switch 36 -> 64 (160 MHz)... | 正在等待主信道切换 36 -> 64（160 MHz）...",
+                preferChinese = true,
+            ),
+        )
         assertNull(sanitizeControlOutputLine("[*] passphrase=secret"))
         assertNull(sanitizeControlOutputLine("plain unprefixed line"))
         assertNull(sanitizeControlOutputLine("   "))
@@ -208,7 +226,7 @@ class HotspotRuntimeModelsTest {
         assertTrue(running5g.differsFromDraft(matchingAuto.selectBandwidth(80)))
         assertTrue(running5g.differsFromDraft(matchingAuto.selectChannel(149)))
         assertTrue(running5g.differsFromDraft(matchingAuto.selectBand(RadioConfig.Band.BAND_24G)))
-        assertTrue(running5g.differsFromDraft(matchingAuto.selectSecurity(RadioConfig.Security.WPA2_PSK)))
+        assertTrue(running5g.differsFromDraft(matchingAuto.selectSecurity(RadioConfig.Security.WPA2_WPA3_MIXED)))
 
         // Standalone 6 GHz genuinely tracks hidden SSID and detects broadcast mismatch.
         val running6gHidden = parseStatusJson(

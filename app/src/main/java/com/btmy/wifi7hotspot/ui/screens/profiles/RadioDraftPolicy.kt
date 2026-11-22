@@ -205,6 +205,33 @@ object RadioDraftPolicy {
         )
     }
 
+    /** Whether a security mode is permitted under the selected (generation, band) pair.
+     * - 6 GHz mandates pure WPA3-SAE.
+     * - Android SoftApManager (ApConfigUtil.is11beDisabledForSecurityType) strips 802.11be on pure WPA2-PSK,
+     *   so Wi-Fi 7 requires WPA2/WPA3 Mixed or WPA3-SAE.
+     */
+    fun isSecurityAllowed(
+        generation: WifiGeneration,
+        band: RadioConfig.Band,
+        mode: RadioConfig.Security,
+    ): Boolean = mode.allowedOn(band) &&
+        (generation != WifiGeneration.WIFI_7 || mode != RadioConfig.Security.WPA2_PSK)
+
+    /** Resolves a valid security mode when restoring or switching generation/band. */
+    fun coerceSecurity(
+        generation: WifiGeneration,
+        band: RadioConfig.Band,
+        requested: RadioConfig.Security?,
+    ): RadioConfig.Security {
+        if (requested != null && isSecurityAllowed(generation, band, requested)) return requested
+        return when {
+            band == RadioConfig.Band.BAND_6G -> RadioConfig.Security.WPA3_SAE
+            generation == WifiGeneration.WIFI_7 && requested == RadioConfig.Security.WPA2_PSK ->
+                RadioConfig.Security.WPA2_WPA3_MIXED
+            else -> RadioConfig.Security.WPA3_SAE
+        }
+    }
+
     /** Whether tapping the primary action button while busy should cancel an in-flight startup. */
     fun canCancelStartup(isStarting: Boolean, isCancelling: Boolean): Boolean =
         isStarting && !isCancelling
@@ -273,11 +300,17 @@ sealed interface BandwidthAdjustment {
     ) : BandwidthAdjustment
 }
 
+enum class SecurityAdjustmentReason {
+    SIX_GHZ_REQUIRES_WPA3,
+    WIFI_7_REQUIRES_WPA3_OR_MIXED,
+}
+
 @Immutable
 data class SecurityAdjustment(
     val band: RadioConfig.Band,
     val fromSecurity: RadioConfig.Security,
     val toSecurity: RadioConfig.Security,
+    val reason: SecurityAdjustmentReason = SecurityAdjustmentReason.SIX_GHZ_REQUIRES_WPA3,
 )
 
 @Immutable
@@ -318,7 +351,8 @@ data class RadioDraftState(
     val displayChannel: Int
         get() = RadioDraftPolicy.sampleDisplayChannel(band, primaryChannel)
 
-    fun isSecurityAllowed(mode: RadioConfig.Security): Boolean = mode.allowedOn(band)
+    fun isSecurityAllowed(mode: RadioConfig.Security): Boolean =
+        RadioDraftPolicy.isSecurityAllowed(wifiGeneration, band, mode)
 
     fun selectWifiGeneration(newGeneration: WifiGeneration): RadioDraftState {
         if (newGeneration == wifiGeneration) return this
@@ -334,15 +368,24 @@ data class RadioDraftState(
         val fallbackNotice = if (bandChanged) {
             BandFallbackAdjustment(newGeneration, band, resolvedBand)
         } else null
+        val resolvedSecurity = RadioDraftPolicy.coerceSecurity(newGeneration, resolvedBand, security)
+        val secNotice = if (resolvedSecurity != security) {
+            val reason = if (resolvedBand == RadioConfig.Band.BAND_6G) {
+                SecurityAdjustmentReason.SIX_GHZ_REQUIRES_WPA3
+            } else {
+                SecurityAdjustmentReason.WIFI_7_REQUIRES_WPA3_OR_MIXED
+            }
+            SecurityAdjustment(resolvedBand, security, resolvedSecurity, reason)
+        } else null
         return RadioDraftState(
             wifiGeneration = newGeneration,
             band = resolvedBand,
             primaryChannel = resolvedChannel,
             bandwidthMhz = clamped,
-            security = security,
+            security = resolvedSecurity,
             ssidBroadcast = ssidBroadcast,
             adjustmentNotice = widthNotice,
-            securityNotice = null,
+            securityNotice = secNotice,
             bandFallbackNotice = fallbackNotice,
         )
     }
@@ -354,13 +397,14 @@ data class RadioDraftState(
         val widthNotice = if (clamped != bandwidthMhz) {
             BandwidthAdjustment.ClampedByBand(newBand, bandwidthMhz, clamped)
         } else null
-        val resolvedSecurity = if (security.allowedOn(newBand)) {
-            security
-        } else {
-            RadioConfig.Security.WPA3_SAE
-        }
+        val resolvedSecurity = RadioDraftPolicy.coerceSecurity(wifiGeneration, newBand, security)
         val secNotice = if (resolvedSecurity != security) {
-            SecurityAdjustment(newBand, security, resolvedSecurity)
+            SecurityAdjustment(
+                band = newBand,
+                fromSecurity = security,
+                toSecurity = resolvedSecurity,
+                reason = SecurityAdjustmentReason.SIX_GHZ_REQUIRES_WPA3,
+            )
         } else null
         return RadioDraftState(
             wifiGeneration = wifiGeneration,
@@ -401,7 +445,7 @@ data class RadioDraftState(
     }
 
     fun selectSecurity(newSecurity: RadioConfig.Security): RadioDraftState {
-        if (!newSecurity.allowedOn(band) || newSecurity == security) return this
+        if (!isSecurityAllowed(newSecurity) || newSecurity == security) return this
         return copy(security = newSecurity, securityNotice = null)
     }
 
@@ -495,11 +539,7 @@ data class RadioDraftState(
                 val requestedWidth = (saved.getOrNull(2) as? Int) ?: allowed.last()
                 val width = allowed.lastOrNull { it <= requestedWidth } ?: allowed.first()
                 val savedSec = RadioConfig.Security.fromKey(saved.getOrNull(3) as? String)
-                val sec = if (savedSec != null && savedSec.allowedOn(band)) {
-                    savedSec
-                } else {
-                    RadioConfig.Security.WPA3_SAE
-                }
+                val sec = RadioDraftPolicy.coerceSecurity(generation, band, savedSec)
                 val broadcast = (saved.getOrNull(5) as? Boolean) ?: true
                 RadioDraftState(
                     wifiGeneration = generation,

@@ -98,20 +98,52 @@ internal fun parseStatusJson(raw: String?): RuntimeHotspotStatus? {
     )
 }
 
-/** Strips CLI tags from a wifi7core status/error line while excluding any credential-bearing text. */
-internal fun sanitizeControlOutputLine(raw: String?): String? {
+private val CONTROL_ERROR_WRAPPERS = listOf(
+    "操作执行失败:",
+    "operation failed:",
+    "radio verification failed:",
+    "vendor adaptation failed:",
+    "vendor rf post-configuration failed:",
+    "vendor rf pre-configuration failed:",
+)
+
+/** Strips CLI tags from a wifi7core status/error line, selects the active locale when bilingual,
+ * and excludes any credential-bearing text.
+ */
+internal fun sanitizeControlOutputLine(raw: String?, preferChinese: Boolean = false): String? {
     val trimmed = raw?.trim().orEmpty()
     if (trimmed.isEmpty()) return null
     val lower = trimmed.lowercase()
     if (lower.contains("passphrase") || lower.contains("sae_password") || lower.contains("password")) {
         return null
     }
-    val cleaned = when {
+    var cleaned = when {
         trimmed.startsWith("[!]") -> trimmed.removePrefix("[!]").trim()
         trimmed.startsWith("[*]") -> trimmed.removePrefix("[*]").trim()
         trimmed.startsWith("[OK]") -> trimmed.removePrefix("[OK]").trim()
         trimmed.startsWith("->") -> trimmed.removePrefix("->").trim()
         else -> return null
+    }
+    var stripped = true
+    while (stripped && cleaned.isNotEmpty()) {
+        stripped = false
+        for (prefix in CONTROL_ERROR_WRAPPERS) {
+            if (cleaned.startsWith(prefix, ignoreCase = true)) {
+                cleaned = cleaned.substring(prefix.length).trim()
+                stripped = true
+                break
+            }
+        }
+    }
+    val separatorIdx = cleaned.indexOf(" | ")
+    if (separatorIdx >= 0) {
+        val enPart = cleaned.substring(0, separatorIdx).trim()
+        val zhPart = cleaned.substring(separatorIdx + 3).trim()
+        cleaned = when {
+            preferChinese && zhPart.isNotEmpty() -> zhPart
+            !preferChinese && enPart.isNotEmpty() -> enPart
+            else -> enPart.ifEmpty { zhPart }
+        }
     }
     if (cleaned.isEmpty()) return null
     return if (cleaned.length <= 240) cleaned else cleaned.take(237) + "..."

@@ -37,11 +37,7 @@ object RadioDraftStore {
         val storedWidth = prefs.getInt(KEY_WIDTH, allowedWidths.last())
         val width = allowedWidths.lastOrNull { it <= storedWidth } ?: allowedWidths.first()
         val storedSec = RadioConfig.Security.fromKey(prefs.getString(KEY_SECURITY, null))
-        val security = if (storedSec != null && storedSec.allowedOn(band)) {
-            storedSec
-        } else {
-            RadioConfig.Security.WPA3_SAE
-        }
+        val security = RadioDraftPolicy.coerceSecurity(generation, band, storedSec)
         val broadcast = prefs.getBoolean(KEY_SSID_BROADCAST, true)
         return RadioDraftState(
             wifiGeneration = generation,

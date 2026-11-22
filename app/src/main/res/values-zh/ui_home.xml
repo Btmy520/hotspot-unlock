@@ -37,6 +37,7 @@
     <string name="ui_device_hardware_unknown">未知</string>
     <string name="ui_live_rate_client_phy">客户端实测 PHY（%1$s）</string>
     <string name="ui_live_rate_estimate">理论协商速率（2×2 估算）</string>
+    <string name="ui_live_protocol_wifi7_requested_hint">已启用 Wi-Fi 7 配置 · 等待客户端握手实测</string>
     <string name="ui_live_ssid_hidden_suffix">（隐藏）</string>
     <string name="ui_live_channel_freq">%1$s · %2$d MHz</string>
     <string name="ui_6g_regulatory_title">6 GHz 频段合规提示</string>

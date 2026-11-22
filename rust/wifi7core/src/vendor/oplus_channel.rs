@@ -65,13 +65,23 @@ fn wait_for_target_width(
                 let actual_width = state
                     .bandwidth_mhz
                     .map_or_else(|| "?".to_string(), |w| format!("{w} MHz"));
-                return Err(VendorError::RfPostConfigure(format!(
-                    "Firmware started at {actual_width} (ch {}) instead of requested {} MHz / 固件实际以 {actual_width}（信道 {}）启动，未达到请求的 {} MHz",
-                    state.channel,
-                    profile.bandwidth.mhz(),
-                    state.channel,
-                    profile.bandwidth.mhz(),
-                )));
+                let message = if profile.bandwidth == Bandwidth::W160
+                    && state.bandwidth_mhz.is_some_and(|w| w < 160)
+                {
+                    format!(
+                        "Firmware started at {actual_width} (ch {}, requested 160 MHz). If phone Wi-Fi is connected, STA+AP concurrency downgrades 160 MHz to 80 MHz—turn off phone Wi-Fi and retry. | 固件实际以 {actual_width}（信道 {}）启动，未达到请求的 160 MHz。若手机正连接 Wi-Fi，STA+AP 并发会将 160 MHz 降宽至 80 MHz，建议关闭手机 Wi-Fi 后重试。",
+                        state.channel, state.channel,
+                    )
+                } else {
+                    format!(
+                        "Firmware started at {actual_width} (ch {}) instead of requested {} MHz | 固件实际以 {actual_width}（信道 {}）启动，未达到请求的 {} MHz",
+                        state.channel,
+                        profile.bandwidth.mhz(),
+                        state.channel,
+                        profile.bandwidth.mhz(),
+                    )
+                };
+                return Err(VendorError::RfPostConfigure(message));
             }
         } else {
             previous_mismatch = None;
@@ -127,7 +137,7 @@ fn settle_with_wait(
     );
     let path = format!("/data/vendor/wifi/hostapd/ctrl/{interface}");
     println!(
-        "[*] Waiting for CSA channel switch {} -> {primary} ({} MHz) / 正在等待主信道切换 {} -> {primary} ({} MHz)...",
+        "[*] Waiting for CSA channel switch {} -> {primary} ({} MHz)... | 正在等待主信道切换 {} -> {primary}（{} MHz）...",
         state.channel,
         profile.bandwidth.mhz(),
         state.channel,

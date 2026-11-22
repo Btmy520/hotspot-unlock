@@ -73,16 +73,32 @@ fn verify_samples(
                     let actual_width = state
                         .bandwidth_mhz
                         .map_or_else(|| "?".to_string(), |w| format!("{w} MHz"));
-                    return Err(OrchestratorError::RadioVerification(format!(
-                        "Firmware settled on {actual_band} ch {} / {actual_width} instead of requested {} / ch {:?} / {} MHz / 固件实际稳定运行于 {actual_band} 信道 {} / {actual_width}（与请求的 {} / {} MHz 不符）",
-                        state.channel,
-                        profile.band.key(),
-                        profile.channel,
-                        profile.bandwidth.mhz(),
-                        state.channel,
-                        profile.band.key(),
-                        profile.bandwidth.mhz(),
-                    )));
+                    let message = if profile.band == crate::domain::Band::B5G
+                        && profile.bandwidth == crate::domain::Bandwidth::W160
+                        && state.bandwidth_mhz.is_some_and(|w| w < 160)
+                    {
+                        format!(
+                            "Firmware settled on {actual_band} ch {} ({actual_width}, requested 160 MHz). If phone Wi-Fi is connected, STA+AP concurrency limits 5 GHz hotspot to 80 MHz—turn off phone Wi-Fi and retry. | 固件实际运行于 {actual_band} 信道 {}（{actual_width}，请求 160 MHz）。若手机正连接 Wi-Fi，STA+AP 并发会将 5 GHz 热点降宽至 80 MHz，建议关闭手机 Wi-Fi 后重试。",
+                            state.channel, state.channel,
+                        )
+                    } else {
+                        let req_ch_en = profile
+                            .channel
+                            .map_or_else(|| "ACS".to_string(), |c| format!("ch {c}"));
+                        let req_ch_zh = profile
+                            .channel
+                            .map_or_else(|| "自动信道".to_string(), |c| format!("信道 {c}"));
+                        format!(
+                            "Firmware settled on {actual_band} ch {} ({actual_width}), requested {} {req_ch_en} ({} MHz) | 固件实际稳定运行于 {actual_band} 信道 {}（{actual_width}），与请求的 {} {req_ch_zh}（{} MHz）不符",
+                            state.channel,
+                            profile.band.key(),
+                            profile.bandwidth.mhz(),
+                            state.channel,
+                            profile.band.key(),
+                            profile.bandwidth.mhz(),
+                        )
+                    };
+                    return Err(OrchestratorError::RadioVerification(message));
                 }
             } else {
                 previous_mismatch = None;

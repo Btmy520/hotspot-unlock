@@ -17,6 +17,7 @@ import com.btmy.wifi7hotspot.ui.screens.profiles.ConfigBarPrimaryAction
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftPolicy
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftState
 import com.btmy.wifi7hotspot.ui.screens.profiles.SecurityAdjustment
+import com.btmy.wifi7hotspot.ui.screens.profiles.SecurityAdjustmentReason
 import com.btmy.wifi7hotspot.ui.screens.profiles.WifiGeneration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -110,7 +111,11 @@ class RadioDraftPolicyTest {
     }
 
     @Test fun sixGhzEnforcesWpa3AndRejectsWpa2WithoutSilentRewrite() {
-        val on5gWpa2 = RadioDraftState(band = Band.BAND_5G, security = Security.WPA2_PSK)
+        val on5gWpa2 = RadioDraftState(
+            wifiGeneration = WifiGeneration.WIFI_6E,
+            band = Band.BAND_5G,
+            security = Security.WPA2_PSK,
+        )
         assertTrue(on5gWpa2.isSecurityAllowed(Security.WPA2_PSK))
         assertTrue(on5gWpa2.isSecurityAllowed(Security.WPA2_WPA3_MIXED))
 
@@ -139,6 +144,59 @@ class RadioDraftPolicyTest {
             .selectBand(Band.BAND_6G)
         assertEquals(Security.WPA3_SAE, alreadyWpa3.security)
         assertNull(alreadyWpa3.securityNotice)
+    }
+
+    @Test fun wifi7DisallowsPureWpa2AndUpgradesToMixedOnGenerationSwitch() {
+        val wifi7On5g = RadioDraftState(
+            wifiGeneration = WifiGeneration.WIFI_7,
+            band = Band.BAND_5G,
+            security = Security.WPA3_SAE,
+        )
+        assertFalse(wifi7On5g.isSecurityAllowed(Security.WPA2_PSK))
+        assertTrue(wifi7On5g.isSecurityAllowed(Security.WPA2_WPA3_MIXED))
+        assertTrue(wifi7On5g.isSecurityAllowed(Security.WPA3_SAE))
+        // Pure WPA2-PSK must be rejected under Wi-Fi 7 (Android SoftApManager strips 802.11be on WPA2).
+        assertEquals(wifi7On5g, wifi7On5g.selectSecurity(Security.WPA2_PSK))
+
+        val switchedToMixed = wifi7On5g.selectSecurity(Security.WPA2_WPA3_MIXED)
+        assertEquals(Security.WPA2_WPA3_MIXED, switchedToMixed.security)
+
+        // Switching from Wi-Fi 6 + WPA2-PSK to Wi-Fi 7 auto-upgrades to WPA2/WPA3 Mixed with notice.
+        val wifi6Wpa2 = RadioDraftState(
+            wifiGeneration = WifiGeneration.WIFI_6,
+            band = Band.BAND_5G,
+            security = Security.WPA2_PSK,
+        )
+        val upgraded = wifi6Wpa2.selectWifiGeneration(WifiGeneration.WIFI_7)
+        assertEquals(Security.WPA2_WPA3_MIXED, upgraded.security)
+        assertEquals(
+            SecurityAdjustment(
+                band = Band.BAND_5G,
+                fromSecurity = Security.WPA2_PSK,
+                toSecurity = Security.WPA2_WPA3_MIXED,
+                reason = SecurityAdjustmentReason.WIFI_7_REQUIRES_WPA3_OR_MIXED,
+            ),
+            upgraded.securityNotice,
+        )
+
+        // Switching from Wi-Fi 6 + WPA2/WPA3 Mixed to Wi-Fi 7 keeps mixed without adjustment notice.
+        val alreadyMixed = RadioDraftState(
+            wifiGeneration = WifiGeneration.WIFI_6,
+            band = Band.BAND_5G,
+            security = Security.WPA2_WPA3_MIXED,
+        ).selectWifiGeneration(WifiGeneration.WIFI_7)
+        assertEquals(Security.WPA2_WPA3_MIXED, alreadyMixed.security)
+        assertNull(alreadyMixed.securityNotice)
+
+        // Persisted draft coercion heals legacy Wi-Fi 7 + WPA2 to WPA2/WPA3 Mixed (and 6 GHz to WPA3).
+        assertEquals(
+            Security.WPA2_WPA3_MIXED,
+            RadioDraftPolicy.coerceSecurity(WifiGeneration.WIFI_7, Band.BAND_5G, Security.WPA2_PSK),
+        )
+        assertEquals(
+            Security.WPA3_SAE,
+            RadioDraftPolicy.coerceSecurity(WifiGeneration.WIFI_7, Band.BAND_6G, Security.WPA2_PSK),
+        )
     }
 
     @Test fun wifi5AndWifi6HideSixGhzAndFallbackFromSixGhzToFiveGhz() {
