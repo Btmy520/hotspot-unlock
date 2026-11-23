@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -268,24 +270,151 @@ fun HotspotApp(
     }
 
     var dockHeightPx by remember { mutableStateOf(0) }
-    val dockHeight = with(LocalDensity.current) { dockHeightPx.toDp() }
+    var railOverlayHeightPx by remember { mutableStateOf(0) }
+    val density = LocalDensity.current
+    val dockHeight = with(density) { dockHeightPx.toDp() }
+    val railOverlayHeight = with(density) { railOverlayHeightPx.toDp() }
     val pageStates = rememberSaveableStateHolder()
     val slideSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
     val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-    // The Activity owns safe drawing insets. Only the dock surface overlays the
-    // full-height page; its surrounding margin stays transparent to content.
-    Box(modifier.fillMaxSize()) {
+    val showActionFab = selected == DockDestination.Dashboard
+    val fabProgress = animateFloatAsState(
+        targetValue = if (showActionFab) 1f else 0f,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "Dock action bar transition",
+    )
+    val isActiveOrBusy = isBusy ||
+        effectiveState == SignalState.Running ||
+        effectiveState == SignalState.Starting ||
+        effectiveState == SignalState.Stopping
+    val canCancelStartup = RadioDraftPolicy.canCancelStartup(
+        isStarting = effectiveState == SignalState.Starting,
+        isCancelling = false,
+    )
+    val fabEnabled = RadioDraftPolicy.isActionFabEnabled(
+        isBusy = isBusy,
+        isStarting = effectiveState == SignalState.Starting,
+        isCancelling = false,
+    )
+
+    @Composable
+    fun ActionFabControl(enabledWhenVisible: Boolean, fabModifier: Modifier = Modifier) {
+        HotspotActionFab(
+            active = effectiveState == SignalState.Running ||
+                effectiveState == SignalState.Starting ||
+                effectiveState == SignalState.Stopping,
+            visible = showActionFab,
+            actionLabel = stringResource(
+                if (canCancelStartup) R.string.ui_home_cancel_startup else effectiveState.action,
+            ),
+            stateLabel = stringResource(effectiveState.label),
+            enabled = enabledWhenVisible && fabEnabled,
+            onClick = {
+                if (canCancelStartup) {
+                    if (liveBindings != null) {
+                        liveBindings.onCancelStartup()
+                    } else {
+                        previewRestartPhase = null
+                    }
+                    return@HotspotActionFab
+                }
+                val needsRegulatoryPrompt = RadioDraftPolicy.shouldPromptSixGhzRegulatoryStart(
+                    band = radioDraft.band,
+                    isActiveOrBusy = isActiveOrBusy,
+                    privilegeReady = liveBindings?.privilegeState?.isReady ?: true,
+                    canUse6Ghz = liveBindings?.canUse6Ghz ?: true,
+                )
+                if (needsRegulatoryPrompt) {
+                    pendingSixGhzAction = PendingActionStart
+                } else if (liveBindings != null) {
+                    if (!isActiveOrBusy && liveBindings.privilegeState.isReady) {
+                        val committed = radioDraft.clearNotices()
+                        radioDraft = committed
+                        savedDraft = committed
+                    }
+                    liveBindings.onToggleHotspot(radioDraft)
+                } else {
+                    if (!isActiveOrBusy) {
+                        savedDraft = radioDraft.clearNotices()
+                    }
+                    onToggleHotspot()
+                }
+            },
+            modifier = fabModifier,
+        )
+    }
+
+    @Composable
+    fun PendingConfigOverlay(barModifier: Modifier = Modifier) {
+        PendingRadioConfigBar(
+            draft = radioDraft,
+            policy = configBarPolicy,
+            hasUnsavedEdits = hasPendingChanges,
+            staFrequencyMhz = liveBindings?.staFrequencyMhz,
+            enabled = !isBusy,
+            onSecondaryAction = {
+                if (hasPendingChanges) {
+                    radioDraft = savedDraft
+                } else {
+                    dismissedMismatchSignature = mismatchSignature
+                }
+            },
+            onSaveOnly = ::commitSaveOnly,
+            onSaveAndRestart = {
+                val canUse6Ghz = liveBindings?.canUse6Ghz ?: true
+                val privilegeReady = liveBindings?.privilegeState?.isReady ?: true
+                if (radioDraft.band == RadioConfig.Band.BAND_6G && !canUse6Ghz) {
+                    liveBindings?.onBlockedSixGhz?.invoke()
+                } else if (radioDraft.band == RadioConfig.Band.BAND_6G && privilegeReady) {
+                    pendingSixGhzAction = PendingActionSaveRestart
+                } else {
+                    commitSaveAndRestart()
+                }
+            },
+            onDisableWifiAndRetry = {
+                val committed = radioDraft.clearNotices()
+                radioDraft = committed
+                savedDraft = committed
+                dismissedMismatchSignature = null
+                if (liveBindings != null) {
+                    if (committed.band == RadioConfig.Band.BAND_6G && !liveBindings.canUse6Ghz) {
+                        liveBindings.onBlockedSixGhz()
+                    } else {
+                        if (liveBindings.privilegeState.isReady) {
+                            route = DockDestination.Dashboard.name
+                        }
+                        liveBindings.onDisableWifiAndRetry(committed)
+                    }
+                }
+            },
+            modifier = barModifier,
+        )
+    }
+
+    @Composable
+    fun PageHost(
+        bottomClearance: Dp,
+        pagePadding: Dp,
+        maxContentWidth: Dp,
+        verticalTransition: Boolean,
+        hostModifier: Modifier = Modifier,
+    ) {
         AnimatedContent(
             targetState = selected,
-            modifier = Modifier.fillMaxSize().clipToBounds(),
+            modifier = hostModifier.clipToBounds(),
             transitionSpec = {
                 if (reducedMotion) {
                     // Reduced keeps standard crossfade; OS-disabled animations snap via DisabledScheme.
                     fadeIn(animationSpec = effectsSpec) togetherWith fadeOut(animationSpec = effectsSpec)
                 } else {
-                    val direction = if (targetState.ordinal > initialState.ordinal)
-                        AnimatedContentTransitionScope.SlideDirection.Left
-                    else AnimatedContentTransitionScope.SlideDirection.Right
+                    val forward = targetState.ordinal > initialState.ordinal
+                    val direction = if (verticalTransition) {
+                        if (forward) AnimatedContentTransitionScope.SlideDirection.Up
+                        else AnimatedContentTransitionScope.SlideDirection.Down
+                    } else {
+                        if (forward) AnimatedContentTransitionScope.SlideDirection.Left
+                        else AnimatedContentTransitionScope.SlideDirection.Right
+                    }
                     (slideIntoContainer(direction, animationSpec = slideSpec) togetherWith
                         slideOutOfContainer(direction, animationSpec = slideSpec)).using(null)
                 }
@@ -293,223 +422,231 @@ fun HotspotApp(
             label = "Dock page slide",
         ) { page ->
             pageStates.SaveableStateProvider(page.name) {
-                val contentModifier = Modifier.fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(bottom = dockHeight)
-                    .padding(AppSpacing.page)
-                if (page == DockDestination.Dashboard) {
-                    HomeScreen(
-                        sample = effectiveSample,
-                        modifier = contentModifier,
-                        privilegedRfChip = liveBindings?.privilegedRfChip,
-                    )
-                } else if (page == DockDestination.Profiles) {
-                    ProfilesScreen(
-                        draft = radioDraft,
-                        onDraftChange = { radioDraft = it },
-                        modifier = contentModifier,
-                        availableChannels = liveBindings?.availableChannels,
-                        channelHint = liveBindings?.channelHint,
-                        canUse6Ghz = liveBindings?.canUse6Ghz ?: true,
-                        onBlockedSixGhz = { liveBindings?.onBlockedSixGhz?.invoke() },
-                        controlsEnabled = !isBusy,
-                    )
-                } else {
-                    SettingsScreen(
-                        draft = radioDraft,
-                        onDraftChange = { radioDraft = it },
-                        modifier = contentModifier,
-                        privilegeState = liveBindings?.privilegeState,
-                        onSelectPrivilege = liveBindings?.onSelectPrivilege,
-                        privilegeEnabled = !isBusy && !isPrivilegeChecking,
-                        languageEnabled = !isBusy && !isPrivilegeChecking,
-                        controlsEnabled = !isBusy,
-                        restartHotspotOnSave = restartHotspotOnSave,
-                        onRestartHotspotOnSaveChange = { enabled ->
-                            restartHotspotOnSave = enabled
-                            if (enabled) {
-                                dismissedMismatchSignature = null
-                            }
-                            if (liveBindings != null && !inspectionMode) {
-                                RadioDraftStore.saveRestartOnSave(context, enabled)
-                            }
-                        },
-                    )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = bottomClearance)
+                        .padding(pagePadding),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    val contentModifier = Modifier
+                        .widthIn(max = maxContentWidth)
+                        .fillMaxWidth()
+                    if (page == DockDestination.Dashboard) {
+                        HomeScreen(
+                            sample = effectiveSample,
+                            modifier = contentModifier,
+                            privilegedRfChip = liveBindings?.privilegedRfChip,
+                        )
+                    } else if (page == DockDestination.Profiles) {
+                        ProfilesScreen(
+                            draft = radioDraft,
+                            onDraftChange = { radioDraft = it },
+                            modifier = contentModifier,
+                            availableChannels = liveBindings?.availableChannels,
+                            channelHint = liveBindings?.channelHint,
+                            canUse6Ghz = liveBindings?.canUse6Ghz ?: true,
+                            onBlockedSixGhz = { liveBindings?.onBlockedSixGhz?.invoke() },
+                            controlsEnabled = !isBusy,
+                        )
+                    } else {
+                        SettingsScreen(
+                            draft = radioDraft,
+                            onDraftChange = { radioDraft = it },
+                            modifier = contentModifier,
+                            privilegeState = liveBindings?.privilegeState,
+                            onSelectPrivilege = liveBindings?.onSelectPrivilege,
+                            privilegeEnabled = !isBusy && !isPrivilegeChecking,
+                            languageEnabled = !isBusy && !isPrivilegeChecking,
+                            controlsEnabled = !isBusy,
+                            restartHotspotOnSave = restartHotspotOnSave,
+                            onRestartHotspotOnSaveChange = { enabled ->
+                                restartHotspotOnSave = enabled
+                                if (enabled) {
+                                    dismissedMismatchSignature = null
+                                }
+                                if (liveBindings != null && !inspectionMode) {
+                                    RadioDraftStore.saveRestartOnSave(context, enabled)
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = AppSpacing.page)
-                .padding(bottom = dockHeight + AppSpacing.grid),
-        )
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .onSizeChanged { dockHeightPx = it.height }
-                .padding(horizontal = AppSpacing.page, vertical = AppSpacing.cardGap),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap),
-        ) {
-            AnimatedVisibility(
-                visible = showConfigActionBar,
-                enter = expandVertically(
-                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                    expandFrom = Alignment.Bottom,
-                ) + fadeIn(animationSpec = effectsSpec),
-                exit = shrinkVertically(
-                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                    shrinkTowards = Alignment.Bottom,
-                ) + fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()),
-                label = "Pending radio config bar",
-            ) {
-                PendingRadioConfigBar(
-                    draft = radioDraft,
-                    policy = configBarPolicy,
-                    hasUnsavedEdits = hasPendingChanges,
-                    staFrequencyMhz = liveBindings?.staFrequencyMhz,
-                    enabled = !isBusy,
-                    onSecondaryAction = {
-                        if (hasPendingChanges) {
-                            radioDraft = savedDraft
-                        } else {
-                            dismissedMismatchSignature = mismatchSignature
-                        }
-                    },
-                    onSaveOnly = ::commitSaveOnly,
-                    onSaveAndRestart = {
-                        val canUse6Ghz = liveBindings?.canUse6Ghz ?: true
-                        val privilegeReady = liveBindings?.privilegeState?.isReady ?: true
-                        if (radioDraft.band == RadioConfig.Band.BAND_6G && !canUse6Ghz) {
-                            liveBindings?.onBlockedSixGhz?.invoke()
-                        } else if (radioDraft.band == RadioConfig.Band.BAND_6G && privilegeReady) {
-                            pendingSixGhzAction = PendingActionSaveRestart
-                        } else {
-                            commitSaveAndRestart()
-                        }
-                    },
-                    onDisableWifiAndRetry = {
-                        val committed = radioDraft.clearNotices()
-                        radioDraft = committed
-                        savedDraft = committed
-                        dismissedMismatchSignature = null
-                        if (liveBindings != null) {
-                            if (committed.band == RadioConfig.Band.BAND_6G && !liveBindings.canUse6Ghz) {
-                                liveBindings.onBlockedSixGhz()
-                            } else {
-                                if (liveBindings.privilegeState.isReady) {
-                                    route = DockDestination.Dashboard.name
-                                }
-                                liveBindings.onDisableWifiAndRetry(committed)
-                            }
-                        }
-                    },
-                    modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
-                )
-            }
-            val showActionFab = selected == DockDestination.Dashboard
-            val fabProgress = animateFloatAsState(
-                targetValue = if (showActionFab) 1f else 0f,
-                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                label = "Dock action bar transition",
-            )
-            // Single-spring Layout keeps HotspotActionFab composed (no Morph/RenderNode recreation)
-            // and reads fabProgress only in Layout & Draw phases (0 recompositions/frame).
-            Layout(
-                content = {
-                    FloatingDock(
+    }
+
+    // The Activity owns safe drawing insets. Compact phones use the bottom FloatingDock;
+    // Medium/Expanded foldables and tablets switch to a left AdaptiveNavigationRail + 2-pane content.
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val usesRail = AppSpacing.usesNavigationRail(maxWidth)
+        val extendedRail = AppSpacing.usesExtendedRail(maxWidth)
+        val pagePadding = AppSpacing.pagePadding(maxWidth)
+
+        if (usesRail) {
+            Row(Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = AppSpacing.page, top = pagePadding, bottom = pagePadding),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.card, Alignment.CenterVertically),
+                ) {
+                    AdaptiveNavigationRail(
                         selected = selected,
                         onSelect = { route = it.name },
+                        extended = extendedRail,
                     )
-                    val isActiveOrBusy = isBusy ||
-                        effectiveState == SignalState.Running ||
-                        effectiveState == SignalState.Starting ||
-                        effectiveState == SignalState.Stopping
-                    val canCancelStartup = RadioDraftPolicy.canCancelStartup(
-                        isStarting = effectiveState == SignalState.Starting,
-                        isCancelling = false,
-                    )
-                    val fabEnabled = RadioDraftPolicy.isActionFabEnabled(
-                        isBusy = isBusy,
-                        isStarting = effectiveState == SignalState.Starting,
-                        isCancelling = false,
-                    )
-                    HotspotActionFab(
-                        active = effectiveState == SignalState.Running ||
-                            effectiveState == SignalState.Starting ||
-                            effectiveState == SignalState.Stopping,
-                        visible = showActionFab,
-                        actionLabel = stringResource(
-                            if (canCancelStartup) R.string.ui_home_cancel_startup else effectiveState.action,
-                        ),
-                        stateLabel = stringResource(effectiveState.label),
-                        enabled = fabEnabled,
-                        onClick = {
-                            if (canCancelStartup) {
-                                if (liveBindings != null) {
-                                    liveBindings.onCancelStartup()
-                                } else {
-                                    previewRestartPhase = null
-                                }
-                                return@HotspotActionFab
-                            }
-                            val needsRegulatoryPrompt = RadioDraftPolicy.shouldPromptSixGhzRegulatoryStart(
-                                band = radioDraft.band,
-                                isActiveOrBusy = isActiveOrBusy,
-                                privilegeReady = liveBindings?.privilegeState?.isReady ?: true,
-                                canUse6Ghz = liveBindings?.canUse6Ghz ?: true,
-                            )
-                            if (needsRegulatoryPrompt) {
-                                pendingSixGhzAction = PendingActionStart
-                            } else if (liveBindings != null) {
-                                if (!isActiveOrBusy && liveBindings.privilegeState.isReady) {
-                                    val committed = radioDraft.clearNotices()
-                                    radioDraft = committed
-                                    savedDraft = committed
-                                }
-                                liveBindings.onToggleHotspot(radioDraft)
-                            } else {
-                                if (!isActiveOrBusy) {
-                                    savedDraft = radioDraft.clearNotices()
-                                }
-                                onToggleHotspot()
-                            }
-                        },
-                        modifier = Modifier.graphicsLayer {
-                            val raw = fabProgress.value
-                            // Fade slightly ahead of width collapse so Dock never sweeps over a visible FAB.
-                            alpha = ((raw - 0.18f) / 0.82f).coerceIn(0f, 1f)
-                            val scale = (0.72f + 0.28f * raw).coerceAtLeast(0.72f)
-                            scaleX = scale
-                            scaleY = scale
-                        },
-                    )
-                },
-                modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
-            ) { measurables, constraints ->
-                val p = fabProgress.value.coerceIn(0f, 1f)
-                val gapPx = AppSpacing.cardGap.roundToPx()
-                val fabPlaceable = if (p > 0.01f) {
-                    measurables[1].measure(constraints.copy(minWidth = 0, minHeight = 0))
-                } else null
-                val reservedPx = if (fabPlaceable != null) {
-                    ((fabPlaceable.width + gapPx) * p).roundToInt()
-                } else 0
-                val dockWidth = (constraints.maxWidth - reservedPx).coerceAtLeast(0)
-                val dockPlaceable = measurables[0].measure(
-                    constraints.copy(minWidth = dockWidth, maxWidth = dockWidth, minHeight = 0),
-                )
-                val height = maxOf(dockPlaceable.height, fabPlaceable?.height ?: 0)
-                layout(constraints.maxWidth, height) {
-                    dockPlaceable.placeRelative(0, (height - dockPlaceable.height) / 2)
-                    if (fabPlaceable != null) {
-                        fabPlaceable.placeRelative(
-                            x = constraints.maxWidth - fabPlaceable.width,
-                            y = (height - fabPlaceable.height) / 2,
+                    // Reserve steady FAB slot so switching tabs never shifts the Navigation Rail vertically.
+                    Box(
+                        modifier = Modifier.size(68.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ActionFabControl(
+                            enabledWhenVisible = showActionFab,
+                            fabModifier = Modifier.graphicsLayer {
+                                val raw = fabProgress.value.coerceIn(0f, 1f)
+                                alpha = raw
+                                val scale = 0.78f + 0.22f * raw
+                                scaleX = scale
+                                scaleY = scale
+                            },
                         )
+                    }
+                }
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    PageHost(
+                        bottomClearance = railOverlayHeight,
+                        pagePadding = pagePadding,
+                        maxContentWidth = AppSpacing.maxExpandedContentWidth,
+                        verticalTransition = true,
+                        hostModifier = Modifier.fillMaxSize(),
+                    )
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = pagePadding)
+                            .padding(bottom = railOverlayHeight + AppSpacing.grid),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .onSizeChanged { railOverlayHeightPx = it.height }
+                            .padding(horizontal = pagePadding, vertical = AppSpacing.cardGap),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = showConfigActionBar,
+                            enter = expandVertically(
+                                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                                expandFrom = Alignment.Bottom,
+                            ) + fadeIn(animationSpec = effectsSpec),
+                            exit = shrinkVertically(
+                                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                                shrinkTowards = Alignment.Bottom,
+                            ) + fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()),
+                            label = "Pending radio config bar",
+                        ) {
+                            PendingConfigOverlay(
+                                barModifier = Modifier
+                                    .widthIn(max = 640.dp)
+                                    .fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            Box(Modifier.fillMaxSize()) {
+                PageHost(
+                    bottomClearance = dockHeight,
+                    pagePadding = pagePadding,
+                    maxContentWidth = AppSpacing.maxReadableContentWidth,
+                    verticalTransition = false,
+                    hostModifier = Modifier.fillMaxSize(),
+                )
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = AppSpacing.page)
+                        .padding(bottom = dockHeight + AppSpacing.grid),
+                )
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .onSizeChanged { dockHeightPx = it.height }
+                        .padding(horizontal = AppSpacing.page, vertical = AppSpacing.cardGap),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap),
+                ) {
+                    AnimatedVisibility(
+                        visible = showConfigActionBar,
+                        enter = expandVertically(
+                            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                            expandFrom = Alignment.Bottom,
+                        ) + fadeIn(animationSpec = effectsSpec),
+                        exit = shrinkVertically(
+                            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                            shrinkTowards = Alignment.Bottom,
+                        ) + fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()),
+                        label = "Pending radio config bar",
+                    ) {
+                        PendingConfigOverlay(
+                            barModifier = Modifier
+                                .widthIn(max = 560.dp)
+                                .fillMaxWidth(),
+                        )
+                    }
+                    // Single-spring Layout keeps HotspotActionFab composed (no Morph/RenderNode recreation)
+                    // and reads fabProgress only in Layout & Draw phases (0 recompositions/frame).
+                    Layout(
+                        content = {
+                            FloatingDock(
+                                selected = selected,
+                                onSelect = { route = it.name },
+                            )
+                            ActionFabControl(
+                                enabledWhenVisible = showActionFab,
+                                fabModifier = Modifier.graphicsLayer {
+                                    val raw = fabProgress.value
+                                    // Fade slightly ahead of width collapse so Dock never sweeps over a visible FAB.
+                                    alpha = ((raw - 0.18f) / 0.82f).coerceIn(0f, 1f)
+                                    val scale = (0.72f + 0.28f * raw).coerceAtLeast(0.72f)
+                                    scaleX = scale
+                                    scaleY = scale
+                                },
+                            )
+                        },
+                        modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+                    ) { measurables, constraints ->
+                        val p = fabProgress.value.coerceIn(0f, 1f)
+                        val gapPx = AppSpacing.cardGap.roundToPx()
+                        val fabPlaceable = if (p > 0.01f) {
+                            measurables[1].measure(constraints.copy(minWidth = 0, minHeight = 0))
+                        } else null
+                        val reservedPx = if (fabPlaceable != null) {
+                            ((fabPlaceable.width + gapPx) * p).roundToInt()
+                        } else 0
+                        val dockWidth = (constraints.maxWidth - reservedPx).coerceAtLeast(0)
+                        val dockPlaceable = measurables[0].measure(
+                            constraints.copy(minWidth = dockWidth, maxWidth = dockWidth, minHeight = 0),
+                        )
+                        val height = maxOf(dockPlaceable.height, fabPlaceable?.height ?: 0)
+                        layout(constraints.maxWidth, height) {
+                            dockPlaceable.placeRelative(0, (height - dockPlaceable.height) / 2)
+                            if (fabPlaceable != null) {
+                                fabPlaceable.placeRelative(
+                                    x = constraints.maxWidth - fabPlaceable.width,
+                                    y = (height - fabPlaceable.height) / 2,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -851,7 +988,9 @@ private val navigationIcons = Destination.entries.associateWith { destination ->
 @Preview(name = "Navigation / phone", widthDp = 360, heightDp = 800)
 @Preview(name = "Navigation / dark / 200%", widthDp = 360, heightDp = 800,
     fontScale = 2f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Navigation / foldable unfolded", widthDp = 700, heightDp = 820)
 @Preview(name = "Navigation / rail", widthDp = 840, heightDp = 600)
+@Preview(name = "Navigation / tablet", widthDp = 1180, heightDp = 800)
 @Composable
 private fun NavigationPreview() {
     AppTheme(dynamicColor = false) { HotspotApp() }

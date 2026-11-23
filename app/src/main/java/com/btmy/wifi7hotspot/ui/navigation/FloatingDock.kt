@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
@@ -58,6 +59,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.btmy.wifi7hotspot.R
 import com.btmy.wifi7hotspot.ui.theme.AppPillShape
+import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 import com.btmy.wifi7hotspot.ui.theme.BrandShapes
 import kotlinx.coroutines.launch
 
@@ -158,6 +160,136 @@ internal fun FloatingDock(
                             softWrap = largeFont,
                             overflow = TextOverflow.Ellipsis,
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Adaptive vertical Navigation Rail paired with FloatingDock for Medium (foldables) and
+ * Expanded (tablets) width classes. Uses the same M3 Expressive pill container and Draw-phase
+ * sliding selection indicator along the vertical axis (0 per-frame recompositions).
+ */
+@Composable
+internal fun AdaptiveNavigationRail(
+    selected: DockDestination,
+    onSelect: (DockDestination) -> Unit,
+    extended: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val stateLayerColor = MaterialTheme.colorScheme.onSurface
+    val focusOutlineColor = MaterialTheme.colorScheme.secondary
+    val focusHoverIndication = remember(stateLayerColor, focusOutlineColor) {
+        FocusHoverIndication(
+            stateLayerColor = stateLayerColor,
+            focusOutlineColor = focusOutlineColor,
+            shape = BrandShapes.dockIndicator,
+        )
+    }
+    val indicatorColor = MaterialTheme.colorScheme.primaryContainer
+    val positionState = animateFloatAsState(
+        targetValue = selected.ordinal.toFloat(),
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "Rail selection slide",
+    )
+    val largeFont = LocalDensity.current.fontScale >= DockLargeFontThreshold
+    val railWidth = if (extended) AppSpacing.extendedRailWidth else AppSpacing.compactRailWidth
+    val itemHeight = if (extended) 52.dp else 60.dp
+    val itemGap = 6.dp
+
+    Surface(
+        modifier = modifier.width(railWidth),
+        shape = if (extended) BrandShapes.card else AppPillShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        shadowElevation = 3.dp,
+    ) {
+        Box(
+            Modifier
+                .padding(8.dp)
+                .drawBehind {
+                    val count = DockDestination.entries.size
+                    val gapPx = itemGap.toPx()
+                    val itemHeightPx = ((size.height - gapPx * (count - 1)) / count).coerceAtLeast(0f)
+                    val y = (itemHeightPx + gapPx) * positionState.value
+                    val radius = if (extended) itemHeightPx * 0.5f else minOf(size.width, itemHeightPx) * 0.5f
+                    drawRoundRect(
+                        color = indicatorColor,
+                        topLeft = Offset(0f, y),
+                        size = Size(size.width, itemHeightPx),
+                        cornerRadius = CornerRadius(radius, radius),
+                    )
+                },
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(itemGap),
+            ) {
+                DockDestination.entries.forEach { destination ->
+                    val active = selected == destination
+                    val content by animateColorAsState(
+                        if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                        label = "Rail content color",
+                    )
+                    val itemModifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = itemHeight)
+                        .clip(BrandShapes.dockIndicator)
+                        .selectable(
+                            selected = active,
+                            role = Role.Tab,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = focusHoverIndication,
+                            onClick = { onSelect(destination) },
+                        )
+                    if (extended) {
+                        Row(
+                            modifier = itemModifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                dockIcons.getValue(destination),
+                                contentDescription = null,
+                                tint = content,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Text(
+                                stringResource(destination.label),
+                                color = content,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = if (largeFont) Int.MAX_VALUE else 1,
+                                softWrap = largeFont,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else {
+                        Column(
+                            modifier = itemModifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                        ) {
+                            Icon(
+                                dockIcons.getValue(destination),
+                                contentDescription = null,
+                                tint = content,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Text(
+                                stringResource(destination.label),
+                                color = content,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                textAlign = TextAlign.Center,
+                                maxLines = if (largeFont) Int.MAX_VALUE else 1,
+                                softWrap = largeFont,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }

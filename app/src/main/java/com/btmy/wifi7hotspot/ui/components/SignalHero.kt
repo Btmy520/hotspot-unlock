@@ -112,6 +112,20 @@ private data class HeroBadgesSnapshot(
  */
 @Composable
 fun SignalHero(sample: HomeSample, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
+    ) {
+        SignalHeroCard(sample = sample)
+        SignalMetricGrid(sample = sample)
+    }
+}
+
+/** Standalone Signal Atlas Hero Card so wide foldable/tablet layouts can pair it side-by-side
+ * with the Device Header and 2×2 RF telemetry grid.
+ */
+@Composable
+internal fun SignalHeroCard(sample: HomeSample, modifier: Modifier = Modifier) {
     val state = sample.state
     val isRunning = state == SignalState.Running
     val stateLabel = stringResource(state.label)
@@ -172,41 +186,34 @@ fun SignalHero(sample: HomeSample, modifier: Modifier = Modifier) {
             RadioDraftPolicy.spectrumBlock(sample.band, sample.channel, sample.widthMhz)
         } else null
     }
-    val largeFont = LocalDensity.current.fontScale >= LargeFontThreshold
-
-    Column(
+    val heroTactile = rememberTactileCardState()
+    Surface(
+        onClick = {},
         modifier = modifier
             .fillMaxWidth()
             .semantics {
                 stateDescription = stateLabel
                 liveRegion = LiveRegionMode.Polite
-            },
-        verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
+            }
+            .tactileCardMotion(heroTactile),
+        shape = BrandShapes.hero,
+        color = heroBg,
+        contentColor = heroFg,
+        shadowElevation = 0.dp,
+        interactionSource = heroTactile.interactionSource,
     ) {
-        val heroTactile = rememberTactileCardState()
-        Surface(
-            onClick = {},
-            modifier = Modifier
-                .fillMaxWidth()
-                .tactileCardMotion(heroTactile),
-            shape = BrandShapes.hero,
-            color = heroBg,
-            contentColor = heroFg,
-            shadowElevation = 0.dp,
-            interactionSource = heroTactile.interactionSource,
-        ) {
-            Box(Modifier.fillMaxWidth()) {
-                HeroMaterialShapesBackdrop(
-                    spinning = isRunning || state == SignalState.Starting,
-                    reducedMotion = reducedMotion,
-                    modifier = Modifier.matchParentSize(),
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(HeroPadding),
-                    verticalArrangement = Arrangement.spacedBy(AppSpacing.card),
-                ) {
+        Box(Modifier.fillMaxWidth()) {
+            HeroMaterialShapesBackdrop(
+                spinning = isRunning || state == SignalState.Starting,
+                reducedMotion = reducedMotion,
+                modifier = Modifier.matchParentSize(),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(HeroPadding),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.card),
+            ) {
                 // Header: semantic status pill.
                 StatusPill(
                     icon = palette.icon,
@@ -334,61 +341,75 @@ fun SignalHero(sample: HomeSample, modifier: Modifier = Modifier) {
                         }
                     }
                 }
-                }
             }
         }
+    }
+}
 
-        // Decoupled 2×2 RF telemetry detail tiles (single column at >=1.5× accessibility font).
-        val tiles: List<@Composable (Modifier) -> Unit> = listOf(
-            { tile ->
-                val channelEvidence = when {
-                    sample.bandLabel != null && sample.frequencyMhz != null ->
-                        stringResource(R.string.ui_live_channel_freq, sample.bandLabel, sample.frequencyMhz)
-                    sample.bandLabel != null -> sample.bandLabel
-                    else -> stringResource(R.string.ui_home_no_data)
-                }
-                MetricTile(
-                    label = stringResource(R.string.metric_channel_label),
-                    value = sample.channel?.toString(),
-                    unit = null,
-                    evidence = channelEvidence,
-                    modifier = tile,
-                )
-            },
-            { tile ->
-                MetricTile(
-                    label = stringResource(R.string.ui_home_width),
-                    value = sample.widthMhz?.toString(),
-                    unit = "MHz",
-                    evidence = activeSpectrumBlock?.let {
-                        stringResource(R.string.ui_hero_spectrum_span, it.blockStartMhz, it.blockEndMhz)
-                    } ?: stringResource(R.string.ui_home_no_data),
-                    modifier = tile,
-                )
-            },
-            { tile ->
-                MetricTile(
-                    label = stringResource(R.string.metric_proto_label),
-                    value = sample.protocolLabel,
-                    unit = null,
-                    evidence = sample.protocolEvidence
-                        ?: sample.wifiGeneration?.let { stringResource(shortGenerationLabelRes(it)) }
-                        ?: stringResource(R.string.ui_home_no_data),
-                    modifier = tile,
-                )
-            },
-            { tile ->
-                MetricTile(
-                    label = stringResource(R.string.metric_sec_label),
-                    value = sample.securityLabel,
-                    unit = null,
-                    evidence = sample.securityEvidence
-                        ?: sample.security?.let { stringResource(securityDescriptionRes(it)) }
-                        ?: stringResource(R.string.ui_home_no_data),
-                    modifier = tile,
-                )
-            },
-        )
+/** Decoupled 2×2 RF telemetry detail grid (single column at >=1.5× accessibility font). */
+@Composable
+internal fun SignalMetricGrid(sample: HomeSample, modifier: Modifier = Modifier) {
+    val isRunning = sample.state == SignalState.Running
+    val activeSpectrumBlock = remember(sample.band, sample.channel, sample.widthMhz, isRunning) {
+        if (isRunning && sample.band != null && sample.channel != null && sample.widthMhz != null) {
+            RadioDraftPolicy.spectrumBlock(sample.band, sample.channel, sample.widthMhz)
+        } else null
+    }
+    val largeFont = LocalDensity.current.fontScale >= LargeFontThreshold
+    val tiles: List<@Composable (Modifier) -> Unit> = listOf(
+        { tile ->
+            val channelEvidence = when {
+                sample.bandLabel != null && sample.frequencyMhz != null ->
+                    stringResource(R.string.ui_live_channel_freq, sample.bandLabel, sample.frequencyMhz)
+                sample.bandLabel != null -> sample.bandLabel
+                else -> stringResource(R.string.ui_home_no_data)
+            }
+            MetricTile(
+                label = stringResource(R.string.metric_channel_label),
+                value = sample.channel?.toString(),
+                unit = null,
+                evidence = channelEvidence,
+                modifier = tile,
+            )
+        },
+        { tile ->
+            MetricTile(
+                label = stringResource(R.string.ui_home_width),
+                value = sample.widthMhz?.toString(),
+                unit = "MHz",
+                evidence = activeSpectrumBlock?.let {
+                    stringResource(R.string.ui_hero_spectrum_span, it.blockStartMhz, it.blockEndMhz)
+                } ?: stringResource(R.string.ui_home_no_data),
+                modifier = tile,
+            )
+        },
+        { tile ->
+            MetricTile(
+                label = stringResource(R.string.metric_proto_label),
+                value = sample.protocolLabel,
+                unit = null,
+                evidence = sample.protocolEvidence
+                    ?: sample.wifiGeneration?.let { stringResource(shortGenerationLabelRes(it)) }
+                    ?: stringResource(R.string.ui_home_no_data),
+                modifier = tile,
+            )
+        },
+        { tile ->
+            MetricTile(
+                label = stringResource(R.string.metric_sec_label),
+                value = sample.securityLabel,
+                unit = null,
+                evidence = sample.securityEvidence
+                    ?: sample.security?.let { stringResource(securityDescriptionRes(it)) }
+                    ?: stringResource(R.string.ui_home_no_data),
+                modifier = tile,
+            )
+        },
+    )
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
+    ) {
         if (largeFont) {
             tiles.forEach { it(Modifier.fillMaxWidth()) }
         } else {

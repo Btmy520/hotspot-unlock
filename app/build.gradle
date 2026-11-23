@@ -16,7 +16,7 @@ def gradleManifest = tasks.register('prepareGradleManifest') {
             .replaceFirst(/(?s)\s*<uses-sdk\b[^>]*\/>/, '')
             .replace('android:theme="@style/Theme.Wifi7Hotspot"', 'android:theme="@style/Theme.Wifi7Hotspot.Compose"')
             .replace('android:name=".MainActivity"', 'android:name=".ComposeMainActivity"')
-            .replaceFirst(/\s+android:screenOrientation="portrait"/, '')
+            .replaceFirst(/\s+android:screenOrientation="portrait"/, '\n            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"')
         def output = gradleManifestFile.get().asFile
         output.parentFile.mkdirs()
         output.setText(manifest, 'UTF-8')

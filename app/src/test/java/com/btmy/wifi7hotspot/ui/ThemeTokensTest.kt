@@ -193,4 +193,31 @@ class ThemeTokensTest {
         // Negative progress from expressive spring rebound gently settles above 1f.
         assertTrue(tactileCardScale(-0.1f, 360f, 360f, 4.5f) > 1f)
     }
+
+    @Test fun responsiveWindowClassesAdaptPhonesFoldablesAndTablets() {
+        // Foldable cover screens and standard phones stay Compact with bottom dock + single column.
+        assertEquals(WindowWidthClass.Compact, AppSpacing.windowWidthClass(340.dp))
+        assertEquals(WindowWidthClass.Compact, AppSpacing.windowWidthClass(412.dp))
+        assertFalse(AppSpacing.usesNavigationRail(599.dp))
+        assertEquals(AppSpacing.page, AppSpacing.pagePadding(599.dp))
+
+        // Unfolded portrait/square foldables switch to compact Navigation Rail with wider margins.
+        assertEquals(WindowWidthClass.Medium, AppSpacing.windowWidthClass(600.dp))
+        assertEquals(WindowWidthClass.Medium, AppSpacing.windowWidthClass(720.dp))
+        assertTrue(AppSpacing.usesNavigationRail(600.dp))
+        assertFalse(AppSpacing.usesExtendedRail(839.dp))
+        assertEquals(AppSpacing.pageWide, AppSpacing.pagePadding(600.dp))
+
+        // Landscape foldables and tablets enter Expanded width class; large tablets extend the rail.
+        assertEquals(WindowWidthClass.Expanded, AppSpacing.windowWidthClass(840.dp))
+        assertFalse(AppSpacing.usesExtendedRail(1039.dp))
+        assertTrue(AppSpacing.usesExtendedRail(1040.dp))
+
+        // Two-pane content activates only when inner content width is wide enough AND font scale < 1.5x.
+        assertFalse(AppSpacing.usesTwoPaneContent(679.dp, fontScale = 1f))
+        assertTrue(AppSpacing.usesTwoPaneContent(680.dp, fontScale = 1f))
+        assertTrue(AppSpacing.usesTwoPaneContent(900.dp, fontScale = 1.3f))
+        assertFalse(AppSpacing.usesTwoPaneContent(900.dp, fontScale = 1.5f))
+        assertFalse(AppSpacing.usesTwoPaneContent(1200.dp, fontScale = 2.0f))
+    }
 }

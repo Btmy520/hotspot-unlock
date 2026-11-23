@@ -25,6 +25,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -57,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -83,6 +85,8 @@ import com.btmy.wifi7hotspot.ui.components.LanguageSelector
 import com.btmy.wifi7hotspot.ui.components.PrivilegeChannelSelector
 import com.btmy.wifi7hotspot.ui.components.SectionCard
 import com.btmy.wifi7hotspot.ui.components.SignalHero
+import com.btmy.wifi7hotspot.ui.components.SignalHeroCard
+import com.btmy.wifi7hotspot.ui.components.SignalMetricGrid
 import com.btmy.wifi7hotspot.ui.components.WifiGenerationSelector
 import com.btmy.wifi7hotspot.ui.components.privilegeBackendUi
 import com.btmy.wifi7hotspot.ui.components.rememberTactileCardState
@@ -151,7 +155,9 @@ data class HomeSample(
     }
 }
 
-/** Dashboard pairs a tonal device-identity card with the Signal Atlas hero card. */
+/** Dashboard pairs a tonal device-identity card with the Signal Atlas hero card.
+ * Switches to a balanced two-pane bento layout on landscape foldables and tablets.
+ */
 @Composable
 fun HomeScreen(
     sample: HomeSample,
@@ -160,12 +166,35 @@ fun HomeScreen(
 ) {
     val deviceHeader = rememberDeviceHeader()
     val radioInfo = rememberDeviceRadioInfo(privilegedRfChip = privilegedRfChip)
-    Column(
-        modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
-    ) {
-        DeviceHeaderCard(header = deviceHeader, radioInfo = radioInfo)
-        SignalHero(sample)
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        if (AppSpacing.usesTwoPaneContent(maxWidth, fontScale)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
+                verticalAlignment = Alignment.Top,
+            ) {
+                SignalHeroCard(
+                    sample = sample,
+                    modifier = Modifier.weight(1.22f),
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
+                ) {
+                    DeviceHeaderCard(header = deviceHeader, radioInfo = radioInfo)
+                    SignalMetricGrid(sample = sample)
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
+            ) {
+                DeviceHeaderCard(header = deviceHeader, radioInfo = radioInfo)
+                SignalHero(sample)
+            }
+        }
     }
 }
 
@@ -532,8 +561,9 @@ fun ProfilesScreen(
         )
         null -> null
     }
-    PageColumn(stringResource(R.string.ui_dock_configuration), modifier) {
-        SectionCard(title = stringResource(R.string.ui_profiles_radio_title)) {
+    val fontScale = LocalDensity.current.fontScale
+    val radioCard: @Composable (Modifier) -> Unit = { cardModifier ->
+        SectionCard(title = stringResource(R.string.ui_profiles_radio_title), modifier = cardModifier) {
             SingleChoiceField(
                 label = stringResource(R.string.ui_layout_band),
                 choices = bands.map { it.displayName },
@@ -611,7 +641,9 @@ fun ProfilesScreen(
                 rateMbps = draft.maxNegotiatedRateMbps,
             )
         }
-        SectionCard(title = stringResource(R.string.ui_home_security)) {
+    }
+    val securityCard: @Composable (Modifier) -> Unit = { cardModifier ->
+        SectionCard(title = stringResource(R.string.ui_home_security), modifier = cardModifier) {
             val securityModes = RadioConfig.Security.entries
             ConnectedOptionGroup(
                 choices = securityModes.map(::securityOptionLabel),
@@ -640,6 +672,28 @@ fun ProfilesScreen(
             }
         }
     }
+    PageColumn(stringResource(R.string.ui_dock_configuration), modifier) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (AppSpacing.usesTwoPaneContent(maxWidth, fontScale)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    radioCard(Modifier.weight(1.2f))
+                    securityCard(Modifier.weight(1f))
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
+                ) {
+                    radioCard(Modifier.fillMaxWidth())
+                    securityCard(Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -657,6 +711,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val inspectionMode = LocalInspectionMode.current
+    val fontScale = LocalDensity.current.fontScale
     var selectedLanguage by remember(context, inspectionMode) {
         mutableStateOf(
             if (inspectionMode) AppLanguage.Choice.CHINESE else LanguageSettings.choice(context),
@@ -668,7 +723,7 @@ fun SettingsScreen(
             ?: PrivilegeState.Backend.ROOT)
     val activePrivilegeUi = privilegeBackendUi(selectedPrivilege)
     val activeGenerationUi = wifiGenerationUi(draft.wifiGeneration)
-    PageColumn(stringResource(R.string.ui_dock_advanced), modifier) {
+    val languageCard: @Composable () -> Unit = {
         SectionCard(title = stringResource(R.string.language_title)) {
             LanguageSelector(
                 selected = selectedLanguage,
@@ -684,6 +739,8 @@ fun SettingsScreen(
                 },
             )
         }
+    }
+    val privilegeCard: @Composable () -> Unit = {
         SectionCard(title = stringResource(R.string.btn_privilege)) {
             val channelLabel = stringResource(activePrivilegeUi.labelRes)
             val statusText = when {
@@ -721,7 +778,9 @@ fun SettingsScreen(
                 },
             )
         }
-        SectionCard(title = stringResource(R.string.ui_layout_radio)) {
+    }
+    val radioAdvancedCard: @Composable (Modifier) -> Unit = { cardModifier ->
+        SectionCard(title = stringResource(R.string.ui_layout_radio), modifier = cardModifier) {
             Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap)) {
                 FieldLabel(stringResource(R.string.ui_wifi_gen_field_label))
                 WifiGenerationSelector(
@@ -750,6 +809,35 @@ fun SettingsScreen(
                     if (controlsEnabled) onRestartHotspotOnSaveChange(checked)
                 },
             )
+        }
+    }
+    PageColumn(stringResource(R.string.ui_dock_advanced), modifier) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (AppSpacing.usesTwoPaneContent(maxWidth, fontScale)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
+                    ) {
+                        languageCard()
+                        privilegeCard()
+                    }
+                    radioAdvancedCard(Modifier.weight(1.15f))
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
+                ) {
+                    languageCard()
+                    privilegeCard()
+                    radioAdvancedCard(Modifier.fillMaxWidth())
+                }
+            }
         }
     }
 }
@@ -1068,7 +1156,8 @@ class HomePreviewSamples : PreviewParameterProvider<HomeSample> {
 @Preview(name = "Home / dark", widthDp = 360, heightDp = 900,
     uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Preview(name = "Home / 200%", widthDp = 360, heightDp = 900, fontScale = 2f)
-@Preview(name = "Home / wide", widthDp = 840, heightDp = 900)
+@Preview(name = "Home / foldable", widthDp = 700, heightDp = 820)
+@Preview(name = "Home / tablet", widthDp = 1040, heightDp = 760)
 @Composable
 private fun HomePreview(@PreviewParameter(HomePreviewSamples::class) sample: HomeSample) {
     AppTheme(dynamicColor = false) {
