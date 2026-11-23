@@ -70,6 +70,8 @@
     <string name="ui_control_apply_mismatch_banner">请求参数未完全生效：%1$s</string>
     <string name="ui_sta_concurrency_bar_title_5g">手机 Wi-Fi 并发将热点限宽至 80 MHz</string>
     <string name="ui_sta_concurrency_bar_title_6g">手机 Wi-Fi 并发阻止了 6 GHz 热点</string>
+    <string name="ui_sta_concurrency_bar_title_channel">手机 Wi-Fi 同频并发锁定了热点信道</string>
     <string name="ui_sta_concurrency_bar_subtitle">关闭手机 Wi-Fi（%1$s）后即可解锁 %2$s · %3$d MHz</string>
+    <string name="ui_sta_concurrency_bar_subtitle_channel">关闭手机 Wi-Fi（%1$s）后即可解锁 %2$s · 信道 %3$d</string>
     <string name="ui_sta_concurrency_disable_wifi_retry">关闭 Wi-Fi 并重试</string>
 </resources>

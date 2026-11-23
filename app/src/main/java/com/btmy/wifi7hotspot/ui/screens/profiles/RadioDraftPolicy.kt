@@ -217,7 +217,8 @@ object RadioDraftPolicy {
     }
 
     /** Whether an active phone Wi-Fi (STA) connection is verified to be limiting or blocking
-     * the requested radio profile (5 GHz 160 MHz clamped to < 160 MHz, or 6 GHz AP blocked).
+     * the requested radio profile (5 GHz 160 MHz clamped to < 160 MHz, 6 GHz AP blocked,
+     * or same-band explicit channel forced onto the STA channel via SCC).
      */
     fun isStaConcurrencyBlock(
         draft: RadioDraftState,
@@ -226,6 +227,9 @@ object RadioDraftPolicy {
         observedWidthMhz: Int?,
         staConnected: Boolean,
         lastApplyFailedForDraft: Boolean,
+        observedChannel: Int? = null,
+        observedFrequencyMhz: Int? = null,
+        staFrequencyMhz: Int? = null,
     ): Boolean {
         if (!staConnected) return false
         val fiveGhz160Downgraded = isHotspotRunning &&
@@ -237,7 +241,15 @@ object RadioDraftPolicy {
         val sixGhzStaBlocked = !isHotspotRunning &&
             lastApplyFailedForDraft &&
             draft.band == RadioConfig.Band.BAND_6G
-        return fiveGhz160Downgraded || sixGhzStaBlocked
+        val staSccChannelLocked = isHotspotRunning &&
+            draft.primaryChannel != AUTO_CHANNEL &&
+            observedBand == draft.band &&
+            observedChannel != null &&
+            observedChannel != draft.primaryChannel &&
+            observedFrequencyMhz != null &&
+            staFrequencyMhz != null &&
+            observedFrequencyMhz == staFrequencyMhz
+        return fiveGhz160Downgraded || sixGhzStaBlocked || staSccChannelLocked
     }
 
     /** Whether a security mode is permitted under the selected (generation, band) pair.
@@ -556,7 +568,7 @@ data class RadioDraftState(
             currentBand = currentBand,
             stopCommand = stopCommand,
         )
-        return "(svc wifi disable >/dev/null 2>&1 || cmd wifi set-wifi-enabled disabled >/dev/null 2>&1 || true); " +
+        return "(cmd wifi set-wifi-enabled disabled >/dev/null 2>&1 || svc wifi disable >/dev/null 2>&1 || true); " +
             "i=0; while [ \$i -lt 16 ]; do " +
             "(cmd wifi status 2>/dev/null | grep -q 'Wifi is connected' || iw dev wlan0 link 2>/dev/null | grep -q 'Connected to') || break; " +
             "sleep 0.25; i=\$((i+1)); done; sleep 0.5; $restartCmd"

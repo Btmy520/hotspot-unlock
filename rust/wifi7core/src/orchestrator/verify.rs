@@ -100,6 +100,15 @@ fn verify_samples(
                                 state.channel, state.channel,
                             )
                         }
+                    } else if profile.channel.is_some_and(|ch| state.channel != ch)
+                        && state.sta_connected
+                        && state.sta_frequency == Some(state.frequency)
+                    {
+                        let req_ch = profile.channel.unwrap_or(0);
+                        format!(
+                            "Phone Wi-Fi is connected on {actual_band} ch {}; driver SCC forced hotspot to ch {} (requested ch {req_ch}). Turn off phone Wi-Fi and retry. | 手机正连接 {actual_band} 信道 {} Wi-Fi，驱动同频并发（SCC）已将热点锁在信道 {}（请求信道 {req_ch}）。请关闭手机 Wi-Fi 后重试。",
+                            state.channel, state.channel, state.channel, state.channel,
+                        )
                     } else {
                         let req_ch_en = profile
                             .channel
@@ -273,5 +282,37 @@ mod tests {
         )
         .expect_err("must reject hostapd ieee80211be=0");
         assert!(err2.to_string().contains("Wi-Fi 6"));
+    }
+
+    #[test]
+    fn explicit_channel_scc_lock_reports_verified_sta_concurrency() {
+        let mut scc_locked = HotspotState {
+            is_running: true,
+            ap_instance_count: 1,
+            band: Some(Band::B2G4),
+            channel: 1,
+            frequency: 2412,
+            bandwidth_mhz: Some(20),
+            sta_connected: true,
+            sta_frequency: Some(2412),
+            ..HotspotState::default()
+        };
+        let profile = RadioProfile {
+            band: Band::B2G4,
+            bandwidth: crate::domain::Bandwidth::W20,
+            channel: Some(6),
+            ..RadioProfile::default()
+        };
+        let scc_err = verify_samples(profile, || Ok(scc_locked.clone()), || {}, Duration::from_secs(60))
+            .expect_err("must report STA SCC channel lock");
+        let scc_msg = scc_err.to_string();
+        assert!(scc_msg.contains("SCC"), "expected SCC explanation in {scc_msg}");
+        assert!(scc_msg.contains("ch 6"), "expected requested channel in {scc_msg}");
+
+        // Different STA frequency must not be blamed as same-channel SCC lock.
+        scc_locked.sta_frequency = Some(5745);
+        let non_scc_err = verify_samples(profile, || Ok(scc_locked.clone()), || {}, Duration::from_secs(60))
+            .expect_err("must still reject mismatched channel");
+        assert!(!non_scc_err.to_string().contains("SCC"));
     }
 }

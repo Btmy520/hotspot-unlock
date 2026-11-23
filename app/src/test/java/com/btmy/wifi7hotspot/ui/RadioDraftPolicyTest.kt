@@ -674,6 +674,46 @@ class RadioDraftPolicyTest {
                 lastApplyFailedForDraft = true,
             ),
         )
+
+        // Same-band STA SCC channel lock (e.g. 2.4 GHz ch 6 forced onto STA ch 1 / 2412 MHz).
+        val twoGCh6 = RadioDraftState(band = Band.BAND_24G, primaryChannel = 6, bandwidthMhz = 20)
+        assertTrue(
+            RadioDraftPolicy.isStaConcurrencyBlock(
+                draft = twoGCh6,
+                isHotspotRunning = true,
+                observedBand = Band.BAND_24G,
+                observedWidthMhz = 20,
+                staConnected = true,
+                lastApplyFailedForDraft = true,
+                observedChannel = 1,
+                observedFrequencyMhz = 2412,
+                staFrequencyMhz = 2412,
+            ),
+        )
+        // Different STA frequency is not an SCC channel lock.
+        assertFalse(
+            RadioDraftPolicy.isStaConcurrencyBlock(
+                draft = twoGCh6,
+                isHotspotRunning = true,
+                observedBand = Band.BAND_24G,
+                observedWidthMhz = 20,
+                staConnected = true,
+                lastApplyFailedForDraft = true,
+                observedChannel = 1,
+                observedFrequencyMhz = 2412,
+                staFrequencyMhz = 5745,
+            ),
+        )
+        // Disable-Wi-Fi retry prioritizes non-privileged `cmd wifi set-wifi-enabled disabled` for ADB/Shizuku.
+        val retryCmd = twoGCh6.buildDisableWifiAndRetryCommand(
+            languageCode = "zh",
+            currentlyRunning = true,
+            currentBand = Band.BAND_24G,
+            stopCommand = "/data/local/tmp/wifi7core stop --lang zh",
+        )
+        val cmdWifiIdx = retryCmd.indexOf("cmd wifi set-wifi-enabled disabled")
+        val svcWifiIdx = retryCmd.indexOf("svc wifi disable")
+        assertTrue(cmdWifiIdx in 0 until svcWifiIdx)
     }
 
     @Test fun configBarPolicyReplacesLoopingRestartWithDisableWifiOrHidesAfterFailedApply() {

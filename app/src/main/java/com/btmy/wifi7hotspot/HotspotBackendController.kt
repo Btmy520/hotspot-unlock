@@ -370,6 +370,9 @@ internal class HotspotBackendController(private val activity: Activity) {
             observedWidthMhz = activeStatus?.bandwidthMhz,
             staConnected = activeStatus?.staConnected == true,
             lastApplyFailedForDraft = lastApplyFailedForDraft,
+            observedChannel = activeStatus?.channel,
+            observedFrequencyMhz = activeStatus?.frequencyMhz,
+            staFrequencyMhz = activeStatus?.staFrequencyMhz,
         )
         val suppressMismatchRestart = lastApplyFailedForDraft && !staBlocking
         val staFlag = activeStatus?.staConnected == true

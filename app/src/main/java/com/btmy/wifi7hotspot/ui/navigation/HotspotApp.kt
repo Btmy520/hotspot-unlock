@@ -588,6 +588,10 @@ private fun PendingRadioConfigBar(
         RadioConfig.Security.WPA3_SAE -> "WPA3"
     }
     val isStaAction = policy.primaryAction == ConfigBarPrimaryAction.DISABLE_WIFI_AND_RETRY
+    val isStaChannelLock = isStaAction &&
+        draft.band != RadioConfig.Band.BAND_6G &&
+        draft.primaryChannel != RadioDraftPolicy.AUTO_CHANNEL &&
+        (draft.band != RadioConfig.Band.BAND_5G || draft.bandwidthMhz < 160)
     val summary = if (isStaAction) {
         val staBandLabel = staFrequencyMhz?.let { freq ->
             when (FrameworkChannelState.bandFromFrequency(freq)) {
@@ -597,12 +601,21 @@ private fun PendingRadioConfigBar(
                 FrameworkChannelState.Band.UNKNOWN -> "Wi-Fi"
             }
         } ?: "Wi-Fi"
-        stringResource(
-            R.string.ui_sta_concurrency_bar_subtitle,
-            staBandLabel,
-            draft.band.displayName,
-            draft.bandwidthMhz,
-        )
+        if (isStaChannelLock) {
+            stringResource(
+                R.string.ui_sta_concurrency_bar_subtitle_channel,
+                staBandLabel,
+                draft.band.displayName,
+                draft.primaryChannel,
+            )
+        } else {
+            stringResource(
+                R.string.ui_sta_concurrency_bar_subtitle,
+                staBandLabel,
+                draft.band.displayName,
+                draft.bandwidthMhz,
+            )
+        }
     } else {
         buildList {
             add(draft.band.displayName)
@@ -616,9 +629,11 @@ private fun PendingRadioConfigBar(
     }
 
     val titleRes = when (policy.primaryAction) {
-        ConfigBarPrimaryAction.DISABLE_WIFI_AND_RETRY ->
-            if (draft.band == RadioConfig.Band.BAND_6G) R.string.ui_sta_concurrency_bar_title_6g
-            else R.string.ui_sta_concurrency_bar_title_5g
+        ConfigBarPrimaryAction.DISABLE_WIFI_AND_RETRY -> when {
+            draft.band == RadioConfig.Band.BAND_6G -> R.string.ui_sta_concurrency_bar_title_6g
+            isStaChannelLock -> R.string.ui_sta_concurrency_bar_title_channel
+            else -> R.string.ui_sta_concurrency_bar_title_5g
+        }
         ConfigBarPrimaryAction.SAVE_AND_RESTART,
         ConfigBarPrimaryAction.RESTART_ONLY,
         -> R.string.ui_config_restart_required_title
