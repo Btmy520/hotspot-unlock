@@ -304,7 +304,11 @@ fn extract_hostapd_failure_reason(
             || t.contains("Start bss Failed")
             || t.contains("start_ap")
         {
-            if let Some(idx) = t.find("kiwi_v2:") {
+            if let Some(idx) = t
+                .find("kiwi_v2:")
+                .or_else(|| t.find("peach_v2:"))
+                .or_else(|| t.find("qca_cld3"))
+            {
                 hits.push(sanitize_single_line(&t[idx..]));
             } else {
                 hits.push(sanitize_single_line(t));
@@ -346,86 +350,99 @@ fn extract_hostapd_failure_reason(
     "hostapd did not reach state=ENABLED".into()
 }
 
-fn ensure_kiwi_6g_driver_ready(executor: &dyn PrivilegeExecutor) -> Result<(), OrchestratorError> {
-    let probe = executor.exec(
-        "if [ ! -f /vendor/lib/modules/qca_cld3_kiwi_v2.ko ] || [ ! -f /mnt/vendor/persist/wlan/WCNSS_qcom_cfg.ini ]; then echo SKIP; \
-         elif [ -f /dev/.hu6g_kiwi_driver_ready ]; then echo READY; \
-         elif grep -q '^BandCapability=7$' /mnt/vendor/persist/wlan/WCNSS_qcom_cfg.ini \
-           && grep -q '^gindoor_channel_support=1$' /mnt/vendor/persist/wlan/WCNSS_qcom_cfg.ini \
-           && grep -q '^gSapAllowAllChannel=1$' /mnt/vendor/persist/wlan/WCNSS_qcom_cfg.ini; then echo READY; \
-         else echo RELOAD; fi",
-    )?;
-    if probe.stdout.trim() != "RELOAD" {
-        return Ok(());
+fn is_safe_shell_path(path: &str) -> bool {
+    path.starts_with('/')
+        && !path.contains("..")
+        && path
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'_' | b'-' | b'.'))
+}
+
+fn parse_driver_reload_target(stdout: &str) -> Option<(&str, &str, &str)> {
+    let mut parts = stdout.trim().strip_prefix("RELOAD|")?.split('|');
+    let (mod_name, mod_path, ini_path) = (parts.next()?, parts.next()?, parts.next()?);
+    if parts.next().is_some()
+        || mod_name.is_empty()
+        || !mod_name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        || !is_safe_shell_path(mod_path)
+        || !is_safe_shell_path(ini_path)
+    {
+        return None;
     }
+    Some((mod_name, mod_path, ini_path))
+}
 
-    println!("[*] Loading in-memory 6 GHz SAP driver INI (no flash changes)... | 正在以临时内存参数重载 6 GHz 驱动（不修改系统分区）...");
-    let _ = std::io::Write::flush(&mut std::io::stdout());
-
-    let reload_script = r#"set -e
-STAGE="/dev/hu6g_ini_stage"
-ORIG="/mnt/vendor/persist/wlan/WCNSS_qcom_cfg.ini"
-MOD="/vendor/lib/modules/qca_cld3_kiwi_v2.ko"
+const QCOM_DRIVER_RELOAD_BODY: &str = r#"I="$STAGE/WCNSS_qcom_cfg.ini"
 cleanup_mount() {
-  while grep -q "$ORIG" /proc/mounts 2>/dev/null; do
-    umount "$ORIG" 2>/dev/null || umount -l "$ORIG" 2>/dev/null || break
-  done
-  if grep -q "$STAGE" /proc/mounts 2>/dev/null; then
-    umount "$STAGE" 2>/dev/null || umount -l "$STAGE" 2>/dev/null || true
-  fi
+  while grep -Fq " $ORIG " /proc/mounts 2>/dev/null; do umount "$ORIG" 2>/dev/null || umount -l "$ORIG" 2>/dev/null || break; done
+  if grep -Fq " $STAGE " /proc/mounts 2>/dev/null; then umount "$STAGE" 2>/dev/null || umount -l "$STAGE" 2>/dev/null || true; fi
   rm -rf "$STAGE" 2>/dev/null || true
 }
 trap cleanup_mount EXIT HUP INT TERM
 cleanup_mount
 mkdir -m 0755 -p "$STAGE"
 mount -t tmpfs -o size=64k,mode=0755 tmpfs "$STAGE"
-awk '
-  /^BandCapability=/ { print "BandCapability=7"; seen_bc=1; next }
-  /^gindoor_channel_support=/ { print "gindoor_channel_support=1"; seen_in=1; next }
-  /^gSapAllowAllChannel=/ { print "gSapAllowAllChannel=1"; seen_sap=1; next }
-  /^END$/ {
-    if (!seen_bc) print "BandCapability=7";
-    if (!seen_in) print "gindoor_channel_support=1";
-    if (!seen_sap) print "gSapAllowAllChannel=1";
-    print "END";
-    seen_end=1;
-    next
-  }
-  { print $0 }
-  END {
-    if (!seen_end) {
-      if (!seen_bc) print "BandCapability=7";
-      if (!seen_in) print "gindoor_channel_support=1";
-      if (!seen_sap) print "gSapAllowAllChannel=1";
-    }
-  }
-' "$ORIG" > "$STAGE/WCNSS_qcom_cfg.ini"
-chown system:wifi "$STAGE/WCNSS_qcom_cfg.ini" 2>/dev/null || true
-chmod 0644 "$STAGE/WCNSS_qcom_cfg.ini"
-chcon u:object_r:mnt_vendor_file:s0 "$STAGE" "$STAGE/WCNSS_qcom_cfg.ini" 2>/dev/null || true
+awk '/^BandCapability=/{print "BandCapability=7";b=1;next}/^gindoor_channel_support=/{print "gindoor_channel_support=1";i=1;next}/^gSapAllowAllChannel=/{print "gSapAllowAllChannel=1";s=1;next}/^END[[:space:]]*$/{if(!b)print "BandCapability=7";if(!i)print "gindoor_channel_support=1";if(!s)print "gSapAllowAllChannel=1";print "END";e=1;next}{print}END{if(!e){if(!b)print "BandCapability=7";if(!i)print "gindoor_channel_support=1";if(!s)print "gSapAllowAllChannel=1"}}' "$ORIG" > "$I"
+chown system:wifi "$I" 2>/dev/null || true
+chmod 0644 "$I"
+CTX=$(ls -Z "$ORIG" 2>/dev/null | awk '{print $1}')
+case "$CTX" in u:object_r:*) ;; *) CTX=u:object_r:mnt_vendor_file:s0 ;; esac
+chcon "$CTX" "$STAGE" "$I" 2>/dev/null || true
 mount -o remount,ro "$STAGE"
-mount --bind "$STAGE/WCNSS_qcom_cfg.ini" "$ORIG"
+mount --bind "$I" "$ORIG"
 ip link set wlan0 down 2>/dev/null || true
-if grep -q '^qca_cld3_kiwi_v2 ' /proc/modules 2>/dev/null; then
-  if ! rmmod qca_cld3_kiwi_v2 2>/dev/null; then
+if grep -q "^$MOD_NAME " /proc/modules 2>/dev/null; then
+  if ! rmmod "$MOD_NAME" 2>/dev/null; then
     cmd wifi set-wifi-enabled disabled >/dev/null 2>&1 || true
     sleep 1
     ip link set wlan0 down 2>/dev/null || true
-    rmmod qca_cld3_kiwi_v2
+    rmmod "$MOD_NAME"
   fi
 fi
 insmod "$MOD"
-for i in $(seq 1 50); do
-  if [ -e /sys/class/net/wlan0/ifindex ] || [ -n "$(ls -1 /sys/class/ieee80211 2>/dev/null | head -n 1)" ]; then
-    break
-  fi
+for _ in $(seq 1 50); do
+  if [ -e /sys/class/net/wlan0/ifindex ] || [ -n "$(ls -1 /sys/class/ieee80211 2>/dev/null | head -n 1)" ]; then break; fi
   sleep 0.2
 done
 cleanup_mount
 trap - EXIT HUP INT TERM
 touch /dev/.hu6g_kiwi_driver_ready
 "#;
-    let out = executor.exec(reload_script)?;
+
+fn ensure_kiwi_6g_driver_ready(executor: &dyn PrivilegeExecutor) -> Result<(), OrchestratorError> {
+    let probe = executor.exec(concat!(
+        "if [ -f /dev/.hu6g_kiwi_driver_ready ]; then echo READY; exit 0; fi;",
+        "L1=/vendor/lib/modules;L2=/vendor_dlkm/lib/modules;N='';MP='';",
+        "for n in $(awk '$1~/^(qca_cld3_[A-Za-z0-9_]+|wlan)$/{print $1}' /proc/modules 2>/dev/null);do ",
+        "for d in $L1 $L2;do [ -f \"$d/$n.ko\" ]&&N=\"$n\"&&MP=\"$d/$n.ko\"&&break 2;done;done;",
+        "if [ -z \"$MP\" ];then for f in \"$L1\"/qca_cld3_*.ko \"$L2\"/qca_cld3_*.ko \"$L1/wlan.ko\" \"$L2/wlan.ko\";do ",
+        "[ -f \"$f\" ]&&MP=\"$f\"&&n=\"${f##*/}\"&&N=\"${n%.ko}\"&&break;done;fi;",
+        "C=\"${N#qca_cld3_}\";F=WCNSS_qcom_cfg.ini;Q=wlan/qca_cld;",
+        "VF=/vendor/firmware;FM=/vendor/firmware_mnt/image;OF=/odm/firmware;",
+        "P=/mnt/vendor/persist/wlan;E=/vendor/etc/wifi;O=/odm/etc/wifi;D=/data/vendor/wifi;INI='';",
+        "for p in \"$VF/$Q/$C/$F\" \"$FM/$Q/$C/$F\" \"$OF/$Q/$C/$F\" \"$VF/$Q/$F\" \"$FM/$Q/$F\" \"$P/$F\" \"$E/$F\" \"$O/$C/$F\" \"$O/$F\" \"$D/$F\";do ",
+        "[ -f \"$p\" ]&&INI=$(readlink -f \"$p\" 2>/dev/null||echo \"$p\")&&break;done;",
+        "[ -z \"$INI\" ]&&p=$(find \"$VF/wlan\" \"$FM/wlan\" \"$OF/wlan\" \"$P\" \"$E\" \"$O\" \"$D\" -maxdepth 4 -name \"$F\" 2>/dev/null|head -n 1)&&[ -n \"$p\" ]&&INI=$(readlink -f \"$p\" 2>/dev/null||echo \"$p\");",
+        "if [ -z \"$MP\" ]||[ -z \"$INI\" ];then echo SKIP;",
+        "elif grep -Eq '^BandCapability=7[[:space:]]*$' \"$INI\"&&grep -Eq '^gindoor_channel_support=1[[:space:]]*$' \"$INI\"&&grep -Eq '^gSapAllowAllChannel=1[[:space:]]*$' \"$INI\";then echo READY;",
+        "else echo \"RELOAD|$N|$MP|$INI\";fi",
+    ))?;
+    let Some((mod_name, mod_path, ini_path)) = parse_driver_reload_target(&probe.stdout) else {
+        return Ok(());
+    };
+
+    println!(
+        "[*] Loading in-memory 6 GHz SAP driver INI ({mod_name}, {ini_path})... | 正在以临时内存参数重载 6 GHz 驱动（不修改系统分区）..."
+    );
+    let _ = std::io::Write::flush(&mut std::io::stdout());
+
+    let mut reload_script = format!(
+        "set -e\nSTAGE=\"/dev/hu6g_ini_stage\"\nORIG=\"{ini_path}\"\nMOD=\"{mod_path}\"\nMOD_NAME=\"{mod_name}\"\n"
+    );
+    reload_script.push_str(QCOM_DRIVER_RELOAD_BODY);
+    let out = executor.exec(&reload_script)?;
     if !out.success() {
         let detail = sanitize_single_line(&out.stderr);
         let suffix = if detail.is_empty() {
@@ -434,7 +451,7 @@ touch /dev/.hu6g_kiwi_driver_ready
             format!(" ({detail})")
         };
         return Err(OrchestratorError::RadioVerification(format!(
-            "Failed to reload Kiwi v2 driver for 6 GHz SAP{suffix}. Turn off phone Wi-Fi and retry. | 重载 6 GHz 射频驱动失败{suffix}，建议关闭手机 Wi-Fi 后重试。"
+            "Failed to reload {mod_name} driver for 6 GHz SAP{suffix}. Turn off phone Wi-Fi and retry. | 重载 6 GHz 射频驱动（{mod_name}）失败{suffix}，建议关闭手机 Wi-Fi 后重试。"
         )));
     }
     Ok(())
@@ -1375,7 +1392,7 @@ Wiphy phy2
         use crate::exec::mock::MockExecutor;
         let exec = MockExecutor::new()
             .on_ok("id -u", "0\n")
-            .on_ok("if [ ! -f /vendor/lib/modules/qca_cld3_kiwi_v2.ko ]", "READY\n")
+            .on_ok("if [ -f /dev/.hu6g_kiwi_driver_ready ]", "READY\n")
             .on_ok("iw phy 2>/dev/null", "Wiphy phy2\n\tBand 4:\n\t\t* 6135 MHz [37] (24.0 dBm)\n")
             .on_ok("PHY=$(iw dev wlan0 info", "phy2\n")
             .on_ok("iw phy \"phy2\" interface add swlan0 type __ap", "")
@@ -1408,15 +1425,18 @@ Wiphy phy2
         assert_eq!(summary.verified_radio.bandwidth_mhz, Some(320));
         assert_eq!(summary.verified_radio.frequency, 6135);
         assert!(exec.commands().iter().any(|c| c.contains("iw phy \"phy2\" interface add swlan0")));
-        assert!(!exec.commands().iter().any(|c| c.contains("rmmod qca_cld3_kiwi_v2")));
+        assert!(!exec.commands().iter().any(|c| c.contains("rmmod ")));
     }
 
     #[test]
-    fn start_standalone_6g_reloads_kiwi_ini_and_sets_us_regdom_when_stock() {
+    fn start_standalone_6g_reloads_discovered_qcom_ini_and_module_across_oem_paths() {
         use crate::exec::mock::MockExecutor;
         let exec = MockExecutor::new()
             .on_ok("id -u", "0\n")
-            .on_ok("if [ ! -f /vendor/lib/modules/qca_cld3_kiwi_v2.ko ]", "RELOAD\n")
+            .on_ok(
+                "if [ -f /dev/.hu6g_kiwi_driver_ready ]",
+                "RELOAD|qca_cld3_peach_v2|/vendor_dlkm/lib/modules/qca_cld3_peach_v2.ko|/vendor/firmware_mnt/image/wlan/qca_cld/peach_v2/WCNSS_qcom_cfg.ini\n",
+            )
             .on_ok("set -e\nSTAGE=\"/dev/hu6g_ini_stage\"", "")
             .on_ok("iw phy 2>/dev/null", "Wiphy phy1\n\tBand 4:\n\t\t* 5975 MHz [5] (24.0 dBm)\n")
             .on_ok("PHY=$(iw dev wlan0 info", "phy1\n")
@@ -1447,8 +1467,30 @@ Wiphy phy2
         let summary = start_standalone_6g(&profile, Some("12345678".into()), false, &exec)
             .expect("standalone 6g reload path should succeed");
         assert_eq!(summary.verified_radio.channel, 5);
-        assert!(exec.commands().iter().any(|c| c.contains("gSapAllowAllChannel=1") && c.contains("rmmod qca_cld3_kiwi_v2")));
+        assert!(exec.commands().iter().any(|c| {
+            c.contains("ORIG=\"/vendor/firmware_mnt/image/wlan/qca_cld/peach_v2/WCNSS_qcom_cfg.ini\"")
+                && c.contains("MOD=\"/vendor_dlkm/lib/modules/qca_cld3_peach_v2.ko\"")
+                && c.contains("MOD_NAME=\"qca_cld3_peach_v2\"")
+                && c.contains("gSapAllowAllChannel=1")
+        }));
         assert!(exec.commands().iter().any(|c| c.contains("eht_oper_centr_freq_seg0_idx=31")));
+    }
+
+    #[test]
+    fn parse_driver_reload_target_validates_paths_and_skips_unsafe_input() {
+        let (mod_name, mod_path, ini_path) = parse_driver_reload_target(
+            "RELOAD|qca_cld3_kiwi_v2|/vendor/lib/modules/qca_cld3_kiwi_v2.ko|/vendor/etc/wifi/WCNSS_qcom_cfg.ini\n",
+        )
+        .expect("valid reload tuple");
+        assert_eq!(mod_name, "qca_cld3_kiwi_v2");
+        assert_eq!(mod_path, "/vendor/lib/modules/qca_cld3_kiwi_v2.ko");
+        assert_eq!(ini_path, "/vendor/etc/wifi/WCNSS_qcom_cfg.ini");
+
+        assert!(parse_driver_reload_target("SKIP\n").is_none());
+        assert!(parse_driver_reload_target("READY\n").is_none());
+        assert!(parse_driver_reload_target("RELOAD|kiwi;id|/vendor/a.ko|/vendor/b.ini").is_none());
+        assert!(parse_driver_reload_target("RELOAD|kiwi|../a.ko|/vendor/b.ini").is_none());
+        assert!(parse_driver_reload_target("RELOAD|kiwi|/vendor/a.ko|/vendor/$(id)/b.ini").is_none());
     }
 
     #[test]
@@ -1478,7 +1520,7 @@ Wiphy phy2
         use crate::exec::mock::MockExecutor;
         let exec = MockExecutor::new()
             .on_ok("id -u", "0\n")
-            .on_ok("if [ ! -f /vendor/lib/modules/qca_cld3_kiwi_v2.ko ]", "READY\n")
+            .on_ok("if [ -f /dev/.hu6g_kiwi_driver_ready ]", "READY\n")
             .on_ok("iw phy 2>/dev/null", "Wiphy phy0\n\tBand 4:\n\t\t* 6135 MHz [37] (24.0 dBm)\n")
             .on_ok("PHY=$(iw dev wlan0 info", "phy0\n")
             .on_ok("iw phy \"phy0\" interface add swlan0 type __ap", "")
