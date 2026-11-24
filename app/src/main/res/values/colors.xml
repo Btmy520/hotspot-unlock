@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Launcher Icon Background -->
-    <color name="ic_launcher_background">#000000</color>
+    <!-- Launcher Icon Background (full-bleed adaptive-icon layer, see drawable/ic_launcher_background.xml) -->
+    <color name="ic_launcher_background_top">#142138</color>
+    <color name="ic_launcher_background_bottom">#05080E</color>
 
     <!-- Material Design 3 Dark Theme Palette -->
     <color name="md_theme_background">#141218</color>

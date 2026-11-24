@@ -205,3 +205,20 @@ SCC 0..6 已确认，初始化 1/2 归一为3；普通热点重启不能证明�
 新增独立sbs-switch研究工具，正式App仍1.9.0/code12、core799480字节。下一轮先读取有效SBS/固件bit26，再单独推进SCC策略和共同MLD；Root runtime迁移仍待修复。详情与失败记录见[SBS试验报告](tasks/reports/REPORT-SBS-SWITCH-20261024.md)。
 
 MLO 双链路/HBS 的分阶段执行方案与交接材料见 [MLO 射频启动方案](MLO-RF-STARTUP-SOLUTION.md)。
+
+
+## 1.10.0：Root-only MLO AP 控制与双链路驱动阻断
+
+2026-10-24 发布 1.10.0/code13。新增 App 直接 Root 才可用的单链路 MLO AP 控制：私有部署
+`/data/adb/hu-mlo`，启动 36/80、`mld_ap=1`、`mld_id=17` 的独立 AP，报告 native 与内核
+link0 证据；停止后按 PID/starttime/socket/ifindex 清理并恢复基线。未选直接 Root 时按钮禁用。
+应用图标替换为新的 Android 机器人图片。
+
+两 netdev 共同 MLD 对照（V1/V3）确认 hostapd 能把第二接口纳入同一 MLD（相同 `mld_addr`、
+`mld_link_id=1`），但第二链路停 `HT_SCAN` 或 `-114`；QCA
+`wlan_hdd_cfg80211_add_intf_link` 是空实现，`mlo_ap_vdev_attach` 不创建 vdev，hostapd 仍把
+第二 `START_AP` 发到第一个 netdev。双链路 MLO/HBS/客户端 MLO 仍未实现。
+
+主机 19 个 App 脚本、6 项 mld-pair 测试和构建通过；真机后端 `start→status→stop` 通过并恢复
+基线；APK 已安装，App 内按钮由用户验收。完整过程、证据与限制见
+[报告](tasks/reports/REPORT-MLO-APP-CONTROL-20261024.md)。

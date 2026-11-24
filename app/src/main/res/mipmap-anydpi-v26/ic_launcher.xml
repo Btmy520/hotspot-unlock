@@ -1,5 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Adaptive icon, Android 8.0+ (API 26).
+
+  Geometry, in dp on a 108dp canvas:
+    108dp  canvas          - what you author
+     72dp  visible viewport - what the launcher mask keeps, everything else is cropped
+     66dp  safe circle      - guaranteed visible under every mask shape
+
+  The subject in ic_launcher_foreground stays centred inside that viewport and its
+  edges dissolve into transparency, so ColorOS can stretch this icon to a 1x2 / 2x1 /
+  2x2 tile (「灵感桌面」大图标) and still get a well-composed plate: only the background
+  layer gets re-rendered for the new aspect ratio.
+-->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background" />
+    <background android:drawable="@drawable/ic_launcher_background" />
     <foreground android:drawable="@mipmap/ic_launcher_foreground" />
 </adaptive-icon>

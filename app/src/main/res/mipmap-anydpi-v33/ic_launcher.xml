@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 13+ (API 33): adds the monochrome layer used by «主题图标» / themed icons.
+
+  ColorOS 13+ and ColorOS 16's monochrome desktop re-tint this layer with the system
+  accent colour, so it must be a flat single-colour silhouette on transparency - no
+  gradients, no shading - otherwise the tint turns it into mud. It also has to carry
+  the same per-ratio story as the coloured layers, which is why the silhouette is
+  generated from the same artwork instead of being hand-drawn twice.
+-->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+    <monochrome android:drawable="@mipmap/ic_launcher_monochrome" />
+</adaptive-icon>

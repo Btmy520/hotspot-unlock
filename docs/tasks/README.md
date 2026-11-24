@@ -1,6 +1,6 @@
 # 任务文档索引
 
-本目录保存"一轮工作"的完整记录：任务书、设计、计划、报告和脱敏证据。共 **46 份 Markdown + 8 份 JSON 证据**。
+本目录保存"一轮工作"的完整记录：任务书、设计、计划、报告和脱敏证据。共 **47 份 Markdown + 8 份 JSON 证据**。
 
 > 读之前先记住：**报告里的"完成"是当时那一轮的范围，不等于今天的 App 能力。**
 > 当前产品状态以 [项目读本](../GUIDE.md) 和 [项目接手说明](../PROJECT-STATUS.md) 末尾几轮为准。
@@ -182,12 +182,14 @@
 | [REPORT-MLO-RUNTIME-20261024](reports/REPORT-MLO-RUNTIME-20261024.md) | 🕓 | kprobe 定位：第二 START_AP 复用 vdev2，命中已有 beacon 分支；双 AP 同落 36 |
 | [REPORT-ROOT-POLICY-CONTROL-20261024](reports/REPORT-ROOT-POLICY-CONTROL-20261024.md) | 🕓 | 读出 `gWlanMccToSccSwitchMode=3`、`enable_sbs=0`；挂载只读、未重载 |
 | [REPORT-SBS-SWITCH-20261024](reports/REPORT-SBS-SWITCH-20261024.md) | 🕓 | 整模块重载可读回 `enable_sbs 0→1→0`；有效固件位/并发未验证 |
+| [REPORT-MLO-APP-CONTROL-20261024](reports/REPORT-MLO-APP-CONTROL-20261024.md) | ✅/⚠️ | App 直接 Root 单链路 MLO AP 启停与内核证据；双链路被 add_link 空实现阻断；1.10.0 图标替换 |
 
 ### 4.4 当前结论（截至 2026-10-24）
 
-- 单链路 MLD：**有原生运行证据**（非产品功能）。
+- 单链路 MLD：**有原生运行证据**，并已由 App 的直接 Root 控制接入（1.10.0）。
 - 双链路 / HBS / 客户端 MLO：**未成功**。
-- 第二链路阻断：同 netdev 复用 vdev + 已有 beacon 检查（-114）。
+- 第二链路阻断：QCA `add_link` 为空实现；hostapd 把第二 `START_AP` 发到第一个 netdev；
+  同 netdev 复用 vdev + 已有 beacon 检查（-114）。
 - 双 AP 对照：vdev 不同，但 149 请求被改到 36。
 - SBS：配置文件可改、可重载读回；固件 bit26 与物理并发未验证。
 - App：**没有 MLO/HBS 开关**，只有只读诊断/实验计划/检查点。

@@ -2,7 +2,7 @@
 
 **给 OPPO / 一加高通旗舰机用的热点调优工具：Android App + Rust 原生核心，免刷机、可校验地调整 5 GHz 频宽、信道、加密与 Wi-Fi 7 配置。**
 
-当前版本 **1.9.0 / versionCode 12**（分支 `dev`）。应用显示名 `hotspot unlock`；目录、包名 `com.btmy.wifi7hotspot` 和 CLI `wifi7core` 保持兼容。
+当前版本 **1.10.0 / versionCode 13**（分支 `dev`）。应用显示名 `hotspot unlock`；目录、包名 `com.btmy.wifi7hotspot` 和 CLI `wifi7core` 保持兼容。
 
 > **先看状态，再看宣传。**
 > 5 GHz 160 MHz、三安全模式、空闲自动关闭、Root 诊断/检查点已可用；

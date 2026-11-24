@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Adaptive-icon background layer.
+
+  Rules it has to obey so ColorOS can re-shape it:
+
+  * full bleed: it fills the whole 108dp canvas, so no matter which mask is applied
+    (circle / squircle / round-rect) and no matter which tile size is used, there is
+    never a bare edge or a transparent corner showing through;
+  * no baked corners, borders or shadows: ColorOS re-renders this layer on its own
+    when the icon is stretched to a 1x2 / 2x1 / 2x2 tile (ART+ style), and a baked
+    outline would show up as a double frame inside the enlarged tile;
+  * nothing meaningful in the outer 18dp (it can be cropped for parallax).
+
+  The 1x1 / 1x2 / 2x1 / 2x2 variants of OPPO's own icons are generated from exactly
+  this pairing: background re-rendered for the new aspect ratio, foreground kept at
+  its 1x1 size and re-centred.
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+
+    <gradient
+        android:angle="270"
+        android:endColor="@color/ic_launcher_background_bottom"
+        android:startColor="@color/ic_launcher_background_top"
+        android:type="linear" />
+
+</shape>

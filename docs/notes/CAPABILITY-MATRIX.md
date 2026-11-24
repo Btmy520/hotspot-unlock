@@ -42,18 +42,21 @@
 | 30 | 原版 1.0.0 共存包 | ✅ | 安装/启动 | 独立 APK | legacy 构建器 |
 | 31 | Shizuku 无线保活 | ⚠️ | 历史 | App | `shizuku_watchdog.sh` 仍会部署/拉起，未重验 |
 | 32 | 电脑扫描/握手修复 | ❌ | — | — | 五组对照未发现 SSID |
+| 33 | Root-only MLO AP 控制（单链路 36/80） | ⚠️ | L3 | App 直接 Root | 启停独立 AP MLD；内核 link0 5180/80；双链路仍不可用 |
 
 ---
 
 ## 二、未接入产品的研究能力
 
-> 这些能力存在于 `tools/research/phy120-mlo/` 或独立补丁里，**普通用户看不到，也不能从 App 触发**。
+> 这些能力存在于 `tools/research/phy120-mlo/` 或独立补丁里。单链路 MLD 已由 App 的
+> 直接 Root 控制接入（见上表第 33 项）；双链路/HBS 仍未接入，也不能从 App 触发。
 
 | 能力 | 状态 | 证据级别 | 位置 |
 |---|---|---|---|
 | Root 原生 hostapd 单链路 MLD（36/80） | 🕓 已观察到 | L3 | [激活报告](../tasks/reports/REPORT-MLO-ACTIVATION-20261024.md) |
 | 第二条 link（80+80 / 80+20） | ❌ 失败 | L3 | 第二链路 HT_SCAN / -114 |
 | 两个独立 AP 不同 vdev | 🕓 部分成功 | L3 | vdev2/3 都 ENABLED，但同落 36 |
+| 两 netdev 共同 AP MLD（V1/V3） | ❌ 失败 | L3 | hostapd 同 MLD，但第二 link 停 HT_SCAN 或 -114；[报告](../tasks/reports/REPORT-MLO-APP-CONTROL-20261024.md) |
 | 同 netdev 第二 START_AP 的 vdev 复用 | 🕓 已定位 | L3 | kprobe：vdev2 / 已有 beacon 分支 |
 | `enable_sbs` 配置 0→1→0 | 🕓 可读回 | L3 | 需整模块重载；[SBS 报告](../tasks/reports/REPORT-SBS-SWITCH-20261024.md) |
 | SBS 有效固件位/双高频并发 | ❌ 未验证 | — | 缺独立读回与物理并发证据 |

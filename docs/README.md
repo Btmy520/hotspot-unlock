@@ -30,6 +30,7 @@
 | 启动/研究 MLO 射频 | [MLO 射频启动方案](MLO-RF-STARTUP-SOLUTION.md) |
 | 接手当前三页 Compose UI | [UI 真实功能接入报告（2026-11-22）](tasks/reports/REPORT-COMPOSE-LIVE-INTEGRATION-20261122.md) · [前期 UI 交接（2026-11-20）](tasks/reports/HANDOFF-COMPOSE-UI-20261120.md) |
 | 做前端 / 设计系统 | [M3 Expressive 设计规范](design/M3-EXPRESSIVE-SPEC.md) |
+| 改桌面图标 / 适配 OPPO 四格双格 | [桌面图标适配](design/LAUNCHER-ICON.md) |
 | 交给 agent 做 UI 重构 | [UI Agent 提示词](agents/UI-COMPOSE-AGENT-PROMPT.md) |
 | 查某一轮做了什么 | [任务索引](tasks/README.md) |
 | 查长期研究过程 | [日志索引](logs/README.md) → [时间线](notes/TIMELINE.md) |
@@ -48,7 +49,8 @@ docs/
 ├── RUST-READING-GUIDE.md  ← Rust 新手 5 天读 core 路线
 ├── MLO-RF-STARTUP-SOLUTION.md ← MLO 射频启动方案（给其他 agent 的执行版）
 ├── design/
-│   └── M3-EXPRESSIVE-SPEC.md ← M3 Expressive 设计规范（原创、Compose）
+│   ├── M3-EXPRESSIVE-SPEC.md ← M3 Expressive 设计规范（原创、Compose）
+│   └── LAUNCHER-ICON.md   ← 桌面图标：自适应图标几何 + ColorOS 四格/双格（ART+）适配
 ├── agents/
 │   └── UI-COMPOSE-AGENT-PROMPT.md ← 给 UI 重构 agent 的合同式提示词
 ├── ARCHITECTURE.md        ← 四层架构落地映射、数据流、ADR、性能基线

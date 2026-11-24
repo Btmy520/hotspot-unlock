@@ -155,21 +155,35 @@ start_side() {
         [ -d "$SESSION/$side" ] && break
         sleep 0.2
     done
-    ENABLE=$(timeout 30 "$CLI" -p "$SESSION/$side" -i "$iface" enable 2>&1)
+    ENABLE=$(timeout 30 "$CLI" -p "$SESSION" -i "$iface" enable 2>&1)
     printf '%s\n' "$ENABLE" > "$STAGE/patch-enable-$side.txt"
     return 0
 }
 # ADD B first? No: A must claim 36/80, B tries 149/80 while A is running.
 start_side a "$A_IFACE" || fail add_a configuration_rejected
 for n in 1 2 3 4 5 6 7 8 9 10; do
-    STATE=$(timeout 5 "$CLI" -p "$SESSION/a" -i "$A_IFACE" status 2>/dev/null | awk -F= '$1=="state"{print $2; exit}')
+    STATE=$(timeout 5 "$CLI" -p "$SESSION" -i "$A_IFACE" status 2>/dev/null | awk -F= '$1=="state"{print $2; exit}')
     [ "$STATE" = ENABLED ] && break
     sleep 1
 done
 [ "$STATE" = ENABLED ] && A_ENABLED=1
+(
+    sleep 8
+    P=$(pidof hostapd 2>/dev/null)
+    if [ -n "$P" ]; then
+        {
+            echo "pid=$P"
+            echo "syscall:"; cat "/proc/$P/syscall" 2>/dev/null
+            echo "wchan:"; cat "/proc/$P/wchan" 2>/dev/null
+            echo "stack:"; cat "/proc/$P/stack" 2>/dev/null
+            echo "threads:"; ls "/proc/$P/task" 2>/dev/null
+            echo "fd:"; ls -l "/proc/$P/fd" 2>/dev/null | head -20
+        } > "$STAGE/patch-hostapd-wait.txt" 2>&1
+    fi
+) &
 start_side b "$B_IFACE" || fail add_b configuration_rejected
 for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
-    STATE=$(timeout 5 "$CLI" -p "$SESSION/b" -i "$B_IFACE" status 2>/dev/null | awk -F= '$1=="state"{print $2; exit}')
+    STATE=$(timeout 5 "$CLI" -p "$SESSION" -i "$B_IFACE" status 2>/dev/null | awk -F= '$1=="state"{print $2; exit}')
     [ "$STATE" = ENABLED ] && break
     sleep 1
 done
@@ -179,9 +193,9 @@ cat "$INSTANCE/trace" 2>/dev/null > "$STAGE/patch-trace.txt" || true
 trace_stop
 dmesg 2>/dev/null | tail -300 > "$STAGE/patch-dmesg.txt" || true
 logcat -d -v brief -t 300 2>/dev/null > "$STAGE/patch-logcat.txt" || true
-timeout 5 "$CLI" -p "$SESSION/a" -i "$A_IFACE" status 2>/dev/null |
+timeout 5 "$CLI" -p "$SESSION" -i "$A_IFACE" status 2>/dev/null |
     awk -F= '$1=="state" || $1 ~ /^(freq|channel|mld_id|mld_link_id|mld_addr)\[[0-9]+\]$/ {print}' > "$STAGE/patch-a-status.txt"
-timeout 5 "$CLI" -p "$SESSION/b" -i "$B_IFACE" status 2>/dev/null |
+timeout 5 "$CLI" -p "$SESSION" -i "$B_IFACE" status 2>/dev/null |
     awk -F= '$1=="state" || $1 ~ /^(freq|channel|mld_id|mld_link_id|mld_addr)\[[0-9]+\]$/ {print}' > "$STAGE/patch-b-status.txt"
 A_KERNEL='null'; B_KERNEL='null'
 if [ -x "$KR" ]; then
