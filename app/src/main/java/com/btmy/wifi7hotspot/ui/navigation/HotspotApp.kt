@@ -84,6 +84,7 @@ import com.btmy.wifi7hotspot.ui.theme.AppPillShape
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 import com.btmy.wifi7hotspot.ui.theme.AppTheme
 import com.btmy.wifi7hotspot.ui.theme.BrandShapes
+import com.btmy.wifi7hotspot.ui.theme.UiDockStyle
 import com.btmy.wifi7hotspot.ui.theme.UiLayoutMode
 import com.btmy.wifi7hotspot.ui.theme.tabularNumbers
 import com.btmy.wifi7hotspot.ui.screens.home.HomeSampleGallery
@@ -92,6 +93,7 @@ import com.btmy.wifi7hotspot.ui.screens.home.ProfilesScreen
 import com.btmy.wifi7hotspot.ui.screens.home.SettingsScreen
 import com.btmy.wifi7hotspot.ui.screens.home.HomeSample
 import com.btmy.wifi7hotspot.ui.screens.home.SignalState
+import com.btmy.wifi7hotspot.ui.screens.home.uiDockStyleLabelRes
 import com.btmy.wifi7hotspot.ui.screens.home.uiLayoutModeLabelRes
 import com.btmy.wifi7hotspot.ui.screens.profiles.ConfigBarPolicy
 import com.btmy.wifi7hotspot.ui.screens.profiles.ConfigBarPrimaryAction
@@ -165,6 +167,9 @@ fun HotspotApp(
     val initialLayoutMode = remember(context, inspectionMode, liveBindings != null) {
         if (liveBindings != null && !inspectionMode) RadioDraftStore.loadUiLayoutMode(context) else UiLayoutMode.AUTO
     }
+    val initialDockStyle = remember(context, inspectionMode, liveBindings != null) {
+        if (liveBindings != null && !inspectionMode) RadioDraftStore.loadUiDockStyle(context) else UiDockStyle.ARC
+    }
     var route by rememberSaveable { mutableStateOf(DockDestination.Dashboard.name) }
     val selected = DockDestination.entries.firstOrNull { it.name == route } ?: DockDestination.Dashboard
     var savedDraft by rememberSaveable(stateSaver = RadioDraftState.Saver) {
@@ -175,8 +180,10 @@ fun HotspotApp(
     }
     var restartHotspotOnSave by rememberSaveable { mutableStateOf(initialRestartOnSave) }
     var layoutModeKey by rememberSaveable { mutableStateOf(initialLayoutMode.key) }
+    var dockStyleKey by rememberSaveable { mutableStateOf(initialDockStyle.key) }
     var quickLayoutExpanded by rememberSaveable { mutableStateOf(false) }
     val activeLayoutMode = UiLayoutMode.fromKey(layoutModeKey)
+    val activeDockStyle = UiDockStyle.fromKey(dockStyleKey)
     fun selectLayoutMode(mode: UiLayoutMode) {
         layoutModeKey = mode.key
         if (mode == UiLayoutMode.AUTO) {
@@ -184,6 +191,12 @@ fun HotspotApp(
         }
         if (liveBindings != null && !inspectionMode) {
             RadioDraftStore.saveUiLayoutMode(context, mode)
+        }
+    }
+    fun selectDockStyle(style: UiDockStyle) {
+        dockStyleKey = style.key
+        if (liveBindings != null && !inspectionMode) {
+            RadioDraftStore.saveUiDockStyle(context, style)
         }
     }
     var pendingSixGhzAction by rememberSaveable { mutableStateOf<String?>(null) }
@@ -295,6 +308,7 @@ fun HotspotApp(
 
     var dockHeightPx by remember { mutableStateOf(0) }
     var railOverlayHeightPx by remember { mutableStateOf(0) }
+    var arcOverlayHeightPx by remember { mutableStateOf(0) }
     val pageStates = rememberSaveableStateHolder()
     val slideSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
     val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
@@ -491,6 +505,8 @@ fun HotspotApp(
                             },
                             uiLayoutMode = activeLayoutMode,
                             onSelectUiLayoutMode = ::selectLayoutMode,
+                            uiDockStyle = activeDockStyle,
+                            onSelectUiDockStyle = ::selectDockStyle,
                             regulatoryState = liveBindings?.regulatoryState,
                             autoUnlockRegdomOnLaunch = liveBindings?.autoUnlockRegdomOnLaunch ?: false,
                             onUnlockClientSixGhz = { liveBindings?.onUnlockClientSixGhz?.invoke() },
@@ -510,9 +526,15 @@ fun HotspotApp(
     Column(modifier.fillMaxSize()) {
         LayoutQuickSwitchBar(
             activeMode = activeLayoutMode,
+            activeDockStyle = activeDockStyle,
             expanded = quickLayoutExpanded || activeLayoutMode != UiLayoutMode.AUTO,
             onExpand = { quickLayoutExpanded = true },
             onSelectMode = ::selectLayoutMode,
+            onToggleDockStyle = {
+                selectDockStyle(
+                    if (activeDockStyle == UiDockStyle.ARC) UiDockStyle.CLASSIC else UiDockStyle.ARC,
+                )
+            },
         )
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val realDensity = LocalDensity.current
@@ -526,6 +548,7 @@ fun HotspotApp(
                     val currentDensity = LocalDensity.current
                     val dockHeight = with(currentDensity) { dockHeightPx.toDp() }
                     val railOverlayHeight = with(currentDensity) { railOverlayHeightPx.toDp() }
+                    val arcOverlayHeight = with(currentDensity) { arcOverlayHeightPx.toDp() }
                     val usesRail = AppSpacing.usesNavigationRail(maxWidth, activeLayoutMode)
                     val extendedRail = AppSpacing.usesExtendedRail(maxWidth, activeLayoutMode)
                     val pagePadding = if (activeLayoutMode == UiLayoutMode.PHONE) {
@@ -539,7 +562,81 @@ fun HotspotApp(
                         AppSpacing.maxReadableContentWidth
                     }
 
-                    if (usesRail) {
+                    if (activeDockStyle == UiDockStyle.ARC) {
+                        val bottomInset = if (usesRail) pagePadding else AppSpacing.cardGap
+                        val arcBaseClearance = AppSpacing.arcDockClusterSize + bottomInset + AppSpacing.grid
+                        val sideBySideConfigBar = maxWidth >= 560.dp
+                        val configEndPadding = if (sideBySideConfigBar) {
+                            pagePadding + AppSpacing.arcDockClusterSize + AppSpacing.cardGap
+                        } else {
+                            pagePadding
+                        }
+                        val configBottomPadding = if (sideBySideConfigBar) {
+                            bottomInset
+                        } else {
+                            arcBaseClearance
+                        }
+                        val totalClearance = if (sideBySideConfigBar) {
+                            maxOf(arcBaseClearance, arcOverlayHeight)
+                        } else {
+                            arcBaseClearance + arcOverlayHeight
+                        }
+                        Box(Modifier.fillMaxSize()) {
+                            PageHost(
+                                bottomClearance = totalClearance,
+                                pagePadding = pagePadding,
+                                maxContentWidth = if (usesRail) AppSpacing.maxExpandedContentWidth else compactMaxWidth,
+                                verticalTransition = usesRail,
+                                hostModifier = Modifier.fillMaxSize(),
+                            )
+                            SnackbarHost(
+                                hostState = snackbarHostState,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(start = pagePadding, end = configEndPadding)
+                                    .padding(bottom = configBottomPadding + arcOverlayHeight + AppSpacing.grid),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .padding(
+                                        start = pagePadding,
+                                        end = configEndPadding,
+                                        bottom = configBottomPadding,
+                                    )
+                                    .onSizeChanged { arcOverlayHeightPx = it.height },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = showConfigActionBar,
+                                    enter = expandVertically(
+                                        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                                        expandFrom = Alignment.Bottom,
+                                    ) + fadeIn(animationSpec = effectsSpec),
+                                    exit = shrinkVertically(
+                                        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                                        shrinkTowards = Alignment.Bottom,
+                                    ) + fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()),
+                                    label = "Pending radio config bar (arc)",
+                                ) {
+                                    PendingConfigOverlay(
+                                        barModifier = Modifier
+                                            .widthIn(max = if (usesRail) 640.dp else 560.dp)
+                                            .fillMaxWidth(),
+                                    )
+                                }
+                            }
+                            ArcFloatingDock(
+                                selected = selected,
+                                onSelect = { route = it.name },
+                                actionFab = { fabMod -> ActionFabControl(fabModifier = fabMod) },
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(start = pagePadding, end = pagePadding, bottom = bottomInset),
+                            )
+                        }
+                    } else if (usesRail) {
                         val fabClearance = 68.dp + pagePadding + AppSpacing.grid
                         val fabHorizontalClearance = pagePadding + 68.dp + AppSpacing.cardGap
                         Row(Modifier.fillMaxSize()) {
@@ -727,16 +824,39 @@ fun HotspotApp(
 @Composable
 private fun LayoutQuickSwitchBar(
     activeMode: UiLayoutMode,
+    activeDockStyle: UiDockStyle,
     expanded: Boolean,
     onExpand: () -> Unit,
     onSelectMode: (UiLayoutMode) -> Unit,
+    onToggleDockStyle: () -> Unit,
 ) {
-    Box(
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = AppSpacing.page, vertical = 4.dp),
-        contentAlignment = if (expanded) Alignment.Center else Alignment.CenterEnd,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, if (expanded) Alignment.CenterHorizontally else Alignment.End),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        Surface(
+            onClick = onToggleDockStyle,
+            shape = AppPillShape,
+            color = if (activeDockStyle == UiDockStyle.ARC) MaterialTheme.colorScheme.secondaryContainer
+            else MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = if (activeDockStyle == UiDockStyle.ARC) MaterialTheme.colorScheme.onSecondaryContainer
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        ) {
+            Text(
+                stringResource(
+                    R.string.ui_dock_style_quick_chip,
+                    stringResource(uiDockStyleLabelRes(activeDockStyle)),
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
         if (!expanded) {
             Surface(
                 onClick = onExpand,
@@ -752,6 +872,7 @@ private fun LayoutQuickSwitchBar(
                     ),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Medium,
+                    maxLines = 1,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }

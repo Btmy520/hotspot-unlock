@@ -11,6 +11,8 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.InteractionSource
@@ -25,11 +27,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -45,10 +49,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -56,23 +63,30 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.btmy.wifi7hotspot.R
 import com.btmy.wifi7hotspot.ui.theme.AppPillShape
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 import com.btmy.wifi7hotspot.ui.theme.BrandShapes
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -387,6 +401,269 @@ internal fun AdaptiveNavigationRail(
         }
     }
 }
+
+/** Curved 90° orbital Dock wrapping concentrically around the bottom-right Start/Stop button.
+ * Draws the annular rounded-cap track and liquid sliding indicator in DrawScope (0 allocations,
+ * 0 recompositions/frame) while keeping surrounding empty space 100% touch-transparent.
+ */
+@Composable
+internal fun ArcFloatingDock(
+    selected: DockDestination,
+    onSelect: (DockDestination) -> Unit,
+    actionFab: @Composable (Modifier) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val stateLayerColor = MaterialTheme.colorScheme.onSurface
+    val focusOutlineColor = MaterialTheme.colorScheme.secondary
+    val focusHoverIndication = remember(stateLayerColor, focusOutlineColor) {
+        FocusHoverIndication(
+            stateLayerColor = stateLayerColor,
+            focusOutlineColor = focusOutlineColor,
+            shape = CircleShape,
+        )
+    }
+    val surfaceColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    val indicatorColor = MaterialTheme.colorScheme.primaryContainer
+    val spatialSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntSize>()
+    val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val positionState = animateFloatAsState(
+        targetValue = selected.ordinal.toFloat(),
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "Arc dock orbital slide",
+    )
+    var revealGeneration by remember { mutableIntStateOf(1) }
+    var showActiveLabel by remember { mutableStateOf(true) }
+    LaunchedEffect(revealGeneration) {
+        showActiveLabel = true
+        delay(NavLabelAutoHideDelayMs)
+        showActiveLabel = false
+    }
+
+    val isRtlLayout = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val orbitRadius = AppSpacing.arcDockOrbitRadius
+    val trackHalfWidth = AppSpacing.arcDockTrackThickness / 2
+    val clusterSize = AppSpacing.arcDockClusterSize
+    val fabRadius = ArcFabAnchorRadius
+    val itemTouchSize = ArcItemTouchSize
+    val reusableTrackPath = remember { Path() }
+
+    val activeAngleRad = Math.toRadians(
+        AppSpacing.arcDockItemAngleDegrees(selected.ordinal, DockDestination.entries.size).toDouble(),
+    )
+    val activeCenterFromRight = fabRadius - orbitRadius * cos(activeAngleRad).toFloat()
+    val activeCenterFromBottom = fabRadius - orbitRadius * sin(activeAngleRad).toFloat()
+    val labelEndPadding = activeCenterFromRight + trackHalfWidth + 6.dp
+    val labelBottomPadding = (activeCenterFromBottom - 16.dp).coerceAtLeast(2.dp)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(clusterSize),
+    ) {
+        // Click-triggered localized label pill aligned right beside the active orbital button;
+        // uses non-consuming Box modifiers so touches always pass through when needed.
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = labelEndPadding, bottom = labelBottomPadding),
+        ) {
+            AnimatedVisibility(
+                visible = showActiveLabel,
+                enter = expandHorizontally(
+                    animationSpec = spatialSizeSpec,
+                    expandFrom = Alignment.End,
+                ) + fadeIn(animationSpec = effectsSpec),
+                exit = shrinkHorizontally(
+                    animationSpec = spatialSizeSpec,
+                    shrinkTowards = Alignment.End,
+                ) + fadeOut(animationSpec = effectsSpec),
+                label = "Arc dock active label",
+            ) {
+                Box(
+                    modifier = Modifier
+                        .shadow(2.dp, AppPillShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest, AppPillShape)
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                            AppPillShape,
+                        )
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = stringResource(selected.label),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        // 144dp × 144dp concentric orbital dock + bottom-right Start/Stop button.
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .size(clusterSize)
+                .selectableGroup()
+                .drawBehind {
+                    val isRtl = layoutDirection == LayoutDirection.Rtl
+                    val fabRadiusPx = fabRadius.toPx()
+                    val cx = if (isRtl) fabRadiusPx else size.width - fabRadiusPx
+                    val cy = size.height - fabRadiusPx
+                    val orbitPx = orbitRadius.toPx()
+                    val halfTrackPx = trackHalfWidth.toPx()
+
+                    buildArcDockPath(
+                        path = reusableTrackPath,
+                        cx = cx,
+                        cy = cy,
+                        orbitPx = orbitPx,
+                        halfTrackPx = halfTrackPx,
+                        isRtl = isRtl,
+                    )
+                    val ambientShadowDy = 2.5.dp.toPx()
+                    val keyShadowDy = 1.dp.toPx()
+                    withTransform({ translate(left = 0f, top = ambientShadowDy) }) {
+                        drawPath(reusableTrackPath, Color.Black.copy(alpha = 0.11f))
+                    }
+                    withTransform({ translate(left = 0f, top = keyShadowDy) }) {
+                        drawPath(reusableTrackPath, Color.Black.copy(alpha = 0.07f))
+                    }
+                    drawPath(reusableTrackPath, surfaceColor)
+                    drawPath(
+                        path = reusableTrackPath,
+                        color = borderColor,
+                        style = Stroke(width = 1.dp.toPx()),
+                    )
+
+                    val pos = positionState.value
+                    val travel = abs(pos - pos.roundToInt().toFloat())
+                    val sweepDeg = 0.25f + travel * 28f
+                    val baseDeg = 180f + pos * 45f
+                    val centerDeg = if (isRtl) 540f - baseDeg else baseDeg
+                    drawArc(
+                        color = indicatorColor,
+                        startAngle = centerDeg - sweepDeg * 0.5f,
+                        sweepAngle = sweepDeg,
+                        useCenter = false,
+                        topLeft = Offset(cx - orbitPx, cy - orbitPx),
+                        size = Size(orbitPx * 2f, orbitPx * 2f),
+                        style = Stroke(width = ArcIndicatorDiameter.toPx(), cap = StrokeCap.Round),
+                    )
+                },
+        ) {
+            val count = DockDestination.entries.size
+            DockDestination.entries.forEachIndexed { index, destination ->
+                val active = selected == destination
+                val labelText = stringResource(destination.label)
+                val content by animateColorAsState(
+                    if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                    label = "Arc dock icon color",
+                )
+                val angleDeg = AppSpacing.arcDockItemAngleDegrees(index, count)
+                val effectiveDeg = if (isRtlLayout) 540f - angleDeg else angleDeg
+                val angleRad = Math.toRadians(effectiveDeg.toDouble())
+                val cosA = cos(angleRad).toFloat()
+                val sinA = sin(angleRad).toFloat()
+
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            val clusterPx = clusterSize.roundToPx()
+                            val fabRadiusPx = fabRadius.toPx()
+                            val orbitPx = orbitRadius.toPx()
+                            val halfItemPx = itemTouchSize.toPx() * 0.5f
+                            val cx = if (isRtlLayout) fabRadiusPx else clusterPx - fabRadiusPx
+                            val cy = clusterPx - fabRadiusPx
+                            IntOffset(
+                                x = (cx + orbitPx * cosA - halfItemPx).roundToInt(),
+                                y = (cy + orbitPx * sinA - halfItemPx).roundToInt(),
+                            )
+                        }
+                        .size(itemTouchSize)
+                        .clip(CircleShape)
+                        .selectable(
+                            selected = active,
+                            role = Role.Tab,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = focusHoverIndication,
+                            onClick = {
+                                revealGeneration++
+                                onSelect(destination)
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        dockIcons.getValue(destination),
+                        contentDescription = labelText,
+                        tint = content,
+                        modifier = Modifier.size(23.dp),
+                    )
+                }
+            }
+
+            actionFab(Modifier.align(Alignment.BottomEnd))
+        }
+    }
+}
+
+private fun buildArcDockPath(
+    path: Path,
+    cx: Float,
+    cy: Float,
+    orbitPx: Float,
+    halfTrackPx: Float,
+    isRtl: Boolean,
+) {
+    path.rewind()
+    val rOut = orbitPx + halfTrackPx
+    val rIn = (orbitPx - halfTrackPx).coerceAtLeast(1f)
+    if (!isRtl) {
+        // LTR bottom-end quadrant: 180° (left of FAB) -> 270° (above FAB).
+        path.arcTo(Rect(cx - rOut, cy - rOut, cx + rOut, cy + rOut), 180f, 90f, forceMoveTo = true)
+        path.arcTo(
+            Rect(cx - halfTrackPx, cy - orbitPx - halfTrackPx, cx + halfTrackPx, cy - orbitPx + halfTrackPx),
+            270f,
+            180f,
+            forceMoveTo = false,
+        )
+        path.arcTo(Rect(cx - rIn, cy - rIn, cx + rIn, cy + rIn), 270f, -90f, forceMoveTo = false)
+        path.arcTo(
+            Rect(cx - orbitPx - halfTrackPx, cy - halfTrackPx, cx - orbitPx + halfTrackPx, cy + halfTrackPx),
+            0f,
+            180f,
+            forceMoveTo = false,
+        )
+    } else {
+        // RTL bottom-end (screen left) mirror: 0° (right of FAB) -> -90°/270° (above FAB).
+        path.arcTo(Rect(cx - rOut, cy - rOut, cx + rOut, cy + rOut), 0f, -90f, forceMoveTo = true)
+        path.arcTo(
+            Rect(cx - halfTrackPx, cy - orbitPx - halfTrackPx, cx + halfTrackPx, cy - orbitPx + halfTrackPx),
+            270f,
+            -180f,
+            forceMoveTo = false,
+        )
+        path.arcTo(Rect(cx - rIn, cy - rIn, cx + rIn, cy + rIn), 270f, 90f, forceMoveTo = false)
+        path.arcTo(
+            Rect(cx + orbitPx - halfTrackPx, cy - halfTrackPx, cx + orbitPx + halfTrackPx, cy + halfTrackPx),
+            180f,
+            -180f,
+            forceMoveTo = false,
+        )
+    }
+    path.close()
+}
+
+private val ArcFabAnchorRadius = 34.dp
+private val ArcItemTouchSize = 48.dp
+private val ArcIndicatorDiameter = 44.dp
 
 /** Draws M3 focus/hover state layers without touch press ripple. */
 private data class FocusHoverIndication(

@@ -81,6 +81,11 @@
     <string name="ui_layout_mode_foldable">折叠屏</string>
     <string name="ui_layout_mode_tablet">平板</string>
     <string name="ui_layout_quick_chip">布局 · %1$s</string>
+    <string name="ui_dock_style_title">导航栏样式</string>
+    <string name="ui_dock_style_hint">切换底部横向胶囊栏，或让导航按钮以同心圆弧围绕右下角启动按钮排布，单手拇指一划即达</string>
+    <string name="ui_dock_style_classic">经典胶囊</string>
+    <string name="ui_dock_style_arc">弧形环绕</string>
+    <string name="ui_dock_style_quick_chip">导航 · %1$s</string>
     <string name="ui_regdom_card_title">6 GHz 监管区解锁（连接端）</string>
     <string name="ui_regdom_card_hint">在 Root 权限下静默切换 US 射频监管域并在内存中放开 6 GHz 扫描，让本机及其他安卓终端可搜索并连接 6 GHz 热点（不修改系统分区）</string>
     <string name="ui_regdom_status_unlocked">当前监管区 %1$s · 6 GHz 扫描已解锁（%2$d 个可用信道）</string>

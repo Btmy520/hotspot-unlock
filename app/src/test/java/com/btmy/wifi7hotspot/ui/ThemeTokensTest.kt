@@ -232,4 +232,27 @@ class ThemeTokensTest {
         assertEquals(412f / 1120f, AppSpacing.previewDensityScale(412.dp, UiLayoutMode.TABLET), 0.001f)
         assertEquals(1f, AppSpacing.previewDensityScale(1280.dp, UiLayoutMode.TABLET), 0f)
     }
+
+    @Test fun dockStylesAndArcGeometryMaintainNonOverlappingThumbTargets() {
+        assertEquals(UiDockStyle.ARC, UiDockStyle.fromKey(null))
+        assertEquals(UiDockStyle.CLASSIC, UiDockStyle.fromKey("classic"))
+        assertEquals(UiDockStyle.ARC, UiDockStyle.fromKey("arc"))
+        assertEquals(UiDockStyle.CLASSIC, UiDockStyle.fromKey("unknown", defaultStyle = UiDockStyle.CLASSIC))
+
+        val a0 = AppSpacing.arcDockItemAngleDegrees(0, 3)
+        val a1 = AppSpacing.arcDockItemAngleDegrees(1, 3)
+        val a2 = AppSpacing.arcDockItemAngleDegrees(2, 3)
+        assertEquals(180f, a0, 0f)
+        assertEquals(225f, a1, 0f)
+        assertEquals(270f, a2, 0f)
+
+        // Adjacent 48dp touch targets on the 82dp orbit must have > 12dp center-to-center margin.
+        val r = AppSpacing.arcDockOrbitRadius.value
+        val chord01 = 2f * r * kotlin.math.sin(Math.toRadians(((a1 - a0) / 2f).toDouble())).toFloat()
+        assertTrue("Arc dock buttons must not overlap (chord=$chord01 dp)", chord01 >= 60f)
+
+        // Inner concave edge of the 56dp arc band must clear the 34dp Start button radius.
+        val innerEdgeRadius = r - (AppSpacing.arcDockTrackThickness.value / 2f)
+        assertTrue("Arc dock inner edge ($innerEdgeRadius dp) must clear 34dp FAB", innerEdgeRadius >= 50f)
+    }
 }

@@ -3,6 +3,7 @@ package com.btmy.wifi7hotspot.ui.screens.profiles
 import android.content.Context
 import com.btmy.wifi7hotspot.PrivilegeState
 import com.btmy.wifi7hotspot.RadioConfig
+import com.btmy.wifi7hotspot.ui.theme.UiDockStyle
 import com.btmy.wifi7hotspot.ui.theme.UiLayoutMode
 
 /** Persists the user's saved radio configuration draft locally via private SharedPreferences.
@@ -19,6 +20,7 @@ object RadioDraftStore {
     private const val KEY_RESTART_ON_SAVE = "restart_hotspot_on_save"
     private const val KEY_PRIVILEGE_BACKEND = "preferred_privilege_backend"
     private const val KEY_UI_LAYOUT_MODE = "ui_layout_mode"
+    private const val KEY_UI_DOCK_STYLE = "ui_dock_style"
     private const val KEY_AUTO_UNLOCK_6G_REGDOM = "auto_unlock_6g_regdom"
 
     fun load(context: Context): RadioDraftState {
@@ -101,6 +103,19 @@ object RadioDraftStore {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_UI_LAYOUT_MODE, mode.key)
+            .apply()
+    }
+
+    fun loadUiDockStyle(context: Context): UiDockStyle {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_UI_DOCK_STYLE, null)
+        return UiDockStyle.fromKey(raw)
+    }
+
+    fun saveUiDockStyle(context: Context, style: UiDockStyle) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_UI_DOCK_STYLE, style.key)
             .apply()
     }
 

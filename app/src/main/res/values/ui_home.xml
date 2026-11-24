@@ -81,6 +81,11 @@
     <string name="ui_layout_mode_foldable">Foldable</string>
     <string name="ui_layout_mode_tablet">Tablet</string>
     <string name="ui_layout_quick_chip">Layout · %1$s</string>
+    <string name="ui_dock_style_title">Dock Style</string>
+    <string name="ui_dock_style_hint">Wrap navigation buttons in a curved orbital arc right around the bottom-right Start button for single-thumb control</string>
+    <string name="ui_dock_style_classic">Classic Pill</string>
+    <string name="ui_dock_style_arc">Arc Orbit</string>
+    <string name="ui_dock_style_quick_chip">Dock · %1$s</string>
     <string name="ui_regdom_card_title">6 GHz Client Regulatory Unlock</string>
     <string name="ui_regdom_card_hint">Silently applies US regulatory domain &amp; in-memory 6 GHz scan support via Root so this Android device can discover and connect to 6 GHz hotspots without modifying system partitions</string>
     <string name="ui_regdom_status_unlocked">Country %1$s · 6 GHz scan active (%2$d channels)</string>

@@ -104,6 +104,7 @@ import com.btmy.wifi7hotspot.ui.theme.AppPillShape
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 import com.btmy.wifi7hotspot.ui.theme.AppTheme
 import com.btmy.wifi7hotspot.ui.theme.BrandShapes
+import com.btmy.wifi7hotspot.ui.theme.UiDockStyle
 import com.btmy.wifi7hotspot.ui.theme.UiLayoutMode
 import com.btmy.wifi7hotspot.ui.theme.tabularNumbers
 import kotlin.math.roundToInt
@@ -718,6 +719,8 @@ fun SettingsScreen(
     onRestartHotspotOnSaveChange: (Boolean) -> Unit = {},
     uiLayoutMode: UiLayoutMode = UiLayoutMode.AUTO,
     onSelectUiLayoutMode: (UiLayoutMode) -> Unit = {},
+    uiDockStyle: UiDockStyle = UiDockStyle.ARC,
+    onSelectUiDockStyle: (UiDockStyle) -> Unit = {},
     regulatoryState: RegulatoryDomainState? = null,
     autoUnlockRegdomOnLaunch: Boolean = false,
     onUnlockClientSixGhz: () -> Unit = {},
@@ -739,6 +742,7 @@ fun SettingsScreen(
     val activePrivilegeUi = privilegeBackendUi(selectedPrivilege)
     val activeGenerationUi = wifiGenerationUi(draft.wifiGeneration)
     val layoutModes = UiLayoutMode.entries
+    val dockStyles = UiDockStyle.entries
     val layoutCard: @Composable () -> Unit = {
         SectionCard(title = stringResource(R.string.ui_layout_mode_title)) {
             ConnectedOptionGroup(
@@ -748,6 +752,15 @@ fun SettingsScreen(
                 onSelect = { idx -> onSelectUiLayoutMode(layoutModes[idx]) },
             )
             SupportingText(stringResource(R.string.ui_layout_mode_hint))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            FieldLabel(stringResource(R.string.ui_dock_style_title))
+            ConnectedOptionGroup(
+                choices = dockStyles.map { style -> stringResource(uiDockStyleLabelRes(style)) },
+                selectedIndex = dockStyles.indexOf(uiDockStyle),
+                enabled = true,
+                onSelect = { idx -> onSelectUiDockStyle(dockStyles[idx]) },
+            )
+            SupportingText(stringResource(R.string.ui_dock_style_hint))
         }
     }
     val languageCard: @Composable () -> Unit = {
@@ -944,6 +957,11 @@ internal fun uiLayoutModeLabelRes(mode: UiLayoutMode): Int = when (mode) {
     UiLayoutMode.PHONE -> R.string.ui_layout_mode_phone
     UiLayoutMode.FOLDABLE -> R.string.ui_layout_mode_foldable
     UiLayoutMode.TABLET -> R.string.ui_layout_mode_tablet
+}
+
+internal fun uiDockStyleLabelRes(style: UiDockStyle): Int = when (style) {
+    UiDockStyle.CLASSIC -> R.string.ui_dock_style_classic
+    UiDockStyle.ARC -> R.string.ui_dock_style_arc
 }
 
 internal fun privilegeAvailabilityLabelRes(availability: PrivilegeState.Availability): Int = when (availability) {

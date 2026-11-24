@@ -27,6 +27,18 @@ enum class UiLayoutMode(val key: String) {
     }
 }
 
+/** User-selectable navigation dock style: classic horizontal pill/rail vs radial arc wrapping the Start button. */
+enum class UiDockStyle(val key: String) {
+    CLASSIC("classic"),
+    ARC("arc"),
+    ;
+
+    companion object {
+        fun fromKey(raw: String?, defaultStyle: UiDockStyle = ARC): UiDockStyle =
+            entries.firstOrNull { it.key == raw } ?: defaultStyle
+    }
+}
+
 /** Centralized dimensions and responsive breakpoints from project design spec §3.4/3.7. */
 object AppSpacing {
     val grid = 4.dp
@@ -49,8 +61,18 @@ object AppSpacing {
     val foldablePreviewWidth = 860.dp
     val tabletPreviewWidth = 1120.dp
     val phonePreviewMaxWidth = 412.dp
+    val arcDockOrbitRadius = 82.dp
+    val arcDockTrackThickness = 56.dp
+    val arcDockClusterSize = 144.dp
     val icon = 24.dp
     val inlineIcon = 20.dp
+
+    /** Polar angle in degrees (screen coords: 180° = left of FAB, 225° = up-left, 270° = above FAB). */
+    fun arcDockItemAngleDegrees(index: Int, count: Int = 3): Float {
+        if (count <= 1) return 225f
+        val clamped = index.coerceIn(0, count - 1)
+        return 180f + (90f * clamped.toFloat() / (count - 1).toFloat())
+    }
 
     fun windowWidthClass(availableWidth: Dp): WindowWidthClass = when {
         availableWidth >= expandedBreakpoint -> WindowWidthClass.Expanded
