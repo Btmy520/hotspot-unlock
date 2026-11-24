@@ -84,6 +84,7 @@ internal class HotspotBackendController(private val activity: Activity) {
     private var channelQueryGeneration = 0L
     private var channelProfileKey: String? = null
     private var pendingChannelProfileKey: String? = null
+    private val channelCache = HashMap<String, List<Int>>()
     private var lastDraftBand = currentDraft.band
     private var lastDraftWidth = currentDraft.bandwidthMhz
     private var clientQueryInProgress = false
@@ -100,12 +101,14 @@ internal class HotspotBackendController(private val activity: Activity) {
 
     private val controlUiRunnable = object : Runnable {
         override fun run() {
-            if (!isForeground || activity.isDestroyed) return
+            if (!shouldTickControlClock()) return
             controlClockMs = SystemClock.elapsedRealtime()
             if (!isBusy() && CONTROL.stopReadback() == ControlOperationState.StopReadback.PENDING) {
                 queryStatus()
             }
-            pollHandler.postDelayed(this, CONTROL_TICK_INTERVAL_MS)
+            if (shouldTickControlClock()) {
+                pollHandler.postDelayed(this, CONTROL_TICK_INTERVAL_MS)
+            }
         }
     }
 
@@ -119,12 +122,14 @@ internal class HotspotBackendController(private val activity: Activity) {
 
     private val clientPollRunnable = object : Runnable {
         override fun run() {
-            if (!isForeground || activity.isDestroyed) return
+            if (!shouldPollClients()) return
             if (clientCards.expire(SystemClock.elapsedRealtime())) {
                 syncClientState()
             }
             queryClients()
-            pollHandler.postDelayed(this, CLIENT_EXPIRE_INTERVAL_MS)
+            if (shouldPollClients()) {
+                pollHandler.postDelayed(this, CLIENT_EXPIRE_INTERVAL_MS)
+            }
         }
     }
 
@@ -166,13 +171,11 @@ internal class HotspotBackendController(private val activity: Activity) {
 
     fun onResume() {
         isForeground = true
-        pollHandler.removeCallbacks(controlUiRunnable)
-        pollHandler.post(controlUiRunnable)
+        syncControlTicker()
         restoreOrRefreshPrivilege(isStartup = false)
         pollHandler.removeCallbacks(statusPollRunnable)
         pollHandler.post(statusPollRunnable)
-        pollHandler.removeCallbacks(clientPollRunnable)
-        pollHandler.post(clientPollRunnable)
+        syncClientPolling()
     }
 
     fun onPause() {
@@ -246,6 +249,9 @@ internal class HotspotBackendController(private val activity: Activity) {
                     val parsed = RegulatoryUnlockHelper.parseOutput(output.toString())
                     if (exitCode == 0 && parsed != null) {
                         regulatoryState = parsed
+                        channelCache.clear()
+                        channelProfileKey = null
+                        queryChannelOptions(lastDraftBand, lastDraftWidth)
                         if (!silent) {
                             val cc = parsed.countryCode ?: "US"
                             val msg = if (parsed.isSixGhzUnlocked) {
@@ -299,6 +305,9 @@ internal class HotspotBackendController(private val activity: Activity) {
                     val parsed = RegulatoryUnlockHelper.parseOutput(output.toString())
                     if (exitCode == 0 && parsed != null) {
                         regulatoryState = parsed
+                        channelCache.clear()
+                        channelProfileKey = null
+                        queryChannelOptions(lastDraftBand, lastDraftWidth)
                         postFeedback(
                             activity.getString(
                                 R.string.ui_regdom_snack_restored,
@@ -478,7 +487,8 @@ internal class HotspotBackendController(private val activity: Activity) {
     }
 
     fun buildLiveBindings(): HotspotLiveBindings {
-        val liveSample = buildLiveHomeSample(controlClockMs)
+        val sampleClockMs = if (isBusy()) controlClockMs else 0L
+        val liveSample = buildLiveHomeSample(sampleClockMs)
         val activeStatus = runtimeStatus
         val runningDiffers = !isBusy() && (activeStatus?.differsFromDraft(currentDraft) == true)
         val lastApplyFailedForDraft = lastFailedApplyDraft?.hasSameConfigAs(currentDraft) == true
@@ -777,6 +787,7 @@ internal class HotspotBackendController(private val activity: Activity) {
             channelQueryGeneration++
             channelProfileKey = null
             pendingChannelProfileKey = null
+            channelCache.clear()
             deviceChannels = null
             channelHint = null
             clearClientTelemetry(HotspotCardState.Status.ROOT_REQUIRED)
@@ -1005,12 +1016,14 @@ internal class HotspotBackendController(private val activity: Activity) {
                     val running = if (parsed != null) {
                         statusQueryFailed = false
                         runtimeStatus = parsed
+                        syncClientPolling()
                         queryChannelOptions(lastDraftBand, lastDraftWidth)
                         probePrivilegedRfChipIfRoot(expected)
                         parsed.isRunning
                     } else {
                         runtimeStatus = null
                         statusQueryFailed = true
+                        syncClientPolling()
                         null
                     }
                     CONTROL.observedStop(controlRequest, expected, running)
@@ -1021,6 +1034,7 @@ internal class HotspotBackendController(private val activity: Activity) {
                     if (!acceptStatusResult(generation, expected)) return
                     runtimeStatus = null
                     statusQueryFailed = true
+                    syncClientPolling()
                     CONTROL.observedStop(controlRequest, expected, null)
                     syncControlSnapshot()
                 }
@@ -1032,27 +1046,43 @@ internal class HotspotBackendController(private val activity: Activity) {
         autoDeployAttemptedForIdentity = expected
         assetCheckInProgress = true
         val expectedStamp = ShellUtils.assetStamp(activity)
-        val checkCmd = if (expectedStamp.isNotEmpty()) {
-            "[ \"\$(cat ${ShellUtils.ASSET_STAMP_PATH} 2>/dev/null)\" = '$expectedStamp' ] && " +
-                "[ -x /data/local/tmp/wifi7core ] && [ -f /data/local/tmp/binderbridge.dex ]"
+        val statusCmd = LanguageSettings.coreCommand(activity, "status --json")
+        val checkAndStatusCmd = if (expectedStamp.isNotEmpty()) {
+            "if [ \"\$(cat ${ShellUtils.ASSET_STAMP_PATH} 2>/dev/null)\" = '$expectedStamp' ] && " +
+                "[ -x /data/local/tmp/wifi7core ] && [ -f /data/local/tmp/binderbridge.dex ]; then " +
+                "$statusCmd; else exit $STAMP_MISMATCH_EXIT_CODE; fi"
         } else {
-            "[ -x /data/local/tmp/wifi7core ] && [ -f /data/local/tmp/binderbridge.dex ]"
+            "if [ -x /data/local/tmp/wifi7core ] && [ -f /data/local/tmp/binderbridge.dex ]; then " +
+                "$statusCmd; else exit $STAMP_MISMATCH_EXIT_CODE; fi"
         }
-        ShellUtils.runCommand(checkCmd, object : ShellUtils.OutputCallback {
-            override fun onLine(line: String) = Unit
+        val output = StringBuilder()
+        ShellUtils.runCommand(checkAndStatusCmd, object : ShellUtils.OutputCallback {
+            override fun onLine(line: String) {
+                if (output.length < 16384) output.append(line).append('\n')
+            }
+
             override fun onFinished(exitCode: Int) {
                 if (activity.isDestroyed || !isForeground || ShellUtils.getPrivilegeState() !== expected) {
                     assetCheckInProgress = false
                     return
                 }
-                if (exitCode == 0) {
-                    assetCheckInProgress = false
-                    isDeployed = true
-                    deployedForBackend = expected.backend
-                    ensureWatchdogRunning(expected)
-                    queryStatus()
-                } else {
+                if (exitCode == STAMP_MISMATCH_EXIT_CODE) {
                     stageRuntimeAssetsAndRetryStatus(expected)
+                    return
+                }
+                assetCheckInProgress = false
+                isDeployed = true
+                deployedForBackend = expected.backend
+                ensureWatchdogRunning(expected)
+                val parsed = if (exitCode == 0) parseStatusJson(output.toString()) else null
+                if (parsed != null) {
+                    statusQueryFailed = false
+                    runtimeStatus = parsed
+                    syncClientPolling()
+                    queryChannelOptions(lastDraftBand, lastDraftWidth)
+                    probePrivilegedRfChipIfRoot(expected)
+                } else {
+                    queryStatus()
                 }
             }
 
@@ -1102,6 +1132,14 @@ internal class HotspotBackendController(private val activity: Activity) {
         if (!isForeground || isBusy() || key == pendingChannelProfileKey || key == channelProfileKey) return
         val expected = ShellUtils.getPrivilegeState()
         if (!expected.isReady) return
+        val cacheKey = "${expected.backend.name}:$key:${regulatoryState?.countryCode.orEmpty()}"
+        val cached = channelCache[cacheKey]
+        if (cached != null) {
+            channelProfileKey = key
+            deviceChannels = cached
+            channelHint = if (cached.isEmpty()) activity.getString(R.string.hint_channel_empty) else null
+            return
+        }
         pendingChannelProfileKey = key
         channelHint = activity.getString(R.string.hint_channel_loading)
         val generation = ++channelQueryGeneration
@@ -1128,6 +1166,7 @@ internal class HotspotBackendController(private val activity: Activity) {
                 } else {
                     parsed
                 }
+                channelCache[cacheKey] = resolved
                 channelProfileKey = key
                 deviceChannels = resolved
                 channelHint = if (resolved.isEmpty()) activity.getString(R.string.hint_channel_empty) else null
@@ -1162,6 +1201,7 @@ internal class HotspotBackendController(private val activity: Activity) {
 
     private fun queryClients() {
         if (!isForeground || activity.isDestroyed || isBusy() || clientQueryInProgress) return
+        if (runtimeStatus?.isRunning != true) return
         val expected = ShellUtils.getPrivilegeState()
         if (!expected.isReady || expected.uid != PrivilegeState.ROOT_UID || !isDeployed) {
             clearClientTelemetry(HotspotCardState.Status.ROOT_REQUIRED)
@@ -1252,7 +1292,12 @@ internal class HotspotBackendController(private val activity: Activity) {
                     if (exitCode == 0) {
                         val parsed = RegulatoryUnlockHelper.parseOutput(output.toString())
                         if (parsed != null && !regdomOpInProgress) {
+                            val previousCc = regulatoryState?.countryCode
                             regulatoryState = parsed
+                            if (previousCc != null && previousCc != parsed.countryCode) {
+                                channelCache.clear()
+                                channelProfileKey = null
+                            }
                         }
                     }
                 }
@@ -1291,11 +1336,37 @@ internal class HotspotBackendController(private val activity: Activity) {
         )
     }
 
+    private fun shouldTickControlClock(): Boolean =
+        isForeground && !activity.isDestroyed &&
+            (isBusy() || CONTROL.stopReadback() == ControlOperationState.StopReadback.PENDING)
+
+    private fun syncControlTicker() {
+        pollHandler.removeCallbacks(controlUiRunnable)
+        if (shouldTickControlClock()) {
+            pollHandler.postDelayed(controlUiRunnable, CONTROL_TICK_INTERVAL_MS)
+        }
+    }
+
+    private fun shouldPollClients(): Boolean {
+        val priv = ShellUtils.getPrivilegeState()
+        return isForeground && !activity.isDestroyed && !isBusy() &&
+            runtimeStatus?.isRunning == true &&
+            priv.isReady && priv.uid == PrivilegeState.ROOT_UID && isDeployed
+    }
+
+    private fun syncClientPolling() {
+        pollHandler.removeCallbacks(clientPollRunnable)
+        if (shouldPollClients()) {
+            pollHandler.post(clientPollRunnable)
+        }
+    }
+
     private fun invalidateRuntimeSnapshot() {
         statusQueryGeneration++
         statusQueryInProgress = false
         runtimeStatus = null
         statusQueryFailed = false
+        pollHandler.removeCallbacks(clientPollRunnable)
     }
 
     private fun clearClientTelemetry(reason: HotspotCardState.Status) {
@@ -1311,6 +1382,8 @@ internal class HotspotBackendController(private val activity: Activity) {
 
     private fun syncControlSnapshot() {
         controlSnapshot = readControlSnapshot()
+        syncControlTicker()
+        syncClientPolling()
     }
 
     private fun postFeedback(message: String) {
@@ -1320,6 +1393,7 @@ internal class HotspotBackendController(private val activity: Activity) {
 
     companion object {
         private const val SHIZUKU_REQ_CODE = 1001
+        private const val STAMP_MISMATCH_EXIT_CODE = 42
         private const val CONTROL_TICK_INTERVAL_MS = 1000L
         private const val STATUS_POLL_INTERVAL_MS = 15000L
         private const val CLIENT_EXPIRE_INTERVAL_MS = 250L

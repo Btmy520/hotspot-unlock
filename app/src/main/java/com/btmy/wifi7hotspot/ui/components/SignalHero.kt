@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -203,8 +204,9 @@ internal fun SignalHeroCard(sample: HomeSample, modifier: Modifier = Modifier) {
         interactionSource = heroTactile.interactionSource,
     ) {
         Box(Modifier.fillMaxWidth()) {
+            val windowFocused = LocalWindowInfo.current.isWindowFocused
             HeroMaterialShapesBackdrop(
-                spinning = isRunning || state == SignalState.Starting,
+                spinning = (isRunning || state == SignalState.Starting) && windowFocused,
                 reducedMotion = reducedMotion,
                 modifier = Modifier.matchParentSize(),
             )

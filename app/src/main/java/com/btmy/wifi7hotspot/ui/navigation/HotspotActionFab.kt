@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -67,7 +68,8 @@ internal fun HotspotActionFab(
     val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     val colorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
-    val spinning = active && visible
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    val spinning = active && visible && windowFocused
 
     // Pre-warm Morph & cubic interpolation off the UI thread right after first composition
     // so the very first tap never stalls on lazy polygon matching or JIT warmup.

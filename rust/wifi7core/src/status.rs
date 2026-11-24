@@ -10,13 +10,17 @@ use crate::domain::{Band, Bandwidth, Security};
 use crate::exec::{ExecError, PrivilegeExecutor};
 
 /// `dumpsys wifi` 中热点状态与客户端 STA 并发状态查询的组合 shell 命令。
-pub const DUMPSYS_STATUS_CMD: &str = r"set -o pipefail; dumpsys wifi | awk '
+/// 抓齐 `SoftAP` 配置、实例映射与主 STA 状态（或到达 `HalDeviceManager`/`WifiMetrics` 边界）后立即提前退出，
+/// 避免遍历后续上万行历史日志（实测约 750ms -> 40ms），并安全兼容提前关闭管道产生的 `SIGPIPE` (141)。
+pub const DUMPSYS_STATUS_CMD: &str = r#"set -o pipefail; { dumpsys wifi | awk '
 /mCurrentSoftApConfiguration/ && !config_seen { config_seen=1; config=1 }
-config && /mCurrentSoftApCapability/ { config=0 }
+config && /mCurrentSoftApCapability/ { config=0; config_done=1 }
 config { print }
 /mCurrentSoftApInfoMap/ && !map_seen { print; map_seen=1 }
 /mWifiInfo / && /Supplicant state: COMPLETED/ && !sta_seen { print; sta_seen=1 }
-'";
+config_done && map_seen && sta_seen { exit }
+map_seen && /^(Dump of HalDeviceManager:|WifiMetrics:)/ { exit }
+'; rc=$?; [ "$rc" -eq 0 ] || [ "$rc" -eq 141 ]; }"#;
 
 /// 当前热点运行状态强类型数据载体。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

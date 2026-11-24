@@ -43,24 +43,23 @@ pub struct DeviceInfo {
     pub board_platform: String,
 }
 
+/// 单次批量读取设备属性命令，避免每次采样派生 5 个独立子进程。
+pub const DEVICE_PROPS_CMD: &str = "getprop ro.product.brand; getprop ro.product.model; getprop ro.product.manufacturer; getprop ro.soc.manufacturer; getprop ro.board.platform";
+
 impl DeviceInfo {
-    /// 经由特权执行器实时读取系统属性构建特征档案。
+    /// 经由特权执行器单次批量读取系统属性构建特征档案。
     ///
     /// # Errors
     /// 当底特权执行器无法唤起进程时抛出 [`ExecError`]。
     pub fn from_executor(e: &dyn PrivilegeExecutor) -> Result<Self, ExecError> {
-        let read_prop = |key: &str| -> String {
-            e.exec(&format!("getprop {key}"))
-                .map(|out| out.stdout.trim().to_string())
-                .unwrap_or_default()
-        };
-
+        let out = e.exec(DEVICE_PROPS_CMD).unwrap_or_default();
+        let mut lines = out.stdout.lines().map(str::trim);
         Ok(Self {
-            brand: read_prop("ro.product.brand"),
-            model: read_prop("ro.product.model"),
-            manufacturer: read_prop("ro.product.manufacturer"),
-            soc_manufacturer: read_prop("ro.soc.manufacturer"),
-            board_platform: read_prop("ro.board.platform"),
+            brand: lines.next().unwrap_or_default().to_string(),
+            model: lines.next().unwrap_or_default().to_string(),
+            manufacturer: lines.next().unwrap_or_default().to_string(),
+            soc_manufacturer: lines.next().unwrap_or_default().to_string(),
+            board_platform: lines.next().unwrap_or_default().to_string(),
         })
     }
 }
@@ -189,47 +188,14 @@ mod tests {
 
     #[test]
     fn device_info_reads_props_via_executor() {
-        let exec = MockExecutor::new()
-            .on(
-                "getprop ro.product.brand",
-                Output {
-                    status: 0,
-                    stdout: "OPPO\n".to_string(),
-                    stderr: String::new(),
-                },
-            )
-            .on(
-                "getprop ro.product.model",
-                Output {
-                    status: 0,
-                    stdout: "PHY120\n".to_string(),
-                    stderr: String::new(),
-                },
-            )
-            .on(
-                "getprop ro.product.manufacturer",
-                Output {
-                    status: 0,
-                    stdout: "OPPO\n".to_string(),
-                    stderr: String::new(),
-                },
-            )
-            .on(
-                "getprop ro.soc.manufacturer",
-                Output {
-                    status: 0,
-                    stdout: "QTI\n".to_string(),
-                    stderr: String::new(),
-                },
-            )
-            .on(
-                "getprop ro.board.platform",
-                Output {
-                    status: 0,
-                    stdout: "pineapple\n".to_string(),
-                    stderr: String::new(),
-                },
-            );
+        let exec = MockExecutor::new().on(
+            DEVICE_PROPS_CMD,
+            Output {
+                status: 0,
+                stdout: "OPPO\nPHY120\nOPPO\nQTI\npineapple\n".to_string(),
+                stderr: String::new(),
+            },
+        );
 
         let dev = DeviceInfo::from_executor(&exec).expect("read device info");
         assert_eq!(dev.brand, "OPPO");

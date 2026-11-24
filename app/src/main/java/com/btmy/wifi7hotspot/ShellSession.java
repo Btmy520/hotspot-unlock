@@ -35,6 +35,8 @@ final class ShellSession implements AutoCloseable {
         }
     }
 
+    private static final int INLINE_WRITE_LIMIT_BYTES = 16384;
+
     private final OutputStream input;
     private final Runnable stopProcess;
     private final BlockingQueue<Event> output = new LinkedBlockingQueue<>(256);
@@ -94,18 +96,30 @@ final class ShellSession implements AutoCloseable {
                 + "printf '\\n" + marker + ":%s\\n' \"$?\"\n";
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis + 1500);
 
-        // Writing a deployment heredoc may exceed pipe capacity; keep the caller
-        // free to enforce the same deadline while the shell consumes that input.
-        Thread writer = new Thread(() -> {
+        // Short commands (< 16 KiB) fit comfortably inside the kernel pipe buffer without blocking,
+        // avoiding a 1 MiB pthread allocation on every status/telemetry poll. Large deployment
+        // heredocs still stream asynchronously so the caller can enforce the deadline.
+        byte[] framedBytes = framed.getBytes(StandardCharsets.UTF_8);
+        if (framedBytes.length <= INLINE_WRITE_LIMIT_BYTES) {
             try {
-                input.write(framed.getBytes(StandardCharsets.UTF_8));
+                input.write(framedBytes);
                 input.flush();
             } catch (IOException error) {
-                output.offer(new Event(null, error));
+                close();
+                throw error;
             }
-        }, "privilege-input");
-        writer.setDaemon(true);
-        writer.start();
+        } else {
+            Thread writer = new Thread(() -> {
+                try {
+                    input.write(framedBytes);
+                    input.flush();
+                } catch (IOException error) {
+                    output.offer(new Event(null, error));
+                }
+            }, "privilege-input");
+            writer.setDaemon(true);
+            writer.start();
+        }
 
         try {
             while (true) {

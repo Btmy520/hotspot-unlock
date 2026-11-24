@@ -48,6 +48,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -117,6 +118,7 @@ enum class SignalState(val label: Int, val detail: Int, val action: Int) {
     Unknown(R.string.ui_home_unknown, R.string.ui_home_unknown_detail, R.string.ui_home_refresh),
 }
 
+@Immutable
 data class HomeSample(
     val state: SignalState,
     val channel: Int? = null,

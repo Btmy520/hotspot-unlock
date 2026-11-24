@@ -1,10 +1,13 @@
 package com.btmy.wifi7hotspot
 
+import androidx.compose.runtime.Immutable
+
 /** Real kernel/framework Wi-Fi regulatory domain snapshot and Root 6 GHz STA client unlock scripts.
  * Allows other Rooted Android devices (including CN-ROM Snapdragon 8 Gen 2/3/Elite phones) to
  * silently unlock 6 GHz Band 4 scanning and associate with 6 GHz WPA3-SAE hotspots without
  * modifying persistent system/vendor flash partitions.
  */
+@Immutable
 data class RegulatoryDomainState(
     val countryCode: String?,
     val sixGhzReadyChannels: Int,

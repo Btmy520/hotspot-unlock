@@ -107,12 +107,10 @@ impl ApplyRfProfileUseCase {
         };
         adapter.pre_configure(&normalized, executor)?;
 
-        // 系统框架级覆盖配置注入（开启 Wi-Fi 7、DFS 信道支持及 6GHz 频段）
+        // 系统框架级覆盖配置注入（单次进程合并开启 Wi-Fi 7 与 DFS 信道支持）
         executor.exec_quiet(
-            "cmd wifi force-overlay-config-value bool config_wifiSoftapIeee80211beSupported enabled true",
-        );
-        executor.exec_quiet(
-            "cmd wifi force-overlay-config-value bool config_wifiSoftapAcsIncludeDfs enabled true",
+            "cmd wifi force-overlay-config-value bool config_wifiSoftapIeee80211beSupported enabled true; \
+             cmd wifi force-overlay-config-value bool config_wifiSoftapAcsIncludeDfs enabled true",
         );
         // The bridge validates/builds the new configuration before stopping the old AP.
         // Avoid a separate stop here: an unsupported setter must not tear down service.
@@ -154,11 +152,7 @@ mod tests {
         let exec = MockExecutor::new()
             // Step 1: DeviceInfo
             .on_ok(crate::status::DUMPSYS_STATUS_CMD, "mCurrentSoftApInfoMap {wlan2=SoftApInfo{bandwidth= 6, frequency= 5220, wifiStandard= 6}}")
-            .on("getprop ro.product.brand", Output { status: 0, stdout: "OPPO\n".into(), stderr: String::new() })
-            .on("getprop ro.product.model", Output { status: 0, stdout: "PHY120\n".into(), stderr: String::new() })
-            .on("getprop ro.product.manufacturer", Output { status: 0, stdout: "OPPO\n".into(), stderr: String::new() })
-            .on("getprop ro.soc.manufacturer", Output { status: 0, stdout: "QTI\n".into(), stderr: String::new() })
-            .on("getprop ro.board.platform", Output { status: 0, stdout: "pineapple\n".into(), stderr: String::new() })
+            .on(crate::vendor::DEVICE_PROPS_CMD, Output { status: 0, stdout: "OPPO\nPHY120\nOPPO\nQTI\npineapple\n".into(), stderr: String::new() })
             // Capability query must complete before any mutation.
             .on_ok("app_process -Djava.class.path='/data/local/tmp/binderbridge.dex' /data/local/tmp com.btmy.wifi7hotspot.binderbridge.Main '{\"op\":\"channels\"", "[5180,5200,5220,5240,5260,5280,5300,5320]")
             // Step 3: Oplus pre_configure

@@ -47,6 +47,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -107,6 +108,7 @@ private enum class Destination(val label: Int, val description: Int) {
 }
 
 /** Live backend bindings supplied by ComposeMainActivity; null in isolated UI preview mode. */
+@Stable
 data class HotspotLiveBindings(
     val liveSample: HomeSample,
     val privilegeState: PrivilegeState,
