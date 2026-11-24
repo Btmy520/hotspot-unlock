@@ -7,11 +7,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
@@ -26,12 +24,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -77,6 +72,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.invalidateDraw
@@ -89,6 +85,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -148,6 +145,7 @@ internal fun FloatingDock(
         showActiveLabel = false
     }
     val largeFont = LocalDensity.current.fontScale >= DockLargeFontThreshold
+    val tabHeight = if (largeFont) 68.dp else 60.dp
     Surface(
         modifier = modifier,
         shape = AppPillShape,
@@ -156,8 +154,9 @@ internal fun FloatingDock(
         shadowElevation = 3.dp,
     ) {
         val gap = 2.dp
-        val spatialSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntSize>()
-        val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+        // Critically-damped MD3E effects spring (dampingRatio = 1.0) prevents negative undershoot
+        // rebound at 0, eliminating any end-of-animation icon twitch after the label fades out.
+        val labelProgressSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
         BoxWithConstraints(
             Modifier
                 .padding(6.dp)
@@ -186,21 +185,35 @@ internal fun FloatingDock(
                 MaterialTheme.typography.labelSmall
             }
             Row(
-                Modifier.fillMaxWidth().selectableGroup().height(IntrinsicSize.Min),
+                Modifier.fillMaxWidth().selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(gap),
             ) {
                 DockDestination.entries.forEach { destination ->
                     val active = selected == destination
                     val labelVisible = active && showActiveLabel
                     val labelText = stringResource(destination.label)
+                    val labelProgressState = animateFloatAsState(
+                        targetValue = if (labelVisible) 1f else 0f,
+                        animationSpec = labelProgressSpec,
+                        label = "Dock label progress",
+                    )
                     val content by animateColorAsState(
                         if (active) MaterialTheme.colorScheme.onPrimaryContainer
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                         label = "Dock content color",
                     )
-                    Column(
-                        Modifier.weight(1f).fillMaxHeight().heightIn(min = 58.dp)
+                    VerticalDockTabItem(
+                        icon = dockIcons.getValue(destination),
+                        labelText = labelText,
+                        labelStyle = labelStyle,
+                        contentColor = content,
+                        largeFont = largeFont,
+                        labelVisible = labelVisible,
+                        progressProvider = { labelProgressState.value },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(tabHeight)
                             .clip(BrandShapes.dockIndicator)
                             .selectable(
                                 selected = active,
@@ -214,47 +227,15 @@ internal fun FloatingDock(
                                     onSelect(destination)
                                 },
                             )
-                            .padding(horizontal = 4.dp, vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-                    ) {
-                        Icon(
-                            dockIcons.getValue(destination),
-                            contentDescription = if (labelVisible) null else labelText,
-                            tint = content,
-                            modifier = Modifier.size(if (labelVisible) 21.dp else 24.dp),
-                        )
-                        AnimatedVisibility(
-                            visible = labelVisible,
-                            enter = expandVertically(
-                                animationSpec = spatialSizeSpec,
-                                expandFrom = Alignment.Top,
-                            ) + fadeIn(animationSpec = effectsSpec),
-                            exit = shrinkVertically(
-                                animationSpec = spatialSizeSpec,
-                                shrinkTowards = Alignment.Top,
-                            ) + fadeOut(animationSpec = effectsSpec),
-                            label = "Dock active label",
-                        ) {
-                            Text(
-                                labelText,
-                                color = content,
-                                style = labelStyle,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center,
-                                maxLines = if (largeFont) 2 else 1,
-                                softWrap = largeFont,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                            .padding(horizontal = 4.dp),
+                    )
                 }
             }
         }
     }
 }
 
-/** Adaptive vertical Navigation Rail paired with FloatingDock for Medium (foldables) and
+/**Adaptive vertical Navigation Rail paired with FloatingDock for Medium (foldables) and
  * Expanded (tablets) width classes. Shows icon-only on inactive tabs and smoothly reveals the
  * localized responsive label only on the active tab.
  */
@@ -276,8 +257,7 @@ internal fun AdaptiveNavigationRail(
         )
     }
     val indicatorColor = MaterialTheme.colorScheme.primaryContainer
-    val spatialSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntSize>()
-    val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val labelProgressSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val positionState = animateFloatAsState(
         targetValue = selected.ordinal.toFloat(),
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
@@ -292,7 +272,7 @@ internal fun AdaptiveNavigationRail(
     }
     val largeFont = LocalDensity.current.fontScale >= DockLargeFontThreshold
     val railWidth = if (extended) AppSpacing.extendedRailWidth else AppSpacing.compactRailWidth
-    val itemHeight = if (extended) 54.dp else 62.dp
+    val itemHeight = if (extended) 54.dp else if (largeFont) 68.dp else 62.dp
     val itemGap = 6.dp
 
     Surface(
@@ -327,6 +307,11 @@ internal fun AdaptiveNavigationRail(
                     val active = selected == destination
                     val labelVisible = active && showActiveLabel
                     val labelText = stringResource(destination.label)
+                    val labelProgressState = animateFloatAsState(
+                        targetValue = if (labelVisible) 1f else 0f,
+                        animationSpec = labelProgressSpec,
+                        label = "Rail label progress",
+                    )
                     val content by animateColorAsState(
                         if (active) MaterialTheme.colorScheme.onPrimaryContainer
                         else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -348,77 +333,180 @@ internal fun AdaptiveNavigationRail(
                             },
                         )
                     if (extended) {
-                        Row(
+                        HorizontalRailTabItem(
+                            icon = dockIcons.getValue(destination),
+                            labelText = labelText,
+                            contentColor = content,
+                            labelVisible = labelVisible,
+                            progressProvider = { labelProgressState.value },
                             modifier = itemModifier.padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                        ) {
-                            Icon(
-                                dockIcons.getValue(destination),
-                                contentDescription = if (labelVisible) null else labelText,
-                                tint = content,
-                                modifier = Modifier.size(if (labelVisible) 22.dp else 24.dp),
-                            )
-                            AnimatedVisibility(
-                                visible = labelVisible,
-                                enter = expandHorizontally(
-                                    animationSpec = spatialSizeSpec,
-                                    expandFrom = Alignment.Start,
-                                ) + fadeIn(animationSpec = effectsSpec),
-                                exit = shrinkHorizontally(
-                                    animationSpec = spatialSizeSpec,
-                                    shrinkTowards = Alignment.Start,
-                                ) + fadeOut(animationSpec = effectsSpec),
-                                label = "Extended rail active label",
-                            ) {
-                                Text(
-                                    labelText,
-                                    color = content,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                        )
                     } else {
-                        Column(
-                            modifier = itemModifier.padding(horizontal = 4.dp, vertical = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-                        ) {
-                            Icon(
-                                dockIcons.getValue(destination),
-                                contentDescription = if (labelVisible) null else labelText,
-                                tint = content,
-                                modifier = Modifier.size(if (labelVisible) 21.dp else 24.dp),
-                            )
-                            AnimatedVisibility(
-                                visible = labelVisible,
-                                enter = expandVertically(
-                                    animationSpec = spatialSizeSpec,
-                                    expandFrom = Alignment.Top,
-                                ) + fadeIn(animationSpec = effectsSpec),
-                                exit = shrinkVertically(
-                                    animationSpec = spatialSizeSpec,
-                                    shrinkTowards = Alignment.Top,
-                                ) + fadeOut(animationSpec = effectsSpec),
-                                label = "Compact rail active label",
-                            ) {
-                                Text(
-                                    labelText,
-                                    color = content,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = if (largeFont) 2 else 1,
-                                    softWrap = largeFont,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                        VerticalDockTabItem(
+                            icon = dockIcons.getValue(destination),
+                            labelText = labelText,
+                            labelStyle = MaterialTheme.typography.labelMedium,
+                            contentColor = content,
+                            largeFont = largeFont,
+                            labelVisible = labelVisible,
+                            progressProvider = { labelProgressState.value },
+                            modifier = itemModifier.padding(horizontal = 4.dp),
+                        )
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Zero-twitch vertical [Icon + auto-hiding Label] layout for FloatingDock and compact Rail.
+ * Scales both the icon (24dp <-> 21dp) and the 2dp inter-item gap continuously by `p` (0f..1f),
+ * avoiding the 1-frame `Arrangement.spacedBy` jump when the label unmounts at `p == 0f`.
+ */
+@Composable
+private fun VerticalDockTabItem(
+    icon: ImageVector,
+    labelText: String,
+    labelStyle: androidx.compose.ui.text.TextStyle,
+    contentColor: Color,
+    largeFont: Boolean,
+    labelVisible: Boolean,
+    progressProvider: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    val p = progressProvider().coerceIn(0f, 1f)
+    val composeLabel = labelVisible || p > 0.002f
+    Layout(
+        modifier = modifier,
+        content = {
+            Icon(
+                imageVector = icon,
+                contentDescription = if (composeLabel) null else labelText,
+                tint = contentColor,
+                modifier = Modifier
+                    .size(24.dp)
+                    .graphicsLayer {
+                        val curP = progressProvider().coerceIn(0f, 1f)
+                        val scale = 1f - 0.125f * curP
+                        scaleX = scale
+                        scaleY = scale
+                    },
+            )
+            if (composeLabel) {
+                Text(
+                    text = labelText,
+                    color = contentColor,
+                    style = labelStyle,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    maxLines = if (largeFont) 2 else 1,
+                    softWrap = largeFont,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.graphicsLayer {
+                        val curP = progressProvider().coerceIn(0f, 1f)
+                        alpha = ((curP - 0.12f) / 0.88f).coerceIn(0f, 1f)
+                    },
+                )
+            }
+        },
+    ) { measurables, constraints ->
+        val curP = progressProvider().coerceIn(0f, 1f)
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val iconPlaceable = measurables[0].measure(loose)
+        val textPlaceable = if (measurables.size > 1) measurables[1].measure(loose) else null
+
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val gapPx = 2.dp.toPx()
+        val visualIconH = iconPlaceable.height * (1f - 0.125f * curP)
+        val textSpanH = if (textPlaceable != null) (gapPx + textPlaceable.height) * curP else 0f
+        val groupH = visualIconH + textSpanH
+        val groupTop = (height - groupH) * 0.5f
+
+        val iconX = (width - iconPlaceable.width) / 2
+        val iconY = (groupTop + visualIconH * 0.5f - iconPlaceable.height * 0.5f).roundToInt()
+
+        layout(width, height) {
+            iconPlaceable.placeRelative(iconX, iconY)
+            if (textPlaceable != null && curP > 0.002f) {
+                val textX = (width - textPlaceable.width) / 2
+                val textY = (groupTop + visualIconH + gapPx * curP).roundToInt()
+                textPlaceable.placeRelative(textX, textY)
+            }
+        }
+    }
+}
+
+/** Zero-twitch horizontal [Icon + auto-hiding Label] layout for Extended Navigation Rail. */
+@Composable
+private fun HorizontalRailTabItem(
+    icon: ImageVector,
+    labelText: String,
+    contentColor: Color,
+    labelVisible: Boolean,
+    progressProvider: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    val p = progressProvider().coerceIn(0f, 1f)
+    val composeLabel = labelVisible || p > 0.002f
+    Layout(
+        modifier = modifier,
+        content = {
+            Icon(
+                imageVector = icon,
+                contentDescription = if (composeLabel) null else labelText,
+                tint = contentColor,
+                modifier = Modifier
+                    .size(24.dp)
+                    .graphicsLayer {
+                        val curP = progressProvider().coerceIn(0f, 1f)
+                        val scale = 1f - 0.0833f * curP
+                        scaleX = scale
+                        scaleY = scale
+                    },
+            )
+            if (composeLabel) {
+                Text(
+                    text = labelText,
+                    color = contentColor,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.graphicsLayer {
+                        val curP = progressProvider().coerceIn(0f, 1f)
+                        alpha = ((curP - 0.12f) / 0.88f).coerceIn(0f, 1f)
+                    },
+                )
+            }
+        },
+    ) { measurables, constraints ->
+        val curP = progressProvider().coerceIn(0f, 1f)
+        val iconPlaceable = measurables[0].measure(Constraints())
+        val gapPx = 10.dp.toPx()
+        val maxTextW = (constraints.maxWidth - iconPlaceable.width - gapPx.roundToInt()).coerceAtLeast(0)
+        val textPlaceable = if (measurables.size > 1) {
+            measurables[1].measure(Constraints(maxWidth = maxTextW))
+        } else {
+            null
+        }
+
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val visualIconW = iconPlaceable.width * (1f - 0.0833f * curP)
+        val textSpanW = if (textPlaceable != null) (gapPx + textPlaceable.width) * curP else 0f
+        val groupW = visualIconW + textSpanW
+        val groupStart = (width - groupW) * 0.5f
+
+        val iconX = (groupStart + visualIconW * 0.5f - iconPlaceable.width * 0.5f).roundToInt()
+        val iconY = (height - iconPlaceable.height) / 2
+
+        layout(width, height) {
+            iconPlaceable.placeRelative(iconX, iconY)
+            if (textPlaceable != null && curP > 0.002f) {
+                val textX = (groupStart + visualIconW + gapPx * curP).roundToInt()
+                val textY = (height - textPlaceable.height) / 2
+                textPlaceable.placeRelative(textX, textY)
             }
         }
     }
