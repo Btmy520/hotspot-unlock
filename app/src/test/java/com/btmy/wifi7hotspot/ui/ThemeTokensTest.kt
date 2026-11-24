@@ -246,17 +246,21 @@ class ThemeTokensTest {
         assertEquals(225f, a1, 0f)
         assertEquals(270f, a2, 0f)
 
-        // Adjacent 58dp touch targets on the enlarged 98dp orbit must have > 14dp margin.
+        // Adjacent 62dp polygon buttons on the 102dp orbit must have > 14dp open air gap.
         val r = AppSpacing.arcDockOrbitRadius.value
+        val satDia = AppSpacing.arcDockSatelliteSize.value
         val chord01 = 2f * r * kotlin.math.sin(Math.toRadians(((a1 - a0) / 2f).toDouble())).toFloat()
-        assertTrue("Arc dock buttons must not overlap (chord=$chord01 dp)", chord01 >= 72f)
+        assertTrue(
+            "Separate polygon buttons must not overlap (chord=$chord01 dp vs dia=$satDia dp)",
+            chord01 - satDia >= 14f,
+        )
 
-        // Inner concave edge of the 66dp arc band must clear the enlarged 40dp Start button radius.
-        val innerEdgeRadius = r - (AppSpacing.arcDockTrackThickness.value / 2f)
+        // Satellite inner perimeter must maintain >= 25dp open clearance from the 40dp Start button.
+        val innerEdgeRadius = r - (satDia / 2f)
         val fabRadius = AppSpacing.arcDockFabSize.value / 2f
         assertTrue(
-            "Arc dock inner edge ($innerEdgeRadius dp) must clear ${fabRadius}dp FAB",
-            innerEdgeRadius - fabRadius >= 20f,
+            "Satellite inner edge ($innerEdgeRadius dp) must clear ${fabRadius}dp FAB",
+            innerEdgeRadius - fabRadius >= 25f,
         )
     }
 }

@@ -64,9 +64,9 @@ object AppSpacing {
     val arcDockFabSize = 80.dp
     val arcDockFabShadowDiscSize = 68.dp
     val arcDockFabIconSize = 30.dp
-    val arcDockOrbitRadius = 98.dp
-    val arcDockTrackThickness = 66.dp
-    val arcDockClusterSize = 172.dp
+    val arcDockOrbitRadius = 102.dp
+    val arcDockSatelliteSize = 62.dp
+    val arcDockClusterSize = 176.dp
     val icon = 24.dp
     val inlineIcon = 20.dp
 
