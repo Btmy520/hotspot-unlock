@@ -55,7 +55,7 @@
     <string name="ui_config_save_restart">保存并重启射频</string>
     <string name="ui_config_restarting_detail">正在重启热点以应用新配置…</string>
     <string name="ui_config_saved_only_notice">配置已保存，下次启动热点时生效</string>
-    <string name="ui_config_saved_need_privilege">配置已保存，请先在 Settings 验证 Root 或 Shizuku 权限后再重启射频。</string>
+    <string name="ui_config_saved_need_privilege">配置已保存，请先在设置中验证 Root 或 Shizuku 权限后再重启射频。</string>
     <string name="ui_config_summary_auto">自动</string>
     <string name="ui_config_summary_ch">信道 %1$d</string>
     <string name="ui_config_summary_hidden">隐藏</string>

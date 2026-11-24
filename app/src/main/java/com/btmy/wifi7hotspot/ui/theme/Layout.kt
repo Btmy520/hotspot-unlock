@@ -45,7 +45,7 @@ object AppSpacing {
     val maxReadableContentWidth = 680.dp
     val maxExpandedContentWidth = 1120.dp
     val compactRailWidth = 88.dp
-    val extendedRailWidth = 204.dp
+    val extendedRailWidth = 168.dp
     val foldablePreviewWidth = 860.dp
     val tabletPreviewWidth = 1120.dp
     val phonePreviewMaxWidth = 412.dp

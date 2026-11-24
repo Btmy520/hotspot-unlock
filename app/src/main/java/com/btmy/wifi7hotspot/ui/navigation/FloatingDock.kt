@@ -1,7 +1,14 @@
 package com.btmy.wifi7hotspot.ui.navigation
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.interaction.FocusInteraction
@@ -10,6 +17,7 @@ import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -101,7 +109,9 @@ internal fun FloatingDock(
         shadowElevation = 3.dp,
     ) {
         val gap = 2.dp
-        Box(
+        val spatialSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntSize>()
+        val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+        BoxWithConstraints(
             Modifier
                 .padding(6.dp)
                 .drawBehind {
@@ -123,12 +133,18 @@ internal fun FloatingDock(
                     )
                 },
         ) {
+            val labelStyle = if (maxWidth >= 280.dp) {
+                MaterialTheme.typography.labelMedium
+            } else {
+                MaterialTheme.typography.labelSmall
+            }
             Row(
                 Modifier.fillMaxWidth().selectableGroup().height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(gap),
             ) {
                 DockDestination.entries.forEach { destination ->
                     val active = selected == destination
+                    val labelText = stringResource(destination.label)
                     val content by animateColorAsState(
                         if (active) MaterialTheme.colorScheme.onPrimaryContainer
                         else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -136,30 +152,50 @@ internal fun FloatingDock(
                         label = "Dock content color",
                     )
                     Column(
-                        Modifier.weight(1f).fillMaxHeight().heightIn(min = 56.dp)
+                        Modifier.weight(1f).fillMaxHeight().heightIn(min = 58.dp)
                             .clip(BrandShapes.dockIndicator)
-                            .selectable(selected = active, role = Role.Tab,
+                            .selectable(
+                                selected = active,
+                                role = Role.Tab,
                                 interactionSource = remember { MutableInteractionSource() },
                                 // Suppress touch press ripple so the shared sliding pill stays the
                                 // sole selection visual, while preserving focus/hover state layers.
                                 indication = focusHoverIndication,
-                                onClick = { onSelect(destination) })
-                            .padding(horizontal = 2.dp, vertical = 6.dp),
+                                onClick = { onSelect(destination) },
+                            )
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                     ) {
-                        Icon(dockIcons.getValue(destination), contentDescription = null,
-                            tint = content, modifier = Modifier.size(22.dp))
-                        Text(
-                            stringResource(destination.label),
-                            color = content,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            textAlign = TextAlign.Center,
-                            maxLines = if (largeFont) Int.MAX_VALUE else 1,
-                            softWrap = largeFont,
-                            overflow = TextOverflow.Ellipsis,
+                        Icon(
+                            dockIcons.getValue(destination),
+                            contentDescription = if (active) null else labelText,
+                            tint = content,
+                            modifier = Modifier.size(if (active) 21.dp else 24.dp),
                         )
+                        AnimatedVisibility(
+                            visible = active,
+                            enter = expandVertically(
+                                animationSpec = spatialSizeSpec,
+                                expandFrom = Alignment.Top,
+                            ) + fadeIn(animationSpec = effectsSpec),
+                            exit = shrinkVertically(
+                                animationSpec = spatialSizeSpec,
+                                shrinkTowards = Alignment.Top,
+                            ) + fadeOut(animationSpec = effectsSpec),
+                            label = "Dock active label",
+                        ) {
+                            Text(
+                                labelText,
+                                color = content,
+                                style = labelStyle,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                                maxLines = if (largeFont) 2 else 1,
+                                softWrap = largeFont,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
@@ -168,8 +204,8 @@ internal fun FloatingDock(
 }
 
 /** Adaptive vertical Navigation Rail paired with FloatingDock for Medium (foldables) and
- * Expanded (tablets) width classes. Uses the same M3 Expressive pill container and Draw-phase
- * sliding selection indicator along the vertical axis (0 per-frame recompositions).
+ * Expanded (tablets) width classes. Shows icon-only on inactive tabs and smoothly reveals the
+ * localized responsive label only on the active tab.
  */
 @Composable
 internal fun AdaptiveNavigationRail(
@@ -188,6 +224,8 @@ internal fun AdaptiveNavigationRail(
         )
     }
     val indicatorColor = MaterialTheme.colorScheme.primaryContainer
+    val spatialSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntSize>()
+    val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     val positionState = animateFloatAsState(
         targetValue = selected.ordinal.toFloat(),
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
@@ -195,7 +233,7 @@ internal fun AdaptiveNavigationRail(
     )
     val largeFont = LocalDensity.current.fontScale >= DockLargeFontThreshold
     val railWidth = if (extended) AppSpacing.extendedRailWidth else AppSpacing.compactRailWidth
-    val itemHeight = if (extended) 52.dp else 60.dp
+    val itemHeight = if (extended) 54.dp else 62.dp
     val itemGap = 6.dp
 
     Surface(
@@ -228,6 +266,7 @@ internal fun AdaptiveNavigationRail(
             ) {
                 DockDestination.entries.forEach { destination ->
                     val active = selected == destination
+                    val labelText = stringResource(destination.label)
                     val content by animateColorAsState(
                         if (active) MaterialTheme.colorScheme.onPrimaryContainer
                         else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -236,7 +275,7 @@ internal fun AdaptiveNavigationRail(
                     )
                     val itemModifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = itemHeight)
+                        .height(itemHeight)
                         .clip(BrandShapes.dockIndicator)
                         .selectable(
                             selected = active,
@@ -247,48 +286,73 @@ internal fun AdaptiveNavigationRail(
                         )
                     if (extended) {
                         Row(
-                            modifier = itemModifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = itemModifier.padding(horizontal = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                         ) {
                             Icon(
                                 dockIcons.getValue(destination),
-                                contentDescription = null,
+                                contentDescription = if (active) null else labelText,
                                 tint = content,
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(if (active) 22.dp else 24.dp),
                             )
-                            Text(
-                                stringResource(destination.label),
-                                color = content,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                maxLines = if (largeFont) Int.MAX_VALUE else 1,
-                                softWrap = largeFont,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            AnimatedVisibility(
+                                visible = active,
+                                enter = expandHorizontally(
+                                    animationSpec = spatialSizeSpec,
+                                    expandFrom = Alignment.Start,
+                                ) + fadeIn(animationSpec = effectsSpec),
+                                exit = shrinkHorizontally(
+                                    animationSpec = spatialSizeSpec,
+                                    shrinkTowards = Alignment.Start,
+                                ) + fadeOut(animationSpec = effectsSpec),
+                                label = "Extended rail active label",
+                            ) {
+                                Text(
+                                    labelText,
+                                    color = content,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     } else {
                         Column(
-                            modifier = itemModifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                            modifier = itemModifier.padding(horizontal = 4.dp, vertical = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                         ) {
                             Icon(
                                 dockIcons.getValue(destination),
-                                contentDescription = null,
+                                contentDescription = if (active) null else labelText,
                                 tint = content,
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(if (active) 21.dp else 24.dp),
                             )
-                            Text(
-                                stringResource(destination.label),
-                                color = content,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                textAlign = TextAlign.Center,
-                                maxLines = if (largeFont) Int.MAX_VALUE else 1,
-                                softWrap = largeFont,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            AnimatedVisibility(
+                                visible = active,
+                                enter = expandVertically(
+                                    animationSpec = spatialSizeSpec,
+                                    expandFrom = Alignment.Top,
+                                ) + fadeIn(animationSpec = effectsSpec),
+                                exit = shrinkVertically(
+                                    animationSpec = spatialSizeSpec,
+                                    shrinkTowards = Alignment.Top,
+                                ) + fadeOut(animationSpec = effectsSpec),
+                                label = "Compact rail active label",
+                            ) {
+                                Text(
+                                    labelText,
+                                    color = content,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = if (largeFont) 2 else 1,
+                                    softWrap = largeFont,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }

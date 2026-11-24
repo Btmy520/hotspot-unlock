@@ -58,23 +58,23 @@ internal object RegulatoryUnlockHelper {
             done
           fi
           C="${'$'}{N#qca_cld3_}"; F=WCNSS_qcom_cfg.ini; Q=wlan/qca_cld
-          r() { readlink -f "${'$'}1" 2>/dev/null || echo "${'$'}1"; }
+          rl() { readlink -f "${'$'}1" 2>/dev/null || echo "${'$'}1"; }
           VF=/vendor/firmware; FM=/vendor/firmware_mnt/image; OF=/odm/firmware
           P=/mnt/vendor/persist/wlan; E=/vendor/etc/wifi; O=/odm/etc/wifi; D=/data/vendor/wifi; INI=''
-          [ -f "${'$'}P/${'$'}F" ] && INI=${'$'}(r "${'$'}P/${'$'}F")
+          [ -f "${'$'}P/${'$'}F" ] && INI=${'$'}(rl "${'$'}P/${'$'}F")
           if [ -z "${'$'}INI" ]; then
             for d in ${'$'}(tr , ' ' </sys/module/firmware_class/parameters/path 2>/dev/null); do
               for p in "${'$'}d/wlan/${'$'}F" "${'$'}d/${'$'}Q/${'$'}C/${'$'}F" "${'$'}d/${'$'}F"; do
-                [ -f "${'$'}p" ] && INI=${'$'}(r "${'$'}p") && break 2
+                [ -f "${'$'}p" ] && INI=${'$'}(rl "${'$'}p") && break 2
               done
             done
           fi
           if [ -z "${'$'}INI" ]; then
             for p in "${'$'}VF/${'$'}Q/${'$'}C/${'$'}F" "${'$'}FM/${'$'}Q/${'$'}C/${'$'}F" "${'$'}OF/${'$'}Q/${'$'}C/${'$'}F" "${'$'}VF/${'$'}Q/${'$'}F" "${'$'}FM/${'$'}Q/${'$'}F" "${'$'}E/${'$'}C/${'$'}F" "${'$'}E/${'$'}F" "${'$'}O/${'$'}C/${'$'}F" "${'$'}O/${'$'}F" "${'$'}D/${'$'}F"; do
-              [ -f "${'$'}p" ] && INI=${'$'}(r "${'$'}p") && break
+              [ -f "${'$'}p" ] && INI=${'$'}(rl "${'$'}p") && break
             done
           fi
-          [ -z "${'$'}INI" ] && p=${'$'}(find "${'$'}VF/wlan" "${'$'}FM/wlan" "${'$'}OF/wlan" "${'$'}P" "${'$'}E" "${'$'}O" "${'$'}D" -maxdepth 4 -name "${'$'}F" 2>/dev/null | head -n 1) && [ -n "${'$'}p" ] && INI=${'$'}(r "${'$'}p")
+          [ -z "${'$'}INI" ] && p=${'$'}(find "${'$'}VF/wlan" "${'$'}FM/wlan" "${'$'}OF/wlan" "${'$'}P" "${'$'}E" "${'$'}O" "${'$'}D" -maxdepth 4 -name "${'$'}F" 2>/dev/null | head -n 1) && [ -n "${'$'}p" ] && INI=${'$'}(rl "${'$'}p")
           if [ -n "${'$'}MP" ] && [ -n "${'$'}INI" ]; then
             if ! (grep -Eq '^BandCapability=7[[:space:]]*${'$'}' "${'$'}INI" && grep -Eq '^gindoor_channel_support=1[[:space:]]*${'$'}' "${'$'}INI"); then
               STAGE="/dev/hu6g_ini_stage"

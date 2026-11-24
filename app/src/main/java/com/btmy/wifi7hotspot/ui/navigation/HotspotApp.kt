@@ -4,7 +4,6 @@ import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -58,8 +57,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -68,7 +65,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.graphics.SolidColor
@@ -300,12 +296,6 @@ fun HotspotApp(
     val pageStates = rememberSaveableStateHolder()
     val slideSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
     val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-    val showActionFab = selected == DockDestination.Dashboard
-    val fabProgress = animateFloatAsState(
-        targetValue = if (showActionFab) 1f else 0f,
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        label = "Dock action bar transition",
-    )
     val isActiveOrBusy = isBusy ||
         effectiveState == SignalState.Running ||
         effectiveState == SignalState.Starting ||
@@ -321,17 +311,17 @@ fun HotspotApp(
     )
 
     @Composable
-    fun ActionFabControl(enabledWhenVisible: Boolean, fabModifier: Modifier = Modifier) {
+    fun ActionFabControl(fabModifier: Modifier = Modifier) {
         HotspotActionFab(
             active = effectiveState == SignalState.Running ||
                 effectiveState == SignalState.Starting ||
                 effectiveState == SignalState.Stopping,
-            visible = showActionFab,
+            visible = true,
             actionLabel = stringResource(
                 if (canCancelStartup) R.string.ui_home_cancel_startup else effectiveState.action,
             ),
             stateLabel = stringResource(effectiveState.label),
-            enabled = enabledWhenVisible && fabEnabled,
+            enabled = fabEnabled,
             onClick = {
                 if (canCancelStartup) {
                     if (liveBindings != null) {
@@ -354,11 +344,13 @@ fun HotspotApp(
                         val committed = radioDraft.clearNotices()
                         radioDraft = committed
                         savedDraft = committed
+                        route = DockDestination.Dashboard.name
                     }
                     liveBindings.onToggleHotspot(radioDraft)
                 } else {
                     if (!isActiveOrBusy) {
                         savedDraft = radioDraft.clearNotices()
+                        route = DockDestination.Dashboard.name
                     }
                     onToggleHotspot()
                 }
@@ -546,6 +538,8 @@ fun HotspotApp(
                     }
 
                     if (usesRail) {
+                        val fabClearance = 68.dp + pagePadding + AppSpacing.grid
+                        val fabHorizontalClearance = pagePadding + 68.dp + AppSpacing.cardGap
                         Row(Modifier.fillMaxSize()) {
                             Column(
                                 modifier = Modifier
@@ -553,33 +547,17 @@ fun HotspotApp(
                                     .verticalScroll(rememberScrollState())
                                     .padding(start = AppSpacing.page, top = pagePadding, bottom = pagePadding),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(AppSpacing.card, Alignment.CenterVertically),
+                                verticalArrangement = Arrangement.Center,
                             ) {
                                 AdaptiveNavigationRail(
                                     selected = selected,
                                     onSelect = { route = it.name },
                                     extended = extendedRail,
                                 )
-                                // Reserve steady FAB slot so switching tabs never shifts the Navigation Rail vertically.
-                                Box(
-                                    modifier = Modifier.size(68.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    ActionFabControl(
-                                        enabledWhenVisible = showActionFab,
-                                        fabModifier = Modifier.graphicsLayer {
-                                            val raw = fabProgress.value.coerceIn(0f, 1f)
-                                            alpha = raw
-                                            val scale = 0.78f + 0.22f * raw
-                                            scaleX = scale
-                                            scaleY = scale
-                                        },
-                                    )
-                                }
                             }
                             Box(Modifier.weight(1f).fillMaxHeight()) {
                                 PageHost(
-                                    bottomClearance = railOverlayHeight,
+                                    bottomClearance = maxOf(railOverlayHeight, fabClearance),
                                     pagePadding = pagePadding,
                                     maxContentWidth = AppSpacing.maxExpandedContentWidth,
                                     verticalTransition = true,
@@ -589,15 +567,20 @@ fun HotspotApp(
                                     hostState = snackbarHostState,
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
-                                        .padding(horizontal = pagePadding)
-                                        .padding(bottom = railOverlayHeight + AppSpacing.grid),
+                                        .padding(start = pagePadding, end = fabHorizontalClearance)
+                                        .padding(bottom = maxOf(railOverlayHeight, pagePadding) + AppSpacing.grid),
                                 )
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
                                         .fillMaxWidth()
                                         .onSizeChanged { railOverlayHeightPx = it.height }
-                                        .padding(horizontal = pagePadding, vertical = AppSpacing.cardGap),
+                                        .padding(
+                                            start = pagePadding,
+                                            end = fabHorizontalClearance,
+                                            top = AppSpacing.cardGap,
+                                            bottom = pagePadding,
+                                        ),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     androidx.compose.animation.AnimatedVisibility(
@@ -619,6 +602,12 @@ fun HotspotApp(
                                         )
                                     }
                                 }
+                                // Floating Start/Stop button always anchored at bottom-right of the layout.
+                                ActionFabControl(
+                                    fabModifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(end = pagePadding, bottom = pagePadding),
+                                )
                             }
                         }
                     } else {
@@ -664,50 +653,17 @@ fun HotspotApp(
                                             .fillMaxWidth(),
                                     )
                                 }
-                                // Single-spring Layout keeps HotspotActionFab composed (no Morph/RenderNode recreation)
-                                // and reads fabProgress only in Layout & Draw phases (0 recompositions/frame).
-                                Layout(
-                                    content = {
-                                        FloatingDock(
-                                            selected = selected,
-                                            onSelect = { route = it.name },
-                                        )
-                                        ActionFabControl(
-                                            enabledWhenVisible = showActionFab,
-                                            fabModifier = Modifier.graphicsLayer {
-                                                val raw = fabProgress.value
-                                                // Fade slightly ahead of width collapse so Dock never sweeps over a visible FAB.
-                                                alpha = ((raw - 0.18f) / 0.82f).coerceIn(0f, 1f)
-                                                val scale = (0.72f + 0.28f * raw).coerceAtLeast(0.72f)
-                                                scaleX = scale
-                                                scaleY = scale
-                                            },
-                                        )
-                                    },
+                                Row(
                                     modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
-                                ) { measurables, constraints ->
-                                    val p = fabProgress.value.coerceIn(0f, 1f)
-                                    val gapPx = AppSpacing.cardGap.roundToPx()
-                                    val fabPlaceable = if (p > 0.01f) {
-                                        measurables[1].measure(constraints.copy(minWidth = 0, minHeight = 0))
-                                    } else null
-                                    val reservedPx = if (fabPlaceable != null) {
-                                        ((fabPlaceable.width + gapPx) * p).roundToInt()
-                                    } else 0
-                                    val dockWidth = (constraints.maxWidth - reservedPx).coerceAtLeast(0)
-                                    val dockPlaceable = measurables[0].measure(
-                                        constraints.copy(minWidth = dockWidth, maxWidth = dockWidth, minHeight = 0),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
+                                ) {
+                                    FloatingDock(
+                                        selected = selected,
+                                        onSelect = { route = it.name },
+                                        modifier = Modifier.weight(1f),
                                     )
-                                    val height = maxOf(dockPlaceable.height, fabPlaceable?.height ?: 0)
-                                    layout(constraints.maxWidth, height) {
-                                        dockPlaceable.placeRelative(0, (height - dockPlaceable.height) / 2)
-                                        if (fabPlaceable != null) {
-                                            fabPlaceable.placeRelative(
-                                                x = constraints.maxWidth - fabPlaceable.width,
-                                                y = (height - fabPlaceable.height) / 2,
-                                            )
-                                        }
-                                    }
+                                    ActionFabControl()
                                 }
                             }
                         }
@@ -749,9 +705,11 @@ fun HotspotApp(
                                 val committed = radioDraft.clearNotices()
                                 radioDraft = committed
                                 savedDraft = committed
+                                route = DockDestination.Dashboard.name
                                 liveBindings.onToggleHotspot(committed)
                             } else {
                                 savedDraft = radioDraft.clearNotices()
+                                route = DockDestination.Dashboard.name
                                 onToggleHotspot()
                             }
                         },

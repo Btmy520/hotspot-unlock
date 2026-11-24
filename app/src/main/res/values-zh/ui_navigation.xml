@@ -2,9 +2,9 @@
 <resources>
     <string name="ui_dashboard_controls">热点控制</string>
     <string name="ui_profiles_radio_title">射频参数</string>
-    <string name="ui_dock_console">Dashboard</string>
-    <string name="ui_dock_configuration">Profiles</string>
-    <string name="ui_dock_advanced">Settings</string>
+    <string name="ui_dock_console">仪表盘</string>
+    <string name="ui_dock_configuration">配置</string>
+    <string name="ui_dock_advanced">设置</string>
     <string name="ui_dock_configuration_pending">配置页面待排布。现有射频表单暂时保留在 Dashboard。</string>
     <string name="ui_dock_advanced_pending">高级设置页面待排布。现有诊断入口暂时保留在 Dashboard。</string>
     <string name="ui_nav_home">连接</string>
