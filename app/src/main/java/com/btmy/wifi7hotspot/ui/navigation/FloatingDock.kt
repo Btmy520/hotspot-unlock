@@ -35,8 +35,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,6 +73,7 @@ import com.btmy.wifi7hotspot.R
 import com.btmy.wifi7hotspot.ui.theme.AppPillShape
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 import com.btmy.wifi7hotspot.ui.theme.BrandShapes
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal enum class DockDestination(val label: Int) {
@@ -100,6 +105,13 @@ internal fun FloatingDock(
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "Dock selection slide",
     )
+    var revealGeneration by remember { mutableIntStateOf(1) }
+    var showActiveLabel by remember { mutableStateOf(true) }
+    LaunchedEffect(revealGeneration) {
+        showActiveLabel = true
+        delay(NavLabelAutoHideDelayMs)
+        showActiveLabel = false
+    }
     val largeFont = LocalDensity.current.fontScale >= DockLargeFontThreshold
     Surface(
         modifier = modifier,
@@ -144,6 +156,7 @@ internal fun FloatingDock(
             ) {
                 DockDestination.entries.forEach { destination ->
                     val active = selected == destination
+                    val labelVisible = active && showActiveLabel
                     val labelText = stringResource(destination.label)
                     val content by animateColorAsState(
                         if (active) MaterialTheme.colorScheme.onPrimaryContainer
@@ -161,7 +174,10 @@ internal fun FloatingDock(
                                 // Suppress touch press ripple so the shared sliding pill stays the
                                 // sole selection visual, while preserving focus/hover state layers.
                                 indication = focusHoverIndication,
-                                onClick = { onSelect(destination) },
+                                onClick = {
+                                    revealGeneration++
+                                    onSelect(destination)
+                                },
                             )
                             .padding(horizontal = 4.dp, vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -169,12 +185,12 @@ internal fun FloatingDock(
                     ) {
                         Icon(
                             dockIcons.getValue(destination),
-                            contentDescription = if (active) null else labelText,
+                            contentDescription = if (labelVisible) null else labelText,
                             tint = content,
-                            modifier = Modifier.size(if (active) 21.dp else 24.dp),
+                            modifier = Modifier.size(if (labelVisible) 21.dp else 24.dp),
                         )
                         AnimatedVisibility(
-                            visible = active,
+                            visible = labelVisible,
                             enter = expandVertically(
                                 animationSpec = spatialSizeSpec,
                                 expandFrom = Alignment.Top,
@@ -231,6 +247,13 @@ internal fun AdaptiveNavigationRail(
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "Rail selection slide",
     )
+    var revealGeneration by remember { mutableIntStateOf(1) }
+    var showActiveLabel by remember { mutableStateOf(true) }
+    LaunchedEffect(revealGeneration) {
+        showActiveLabel = true
+        delay(NavLabelAutoHideDelayMs)
+        showActiveLabel = false
+    }
     val largeFont = LocalDensity.current.fontScale >= DockLargeFontThreshold
     val railWidth = if (extended) AppSpacing.extendedRailWidth else AppSpacing.compactRailWidth
     val itemHeight = if (extended) 54.dp else 62.dp
@@ -266,6 +289,7 @@ internal fun AdaptiveNavigationRail(
             ) {
                 DockDestination.entries.forEach { destination ->
                     val active = selected == destination
+                    val labelVisible = active && showActiveLabel
                     val labelText = stringResource(destination.label)
                     val content by animateColorAsState(
                         if (active) MaterialTheme.colorScheme.onPrimaryContainer
@@ -282,7 +306,10 @@ internal fun AdaptiveNavigationRail(
                             role = Role.Tab,
                             interactionSource = remember { MutableInteractionSource() },
                             indication = focusHoverIndication,
-                            onClick = { onSelect(destination) },
+                            onClick = {
+                                revealGeneration++
+                                onSelect(destination)
+                            },
                         )
                     if (extended) {
                         Row(
@@ -292,12 +319,12 @@ internal fun AdaptiveNavigationRail(
                         ) {
                             Icon(
                                 dockIcons.getValue(destination),
-                                contentDescription = if (active) null else labelText,
+                                contentDescription = if (labelVisible) null else labelText,
                                 tint = content,
-                                modifier = Modifier.size(if (active) 22.dp else 24.dp),
+                                modifier = Modifier.size(if (labelVisible) 22.dp else 24.dp),
                             )
                             AnimatedVisibility(
-                                visible = active,
+                                visible = labelVisible,
                                 enter = expandHorizontally(
                                     animationSpec = spatialSizeSpec,
                                     expandFrom = Alignment.Start,
@@ -326,12 +353,12 @@ internal fun AdaptiveNavigationRail(
                         ) {
                             Icon(
                                 dockIcons.getValue(destination),
-                                contentDescription = if (active) null else labelText,
+                                contentDescription = if (labelVisible) null else labelText,
                                 tint = content,
-                                modifier = Modifier.size(if (active) 21.dp else 24.dp),
+                                modifier = Modifier.size(if (labelVisible) 21.dp else 24.dp),
                             )
                             AnimatedVisibility(
-                                visible = active,
+                                visible = labelVisible,
                                 enter = expandVertically(
                                     animationSpec = spatialSizeSpec,
                                     expandFrom = Alignment.Top,
@@ -423,6 +450,7 @@ private const val HoverStateLayerAlpha = 0.08f
 private const val FocusStateLayerAlpha = 0.10f
 private val FocusOutlineWidth = 2.dp
 private const val DockLargeFontThreshold = 1.5f
+private const val NavLabelAutoHideDelayMs = 2200L
 
 private val dockIcons = DockDestination.entries.associateWith { destination ->
     ImageVector.Builder(destination.name, 24.dp, 24.dp, 24f, 24f).apply {
