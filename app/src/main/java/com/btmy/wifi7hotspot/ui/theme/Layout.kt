@@ -13,6 +13,20 @@ enum class WindowWidthClass {
     Expanded,
 }
 
+/** User-selectable UI layout preset so slab phones can interactively test foldable & tablet layouts. */
+enum class UiLayoutMode(val key: String) {
+    AUTO("auto"),
+    PHONE("phone"),
+    FOLDABLE("foldable"),
+    TABLET("tablet"),
+    ;
+
+    companion object {
+        fun fromKey(raw: String?): UiLayoutMode =
+            entries.firstOrNull { it.key == raw } ?: AUTO
+    }
+}
+
 /** Centralized dimensions and responsive breakpoints from project design spec §3.4/3.7. */
 object AppSpacing {
     val grid = 4.dp
@@ -32,6 +46,9 @@ object AppSpacing {
     val maxExpandedContentWidth = 1120.dp
     val compactRailWidth = 88.dp
     val extendedRailWidth = 204.dp
+    val foldablePreviewWidth = 860.dp
+    val tabletPreviewWidth = 1120.dp
+    val phonePreviewMaxWidth = 412.dp
     val icon = 24.dp
     val inlineIcon = 20.dp
 
@@ -41,17 +58,43 @@ object AppSpacing {
         else -> WindowWidthClass.Compact
     }
 
-    fun usesNavigationRail(availableWidth: Dp): Boolean =
-        availableWidth >= railBreakpoint
+    fun usesNavigationRail(availableWidth: Dp, mode: UiLayoutMode = UiLayoutMode.AUTO): Boolean = when (mode) {
+        UiLayoutMode.PHONE -> false
+        UiLayoutMode.FOLDABLE, UiLayoutMode.TABLET -> true
+        UiLayoutMode.AUTO -> availableWidth >= railBreakpoint
+    }
 
-    fun usesExtendedRail(availableWidth: Dp): Boolean =
-        availableWidth >= extendedRailBreakpoint
+    fun usesExtendedRail(availableWidth: Dp, mode: UiLayoutMode = UiLayoutMode.AUTO): Boolean = when (mode) {
+        UiLayoutMode.PHONE, UiLayoutMode.FOLDABLE -> false
+        UiLayoutMode.TABLET -> true
+        UiLayoutMode.AUTO -> availableWidth >= extendedRailBreakpoint
+    }
 
-    fun usesTwoPaneContent(contentWidth: Dp, fontScale: Float = 1f): Boolean =
-        contentWidth >= twoPaneContentBreakpoint && fontScale < LargeFontSingleColumnThreshold
+    fun usesTwoPaneContent(
+        contentWidth: Dp,
+        fontScale: Float = 1f,
+        mode: UiLayoutMode = UiLayoutMode.AUTO,
+    ): Boolean {
+        if (mode == UiLayoutMode.PHONE) return false
+        return contentWidth >= twoPaneContentBreakpoint && fontScale < LargeFontSingleColumnThreshold
+    }
+
+    /** Computes proportional density multiplier so a narrow slab phone renders a full 860dp foldable
+     * or 1120dp tablet canvas without clipping or horizontal scrollbars.
+     */
+    fun previewDensityScale(actualWidth: Dp, mode: UiLayoutMode): Float {
+        if (actualWidth <= 0.dp) return 1f
+        val targetWidth = when (mode) {
+            UiLayoutMode.FOLDABLE -> foldablePreviewWidth
+            UiLayoutMode.TABLET -> tabletPreviewWidth
+            UiLayoutMode.AUTO, UiLayoutMode.PHONE -> return 1f
+        }
+        return (actualWidth.value / targetWidth.value).coerceIn(MinPreviewScale, 1f)
+    }
 
     fun pagePadding(availableWidth: Dp): Dp =
         if (availableWidth >= railBreakpoint) pageWide else page
 }
 
 private const val LargeFontSingleColumnThreshold = 1.5f
+private const val MinPreviewScale = 0.34f

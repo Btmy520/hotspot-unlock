@@ -74,4 +74,27 @@
     <string name="ui_sta_concurrency_bar_subtitle">关闭手机 Wi-Fi（%1$s）后即可解锁 %2$s · %3$d MHz</string>
     <string name="ui_sta_concurrency_bar_subtitle_channel">关闭手机 Wi-Fi（%1$s）后即可解锁 %2$s · 信道 %3$d</string>
     <string name="ui_sta_concurrency_disable_wifi_retry">关闭 Wi-Fi 并重试</string>
+    <string name="ui_layout_mode_title">界面布局切换</string>
+    <string name="ui_layout_mode_hint">在直板机上直接切换测试自适应、直板手机、折叠屏展开态与平板双栏布局</string>
+    <string name="ui_layout_mode_auto">自动</string>
+    <string name="ui_layout_mode_phone">直板机</string>
+    <string name="ui_layout_mode_foldable">折叠屏</string>
+    <string name="ui_layout_mode_tablet">平板</string>
+    <string name="ui_layout_quick_chip">布局 · %1$s</string>
+    <string name="ui_regdom_card_title">6 GHz 监管区解锁（连接端）</string>
+    <string name="ui_regdom_card_hint">在 Root 权限下静默切换 US 射频监管域并在内存中放开 6 GHz 扫描，让本机及其他安卓终端可搜索并连接 6 GHz 热点（不修改系统分区）</string>
+    <string name="ui_regdom_status_unlocked">当前监管区 %1$s · 6 GHz 扫描已解锁（%2$d 个可用信道）</string>
+    <string name="ui_regdom_status_locked">当前监管区 %1$s · 6 GHz 客户端扫描受限</string>
+    <string name="ui_regdom_status_unknown">监管区待读取 · 点击下方按钮检测并解锁 6 GHz 扫描</string>
+    <string name="ui_regdom_status_busy">正在后台静默解锁 6 GHz 射频监管区…</string>
+    <string name="ui_regdom_status_need_root">请先切换并验证 Root 权限，方可解锁 6 GHz 客户端扫描</string>
+    <string name="ui_regdom_btn_unlock">立即解锁 6 GHz 监管区</string>
+    <string name="ui_regdom_btn_reapply">重新应用解锁</string>
+    <string name="ui_regdom_btn_restore">恢复默认</string>
+    <string name="ui_regdom_auto_launch_title">启动应用时静默解锁</string>
+    <string name="ui_regdom_auto_launch_hint">开启后，每次打开软件且 Root 就绪时自动在后台静默应用 6 GHz 监管区修改</string>
+    <string name="ui_regdom_snack_unlocked">已解锁 6 GHz 监管区（%1$s · %2$d 个 6G 信道可用），现在可去系统 Wi-Fi 连接 6G 热点</string>
+    <string name="ui_regdom_snack_still_locked">已执行监管区切换（%1$s），但驱动仍未报告可用 6 GHz 信道</string>
+    <string name="ui_regdom_snack_restored">已恢复系统默认 Wi-Fi 监管区（%1$s）</string>
+    <string name="ui_regdom_snack_failed">修改 Wi-Fi 监管区失败</string>
 </resources>

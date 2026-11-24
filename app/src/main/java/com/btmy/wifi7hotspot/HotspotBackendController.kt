@@ -50,6 +50,10 @@ internal class HotspotBackendController(private val activity: Activity) {
         private set
     var showSixGhzRootDialog by mutableStateOf(false)
         private set
+    var regulatoryState by mutableStateOf<RegulatoryDomainState?>(null)
+        private set
+    var autoUnlockRegdomOnLaunch by mutableStateOf(RadioDraftStore.loadAutoUnlock6gRegdom(activity))
+        private set
     var snackbarMessage by mutableStateOf<String?>(null)
         private set
     var snackbarVersion by mutableIntStateOf(0)
@@ -88,6 +92,10 @@ internal class HotspotBackendController(private val activity: Activity) {
     private var displayedPrivilege: PrivilegeState? = null
     private var rfProbeIdentity: PrivilegeState? = null
     private var rfProbeInProgress = false
+    private var regdomProbeIdentity: PrivilegeState? = null
+    private var regdomOpInProgress = false
+    private var autoRegdomAppliedInSession = false
+    private var initialBackendRestored = false
     private var autoDeployAttemptedForIdentity: PrivilegeState? = null
 
     private val controlUiRunnable = object : Runnable {
@@ -153,14 +161,14 @@ internal class HotspotBackendController(private val activity: Activity) {
         Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
         Shizuku.addBinderDeadListener(binderDeadListener)
         Shizuku.addRequestPermissionResultListener(permissionResultListener)
-        refreshPrivilege()
+        restoreOrRefreshPrivilege(isStartup = true)
     }
 
     fun onResume() {
         isForeground = true
         pollHandler.removeCallbacks(controlUiRunnable)
         pollHandler.post(controlUiRunnable)
-        refreshPrivilege()
+        restoreOrRefreshPrivilege(isStartup = false)
         pollHandler.removeCallbacks(statusPollRunnable)
         pollHandler.post(statusPollRunnable)
         pollHandler.removeCallbacks(clientPollRunnable)
@@ -196,10 +204,121 @@ internal class HotspotBackendController(private val activity: Activity) {
 
     fun selectPrivilegeBackend(backend: PrivilegeState.Backend) {
         if (isBusy()) return
+        RadioDraftStore.savePreferredPrivilegeBackend(activity, backend)
+        initialBackendRestored = true
         ShellUtils.selectBackend(backend, ::onPrivilegeChanged)
         if (backend == PrivilegeState.Backend.SHIZUKU) {
             requestShizukuAccess()
         }
+    }
+
+    fun setAutoUnlockRegdom(enabled: Boolean) {
+        autoUnlockRegdomOnLaunch = enabled
+        RadioDraftStore.saveAutoUnlock6gRegdom(activity, enabled)
+        if (enabled && ShellUtils.getPrivilegeState().canUse6Ghz() && regulatoryState?.isSixGhzUnlocked != true) {
+            autoRegdomAppliedInSession = true
+            unlockClientSixGhzRegdom(silent = true)
+        }
+    }
+
+    fun unlockClientSixGhzRegdom(silent: Boolean = false) {
+        val current = ShellUtils.getPrivilegeState()
+        applyPrivilegeState(current)
+        if (!current.canUse6Ghz()) {
+            if (!silent) showSixGhzRootDialog = true
+            return
+        }
+        if (regdomOpInProgress || isBusy()) return
+        regdomOpInProgress = true
+        regulatoryState = (regulatoryState ?: RegulatoryDomainState(null, 0, false)).copy(busy = true)
+        val output = StringBuilder()
+        ShellUtils.runCommand(
+            RegulatoryUnlockHelper.buildUnlockClientCommand(),
+            ShellUtils.HOTSPOT_APPLY_TIMEOUT_MS,
+            object : ShellUtils.OutputCallback {
+                override fun onLine(line: String) {
+                    if (output.length < 8192) output.append(line).append('\n')
+                }
+
+                override fun onFinished(exitCode: Int) {
+                    regdomOpInProgress = false
+                    if (activity.isDestroyed) return
+                    val parsed = RegulatoryUnlockHelper.parseOutput(output.toString())
+                    if (exitCode == 0 && parsed != null) {
+                        regulatoryState = parsed
+                        if (!silent) {
+                            val cc = parsed.countryCode ?: "US"
+                            val msg = if (parsed.isSixGhzUnlocked) {
+                                activity.getString(R.string.ui_regdom_snack_unlocked, cc, parsed.sixGhzReadyChannels)
+                            } else {
+                                activity.getString(R.string.ui_regdom_snack_still_locked, cc)
+                            }
+                            postFeedback(msg)
+                        }
+                    } else {
+                        regulatoryState = regulatoryState?.copy(busy = false)
+                        if (!silent) {
+                            postFeedback(activity.getString(R.string.ui_regdom_snack_failed))
+                        }
+                    }
+                }
+
+                override fun onError(error: Throwable) {
+                    regdomOpInProgress = false
+                    if (activity.isDestroyed) return
+                    regulatoryState = regulatoryState?.copy(busy = false)
+                    if (!silent) {
+                        postFeedback(LanguageSettings.errorMessage(activity, error))
+                    }
+                }
+            },
+        )
+    }
+
+    fun restoreDefaultRegdom() {
+        val current = ShellUtils.getPrivilegeState()
+        applyPrivilegeState(current)
+        if (!current.canUse6Ghz()) {
+            showSixGhzRootDialog = true
+            return
+        }
+        if (regdomOpInProgress || isBusy()) return
+        regdomOpInProgress = true
+        regulatoryState = (regulatoryState ?: RegulatoryDomainState(null, 0, false)).copy(busy = true)
+        val output = StringBuilder()
+        ShellUtils.runCommand(
+            RegulatoryUnlockHelper.buildRestoreDefaultCommand(),
+            object : ShellUtils.OutputCallback {
+                override fun onLine(line: String) {
+                    if (output.length < 4096) output.append(line).append('\n')
+                }
+
+                override fun onFinished(exitCode: Int) {
+                    regdomOpInProgress = false
+                    if (activity.isDestroyed) return
+                    val parsed = RegulatoryUnlockHelper.parseOutput(output.toString())
+                    if (exitCode == 0 && parsed != null) {
+                        regulatoryState = parsed
+                        postFeedback(
+                            activity.getString(
+                                R.string.ui_regdom_snack_restored,
+                                parsed.countryCode ?: "--",
+                            ),
+                        )
+                    } else {
+                        regulatoryState = regulatoryState?.copy(busy = false)
+                        postFeedback(activity.getString(R.string.ui_regdom_snack_failed))
+                    }
+                }
+
+                override fun onError(error: Throwable) {
+                    regdomOpInProgress = false
+                    if (activity.isDestroyed) return
+                    regulatoryState = regulatoryState?.copy(busy = false)
+                    postFeedback(LanguageSettings.errorMessage(activity, error))
+                }
+            },
+        )
     }
 
     fun onDraftChanged(draft: RadioDraftState) {
@@ -398,6 +517,8 @@ internal class HotspotBackendController(private val activity: Activity) {
             staFrequencyMhz = activeStatus?.staFrequencyMhz,
             suppressMismatchRestart = suppressMismatchRestart,
             showSixGhzRootDialog = showSixGhzRootDialog,
+            regulatoryState = regulatoryState,
+            autoUnlockRegdomOnLaunch = autoUnlockRegdomOnLaunch,
             snackbarMessage = snackbarMessage,
             snackbarVersion = snackbarVersion,
             onToggleHotspot = ::onPrimaryHotspotAction,
@@ -406,6 +527,9 @@ internal class HotspotBackendController(private val activity: Activity) {
             onSaveAndRestartRadio = ::saveAndRestartRadio,
             onDisableWifiAndRetry = ::disableWifiAndRetry,
             onSelectPrivilege = ::selectPrivilegeBackend,
+            onUnlockClientSixGhz = { unlockClientSixGhzRegdom(silent = false) },
+            onRestoreDefaultRegdom = ::restoreDefaultRegdom,
+            onAutoUnlockRegdomChange = ::setAutoUnlockRegdom,
             onBlockedSixGhz = ::onBlockedSixGhz,
             onDismissSixGhzDialog = ::dismissSixGhzDialog,
             onDraftChanged = ::onDraftChanged,
@@ -599,6 +723,26 @@ internal class HotspotBackendController(private val activity: Activity) {
         )
     }
 
+    private fun restoreOrRefreshPrivilege(isStartup: Boolean) {
+        if (activity.isDestroyed) return
+        val saved = RadioDraftStore.loadPreferredPrivilegeBackend(activity)
+        if (saved != null) {
+            val current = ShellUtils.getPrivilegeState()
+            val shouldRestoreRoot = saved == PrivilegeState.Backend.ROOT &&
+                (isStartup || !initialBackendRestored ||
+                    (!current.isReady && current.availability == PrivilegeState.Availability.DISCONNECTED))
+            val shouldSwitchToShizuku = saved == PrivilegeState.Backend.SHIZUKU &&
+                current.backend != PrivilegeState.Backend.SHIZUKU
+            if (shouldRestoreRoot || shouldSwitchToShizuku) {
+                initialBackendRestored = true
+                ShellUtils.restorePreferredBackend(saved, ::onPrivilegeChanged)
+                return
+            }
+        }
+        initialBackendRestored = true
+        ShellUtils.refreshPrivilege(::onPrivilegeChanged)
+    }
+
     private fun refreshPrivilege() {
         if (!activity.isDestroyed) {
             ShellUtils.refreshPrivilege(::onPrivilegeChanged)
@@ -607,7 +751,18 @@ internal class HotspotBackendController(private val activity: Activity) {
 
     private fun onPrivilegeChanged(state: PrivilegeState) {
         if (activity.isDestroyed) return
+        if (state.isReady && RadioDraftStore.loadPreferredPrivilegeBackend(activity) == null) {
+            RadioDraftStore.savePreferredPrivilegeBackend(activity, state.backend)
+        }
         applyPrivilegeState(state)
+        if (state.canUse6Ghz()) {
+            if (autoUnlockRegdomOnLaunch && !autoRegdomAppliedInSession) {
+                autoRegdomAppliedInSession = true
+                unlockClientSixGhzRegdom(silent = true)
+            } else {
+                probeRegulatoryStateIfRoot(state)
+            }
+        }
         if (state.isReady && isForeground) {
             queryStatus()
         }
@@ -639,6 +794,9 @@ internal class HotspotBackendController(private val activity: Activity) {
                 privilegedRfChip = null
                 rfProbeIdentity = null
                 rfProbeInProgress = false
+                regulatoryState = null
+                regdomProbeIdentity = null
+                regdomOpInProgress = false
             }
         }
     }
@@ -1075,6 +1233,33 @@ internal class HotspotBackendController(private val activity: Activity) {
         }
         clientCards.update(parsed.peers, now, age)
         syncClientState()
+    }
+
+    private fun probeRegulatoryStateIfRoot(expected: PrivilegeState) {
+        if (!expected.canUse6Ghz()) return
+        if (regdomProbeIdentity === expected || regdomOpInProgress || isBusy()) return
+        regdomProbeIdentity = expected
+        val output = StringBuilder()
+        ShellUtils.runCommand(
+            RegulatoryUnlockHelper.buildProbeCommand(),
+            object : ShellUtils.OutputCallback {
+                override fun onLine(line: String) {
+                    if (output.length < 4096) output.append(line).append('\n')
+                }
+
+                override fun onFinished(exitCode: Int) {
+                    if (activity.isDestroyed || ShellUtils.getPrivilegeState() !== expected) return
+                    if (exitCode == 0) {
+                        val parsed = RegulatoryUnlockHelper.parseOutput(output.toString())
+                        if (parsed != null && !regdomOpInProgress) {
+                            regulatoryState = parsed
+                        }
+                    }
+                }
+
+                override fun onError(error: Throwable) = Unit
+            },
+        )
     }
 
     private fun probePrivilegedRfChipIfRoot(expected: PrivilegeState) {

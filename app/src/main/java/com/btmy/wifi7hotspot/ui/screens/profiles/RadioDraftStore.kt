@@ -1,7 +1,9 @@
 package com.btmy.wifi7hotspot.ui.screens.profiles
 
 import android.content.Context
+import com.btmy.wifi7hotspot.PrivilegeState
 import com.btmy.wifi7hotspot.RadioConfig
+import com.btmy.wifi7hotspot.ui.theme.UiLayoutMode
 
 /** Persists the user's saved radio configuration draft locally via private SharedPreferences.
  * Always normalizes restored values through RadioDraftPolicy so invalid combinations never load.
@@ -15,6 +17,9 @@ object RadioDraftStore {
     private const val KEY_SECURITY = "security"
     private const val KEY_SSID_BROADCAST = "ssid_broadcast"
     private const val KEY_RESTART_ON_SAVE = "restart_hotspot_on_save"
+    private const val KEY_PRIVILEGE_BACKEND = "preferred_privilege_backend"
+    private const val KEY_UI_LAYOUT_MODE = "ui_layout_mode"
+    private const val KEY_AUTO_UNLOCK_6G_REGDOM = "auto_unlock_6g_regdom"
 
     fun load(context: Context): RadioDraftState {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -69,6 +74,44 @@ object RadioDraftStore {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_RESTART_ON_SAVE, enabled)
+            .apply()
+    }
+
+    fun loadPreferredPrivilegeBackend(context: Context): PrivilegeState.Backend? {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_PRIVILEGE_BACKEND, null)
+            ?: return null
+        return PrivilegeState.Backend.entries.firstOrNull { it.name == raw }
+    }
+
+    fun savePreferredPrivilegeBackend(context: Context, backend: PrivilegeState.Backend) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_PRIVILEGE_BACKEND, backend.name)
+            .apply()
+    }
+
+    fun loadUiLayoutMode(context: Context): UiLayoutMode {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_UI_LAYOUT_MODE, null)
+        return UiLayoutMode.fromKey(raw)
+    }
+
+    fun saveUiLayoutMode(context: Context, mode: UiLayoutMode) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_UI_LAYOUT_MODE, mode.key)
+            .apply()
+    }
+
+    fun loadAutoUnlock6gRegdom(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_AUTO_UNLOCK_6G_REGDOM, false)
+
+    fun saveAutoUnlock6gRegdom(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_AUTO_UNLOCK_6G_REGDOM, enabled)
             .apply()
     }
 }

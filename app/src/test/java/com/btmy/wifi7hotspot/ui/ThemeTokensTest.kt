@@ -219,5 +219,17 @@ class ThemeTokensTest {
         assertTrue(AppSpacing.usesTwoPaneContent(900.dp, fontScale = 1.3f))
         assertFalse(AppSpacing.usesTwoPaneContent(900.dp, fontScale = 1.5f))
         assertFalse(AppSpacing.usesTwoPaneContent(1200.dp, fontScale = 2.0f))
+
+        // Explicit UI layout preview presets let slab phones test foldable & tablet modes interactively.
+        assertTrue(AppSpacing.usesNavigationRail(412.dp, UiLayoutMode.FOLDABLE))
+        assertFalse(AppSpacing.usesExtendedRail(412.dp, UiLayoutMode.FOLDABLE))
+        assertTrue(AppSpacing.usesNavigationRail(412.dp, UiLayoutMode.TABLET))
+        assertTrue(AppSpacing.usesExtendedRail(412.dp, UiLayoutMode.TABLET))
+        assertFalse(AppSpacing.usesNavigationRail(1200.dp, UiLayoutMode.PHONE))
+        assertFalse(AppSpacing.usesTwoPaneContent(1000.dp, fontScale = 1f, mode = UiLayoutMode.PHONE))
+        assertEquals(1f, AppSpacing.previewDensityScale(412.dp, UiLayoutMode.AUTO), 0f)
+        assertEquals(412f / 860f, AppSpacing.previewDensityScale(412.dp, UiLayoutMode.FOLDABLE), 0.001f)
+        assertEquals(412f / 1120f, AppSpacing.previewDensityScale(412.dp, UiLayoutMode.TABLET), 0.001f)
+        assertEquals(1f, AppSpacing.previewDensityScale(1280.dp, UiLayoutMode.TABLET), 0f)
     }
 }

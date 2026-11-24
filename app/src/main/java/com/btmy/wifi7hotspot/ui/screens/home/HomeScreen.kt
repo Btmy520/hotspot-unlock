@@ -36,7 +36,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -79,6 +81,7 @@ import com.btmy.wifi7hotspot.LanguageSettings
 import com.btmy.wifi7hotspot.PrivilegeState
 import com.btmy.wifi7hotspot.R
 import com.btmy.wifi7hotspot.RadioConfig
+import com.btmy.wifi7hotspot.RegulatoryDomainState
 import com.btmy.wifi7hotspot.ui.components.ChannelSelector
 import com.btmy.wifi7hotspot.ui.components.ConnectedOptionGroup
 import com.btmy.wifi7hotspot.ui.components.LanguageSelector
@@ -100,6 +103,7 @@ import com.btmy.wifi7hotspot.ui.theme.AppPillShape
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 import com.btmy.wifi7hotspot.ui.theme.AppTheme
 import com.btmy.wifi7hotspot.ui.theme.BrandShapes
+import com.btmy.wifi7hotspot.ui.theme.UiLayoutMode
 import com.btmy.wifi7hotspot.ui.theme.tabularNumbers
 import kotlin.math.roundToInt
 
@@ -163,12 +167,13 @@ fun HomeScreen(
     sample: HomeSample,
     modifier: Modifier = Modifier,
     privilegedRfChip: String? = null,
+    uiLayoutMode: UiLayoutMode = UiLayoutMode.AUTO,
 ) {
     val deviceHeader = rememberDeviceHeader()
     val radioInfo = rememberDeviceRadioInfo(privilegedRfChip = privilegedRfChip)
     val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        if (AppSpacing.usesTwoPaneContent(maxWidth, fontScale)) {
+        if (AppSpacing.usesTwoPaneContent(maxWidth, fontScale, uiLayoutMode)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
@@ -536,6 +541,7 @@ fun ProfilesScreen(
     canUse6Ghz: Boolean = true,
     onBlockedSixGhz: () -> Unit = {},
     controlsEnabled: Boolean = true,
+    uiLayoutMode: UiLayoutMode = UiLayoutMode.AUTO,
 ) {
     val bands = draft.allowedBands
     val allowedWidths = draft.allowedBandwidths
@@ -674,7 +680,7 @@ fun ProfilesScreen(
     }
     PageColumn(stringResource(R.string.ui_dock_configuration), modifier) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            if (AppSpacing.usesTwoPaneContent(maxWidth, fontScale)) {
+            if (AppSpacing.usesTwoPaneContent(maxWidth, fontScale, uiLayoutMode)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
@@ -708,6 +714,13 @@ fun SettingsScreen(
     controlsEnabled: Boolean = true,
     restartHotspotOnSave: Boolean = true,
     onRestartHotspotOnSaveChange: (Boolean) -> Unit = {},
+    uiLayoutMode: UiLayoutMode = UiLayoutMode.AUTO,
+    onSelectUiLayoutMode: (UiLayoutMode) -> Unit = {},
+    regulatoryState: RegulatoryDomainState? = null,
+    autoUnlockRegdomOnLaunch: Boolean = false,
+    onUnlockClientSixGhz: () -> Unit = {},
+    onRestoreDefaultRegdom: () -> Unit = {},
+    onAutoUnlockRegdomChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val inspectionMode = LocalInspectionMode.current
@@ -723,6 +736,18 @@ fun SettingsScreen(
             ?: PrivilegeState.Backend.ROOT)
     val activePrivilegeUi = privilegeBackendUi(selectedPrivilege)
     val activeGenerationUi = wifiGenerationUi(draft.wifiGeneration)
+    val layoutModes = UiLayoutMode.entries
+    val layoutCard: @Composable () -> Unit = {
+        SectionCard(title = stringResource(R.string.ui_layout_mode_title)) {
+            ConnectedOptionGroup(
+                choices = layoutModes.map { mode -> stringResource(uiLayoutModeLabelRes(mode)) },
+                selectedIndex = layoutModes.indexOf(uiLayoutMode),
+                enabled = true,
+                onSelect = { idx -> onSelectUiLayoutMode(layoutModes[idx]) },
+            )
+            SupportingText(stringResource(R.string.ui_layout_mode_hint))
+        }
+    }
     val languageCard: @Composable () -> Unit = {
         SectionCard(title = stringResource(R.string.language_title)) {
             LanguageSelector(
@@ -779,6 +804,67 @@ fun SettingsScreen(
             )
         }
     }
+    val rootReady = privilegeState?.canUse6Ghz() ?: (selectedPrivilege == PrivilegeState.Backend.ROOT && inspectionMode)
+    val regdomBusy = regulatoryState?.busy == true
+    val regdomUnlocked = regulatoryState?.isSixGhzUnlocked == true
+    val regdomCard: @Composable () -> Unit = {
+        SectionCard(title = stringResource(R.string.ui_regdom_card_title)) {
+            val statusLine = when {
+                regdomBusy -> stringResource(R.string.ui_regdom_status_busy)
+                !rootReady -> stringResource(R.string.ui_regdom_status_need_root)
+                regulatoryState == null -> stringResource(R.string.ui_regdom_status_unknown)
+                regdomUnlocked -> stringResource(
+                    R.string.ui_regdom_status_unlocked,
+                    regulatoryState.countryCode ?: "US",
+                    regulatoryState.sixGhzReadyChannels,
+                )
+                else -> stringResource(
+                    R.string.ui_regdom_status_locked,
+                    regulatoryState.countryCode ?: "--",
+                )
+            }
+            Text(
+                statusLine,
+                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                color = if (regdomUnlocked && rootReady) AppTheme.statusColors.success
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SupportingText(stringResource(R.string.ui_regdom_card_hint))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.titleGap),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.grid),
+            ) {
+                Button(
+                    onClick = onUnlockClientSixGhz,
+                    enabled = controlsEnabled && !regdomBusy,
+                ) {
+                    Text(
+                        stringResource(
+                            if (regdomUnlocked) R.string.ui_regdom_btn_reapply else R.string.ui_regdom_btn_unlock,
+                        ),
+                    )
+                }
+                if (rootReady && (regdomUnlocked || regulatoryState?.forcedActive == true)) {
+                    FilledTonalButton(
+                        onClick = onRestoreDefaultRegdom,
+                        enabled = controlsEnabled && !regdomBusy,
+                    ) {
+                        Text(stringResource(R.string.ui_regdom_btn_restore))
+                    }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SettingsSwitchRow(
+                title = stringResource(R.string.ui_regdom_auto_launch_title),
+                supportingText = stringResource(R.string.ui_regdom_auto_launch_hint),
+                checked = autoUnlockRegdomOnLaunch,
+                onCheckedChange = { checked ->
+                    if (controlsEnabled && !regdomBusy) onAutoUnlockRegdomChange(checked)
+                },
+            )
+        }
+    }
     val radioAdvancedCard: @Composable (Modifier) -> Unit = { cardModifier ->
         SectionCard(title = stringResource(R.string.ui_layout_radio), modifier = cardModifier) {
             Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap)) {
@@ -813,7 +899,7 @@ fun SettingsScreen(
     }
     PageColumn(stringResource(R.string.ui_dock_advanced), modifier) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            if (AppSpacing.usesTwoPaneContent(maxWidth, fontScale)) {
+            if (AppSpacing.usesTwoPaneContent(maxWidth, fontScale, uiLayoutMode)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
@@ -823,23 +909,39 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
                     ) {
+                        layoutCard()
                         languageCard()
                         privilegeCard()
                     }
-                    radioAdvancedCard(Modifier.weight(1.15f))
+                    Column(
+                        modifier = Modifier.weight(1.15f),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
+                    ) {
+                        regdomCard()
+                        radioAdvancedCard(Modifier.fillMaxWidth())
+                    }
                 }
             } else {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
                 ) {
+                    layoutCard()
                     languageCard()
                     privilegeCard()
+                    regdomCard()
                     radioAdvancedCard(Modifier.fillMaxWidth())
                 }
             }
         }
     }
+}
+
+internal fun uiLayoutModeLabelRes(mode: UiLayoutMode): Int = when (mode) {
+    UiLayoutMode.AUTO -> R.string.ui_layout_mode_auto
+    UiLayoutMode.PHONE -> R.string.ui_layout_mode_phone
+    UiLayoutMode.FOLDABLE -> R.string.ui_layout_mode_foldable
+    UiLayoutMode.TABLET -> R.string.ui_layout_mode_tablet
 }
 
 internal fun privilegeAvailabilityLabelRes(availability: PrivilegeState.Availability): Int = when (availability) {

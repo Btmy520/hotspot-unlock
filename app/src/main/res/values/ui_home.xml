@@ -74,4 +74,27 @@
     <string name="ui_sta_concurrency_bar_subtitle">Turn off phone Wi-Fi (%1$s) to unlock %2$s · %3$d MHz</string>
     <string name="ui_sta_concurrency_bar_subtitle_channel">Turn off phone Wi-Fi (%1$s) to unlock %2$s · Ch %3$d</string>
     <string name="ui_sta_concurrency_disable_wifi_retry">Turn Off Wi-Fi &amp; Retry</string>
+    <string name="ui_layout_mode_title">UI Layout Preview</string>
+    <string name="ui_layout_mode_hint">Switch between adaptive auto, slab phone, unfolded foldable, and tablet layouts directly on your phone</string>
+    <string name="ui_layout_mode_auto">Auto</string>
+    <string name="ui_layout_mode_phone">Phone</string>
+    <string name="ui_layout_mode_foldable">Foldable</string>
+    <string name="ui_layout_mode_tablet">Tablet</string>
+    <string name="ui_layout_quick_chip">Layout · %1$s</string>
+    <string name="ui_regdom_card_title">6 GHz Client Regulatory Unlock</string>
+    <string name="ui_regdom_card_hint">Silently applies US regulatory domain &amp; in-memory 6 GHz scan support via Root so this Android device can discover and connect to 6 GHz hotspots without modifying system partitions</string>
+    <string name="ui_regdom_status_unlocked">Country %1$s · 6 GHz scan active (%2$d channels)</string>
+    <string name="ui_regdom_status_locked">Country %1$s · 6 GHz client scan restricted</string>
+    <string name="ui_regdom_status_unknown">Country unknown · Tap Unlock to verify 6 GHz scan state</string>
+    <string name="ui_regdom_status_busy">Applying silent 6 GHz regulatory unlock…</string>
+    <string name="ui_regdom_status_need_root">Verify Root permission first to unlock 6 GHz client scanning</string>
+    <string name="ui_regdom_btn_unlock">Unlock 6 GHz Scan (US)</string>
+    <string name="ui_regdom_btn_reapply">Re-apply 6 GHz Unlock</string>
+    <string name="ui_regdom_btn_restore">Restore Default</string>
+    <string name="ui_regdom_auto_launch_title">Silently unlock on app launch</string>
+    <string name="ui_regdom_auto_launch_hint">Automatically apply 6 GHz client regulatory unlock in the background whenever the app starts with Root</string>
+    <string name="ui_regdom_snack_unlocked">6 GHz regulatory domain unlocked (%1$s · %2$d channels ready)</string>
+    <string name="ui_regdom_snack_still_locked">Applied regulatory command (%1$s), but hardware reported 0 active 6 GHz channels</string>
+    <string name="ui_regdom_snack_restored">Restored default Wi-Fi regulatory domain (%1$s)</string>
+    <string name="ui_regdom_snack_failed">Failed to modify Wi-Fi regulatory domain</string>
 </resources>

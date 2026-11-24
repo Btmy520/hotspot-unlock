@@ -108,16 +108,37 @@ public final class ShellUtils {
     /** Refreshes existing permission only; root authorization is never retried here. */
     public static void refreshPrivilege(PrivilegeCallback callback) {
         PrivilegeState current = getPrivilegeState();
+        boolean shizukuGrantedNow = current.backend == PrivilegeState.Backend.SHIZUKU
+                && hasShizukuPermission();
         if (current.backend == PrivilegeState.Backend.SHIZUKU
                 && !current.isReady()
                 && current.availability != PrivilegeState.Availability.CHECKING
-                && current.availability != PrivilegeState.Availability.DENIED
-                && current.availability != PrivilegeState.Availability.TIMED_OUT
-                && current.availability != PrivilegeState.Availability.FAILED) {
+                && (shizukuGrantedNow
+                    || (current.availability != PrivilegeState.Availability.DENIED
+                        && current.availability != PrivilegeState.Availability.TIMED_OUT
+                        && current.availability != PrivilegeState.Availability.FAILED))) {
             selectBackend(current.backend, callback);
         } else {
             MAIN_HANDLER.post(() -> callback.onState(getPrivilegeState()));
         }
+    }
+
+    /** Restores and verifies the user's persisted backend (Root or Shizuku) on app startup
+     * without tearing down an already-verified session for the same backend.
+     */
+    public static synchronized void restorePreferredBackend(PrivilegeState.Backend preferred,
+            PrivilegeCallback callback) {
+        if (preferred == null) {
+            refreshPrivilege(callback);
+            return;
+        }
+        PrivilegeState current = getPrivilegeState();
+        if (current.backend == preferred
+                && (current.isReady() || current.availability == PrivilegeState.Availability.CHECKING)) {
+            MAIN_HANDLER.post(() -> callback.onState(getPrivilegeState()));
+            return;
+        }
+        selectBackend(preferred, callback);
     }
 
     /** Selects a channel and verifies a real child process UID before publishing READY. */
