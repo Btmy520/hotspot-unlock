@@ -4,7 +4,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -80,6 +82,7 @@ import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -103,6 +106,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -510,19 +514,17 @@ internal fun ArcFloatingDock(
 
     val anyVisible = expanded || splitStates.any { it.value > 0.005f }
 
-    // Dual MD3E spatial springs create an ephemeral comet wake across the gap between buttons.
+    // Dual MD3E spatial springs drive discrete micro-droplet sparks hopping between separate buttons.
     val headState = animateFloatAsState(
         targetValue = selected.ordinal.toFloat(),
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "Satellite comet head",
+        label = "Satellite droplet head",
     )
     val tailState = animateFloatAsState(
         targetValue = selected.ordinal.toFloat(),
         animationSpec = MaterialTheme.motionScheme.slowSpatialSpec(),
-        label = "Satellite comet tail",
+        label = "Satellite droplet tail",
     )
-    val tapPulse = remember { Animatable(0f) }
-    val coroutineScope = rememberCoroutineScope()
 
     var revealGeneration by remember { mutableIntStateOf(1) }
     var showBottomCapsule by remember { mutableStateOf(expanded) }
@@ -538,13 +540,13 @@ internal fun ArcFloatingDock(
 
     if (!anyVisible) return
 
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
     val isRtlLayout = LocalLayoutDirection.current == LayoutDirection.Rtl
     val orbitRadius = AppSpacing.arcDockOrbitRadius
     val satelliteSize = AppSpacing.arcDockSatelliteSize
     val clusterSize = AppSpacing.arcDockClusterSize
     val fabRadius = AppSpacing.arcDockFabSize / 2
-    val cometPrimaryContainer = MaterialTheme.colorScheme.primaryContainer
-    val cometPrimary = MaterialTheme.colorScheme.primary
+    val dropletColor = MaterialTheme.colorScheme.primary
     val idleBorderBaseColor = MaterialTheme.colorScheme.outlineVariant
 
     BoxWithConstraints(
@@ -629,64 +631,39 @@ internal fun ArcFloatingDock(
                 .selectableGroup()
                 .drawBehind {
                     val minDeploy = splitStates.minOf { it.value }.coerceIn(0f, 1f)
-                    if (minDeploy <= 0.25f) return@drawBehind
+                    if (minDeploy <= 0.35f) return@drawBehind
                     val isRtl = layoutDirection == LayoutDirection.Rtl
                     val fabRadiusPx = fabRadius.toPx()
                     val cx = if (isRtl) fabRadiusPx else size.width - fabRadiusPx
                     val cy = size.height - fabRadiusPx
                     val orbitPx = orbitRadius.toPx() * minDeploy
-                    val wakeBaseWidth = satelliteSize.toPx() * 0.68f
 
                     val headRaw = 180f + headState.value * 45f
                     val tailRaw = 180f + tailState.value * 45f
                     val headDeg = if (isRtl) 540f - headRaw else headRaw
                     val tailDeg = if (isRtl) 540f - tailRaw else tailRaw
                     val deltaDeg = headDeg - tailDeg
-                    val arcTopLeft = Offset(cx - orbitPx, cy - orbitPx)
-                    val arcSize = Size(orbitPx * 2f, orbitPx * 2f)
+                    val absDelta = abs(deltaDeg)
 
-                    if (abs(deltaDeg) > 0.4f) {
-                        val segments = 8
-                        for (step in 0 until segments) {
-                            val f0 = step.toFloat() / segments.toFloat()
-                            val f1 = (step + 1).toFloat() / segments.toFloat()
-                            val segStart = tailDeg + deltaDeg * f0
-                            val segSweep = deltaDeg * (f1 - f0) * 1.25f
-                            val widthFactor = 0.20f + 0.58f * f1 * f1
-                            val wakeAlpha = (0.12f + 0.44f * f1) * minDeploy
-                            drawArc(
-                                color = cometPrimaryContainer.copy(alpha = wakeAlpha.coerceIn(0f, 1f)),
-                                startAngle = segStart,
-                                sweepAngle = segSweep,
-                                useCenter = false,
-                                topLeft = arcTopLeft,
-                                size = arcSize,
-                                style = Stroke(
-                                    width = wakeBaseWidth * widthFactor,
-                                    cap = StrokeCap.Round,
-                                ),
+                    // Crisp MD3E micro-droplet sparks leaping across the air-gap between separate
+                    // polygon buttons during selection switches (0 alpha / 0 clutter at rest).
+                    if (absDelta > 2.0f) {
+                        val intensity = ((absDelta - 2.0f) / 18f).coerceIn(0f, 1f) * minDeploy
+                        val dropletCount = 4
+                        for (i in 0 until dropletCount) {
+                            val frac = 0.22f + 0.58f * (i.toFloat() / (dropletCount - 1).toFloat())
+                            val deg = tailDeg + deltaDeg * frac
+                            val rad = Math.toRadians(deg.toDouble())
+                            val dx = cx + orbitPx * cos(rad).toFloat()
+                            val dy = cy + orbitPx * sin(rad).toFloat()
+                            val dropletRadius = (2.2f + 3.4f * frac).dp.toPx() * (0.55f + 0.45f * intensity)
+                            val dropletAlpha = ((0.22f + 0.56f * frac) * intensity).coerceIn(0f, 1f)
+                            drawCircle(
+                                color = dropletColor.copy(alpha = dropletAlpha),
+                                radius = dropletRadius,
+                                center = Offset(dx, dy),
                             )
                         }
-                        drawArc(
-                            color = cometPrimary.copy(alpha = (0.26f * minDeploy).coerceIn(0f, 1f)),
-                            startAngle = tailDeg + deltaDeg * 0.22f,
-                            sweepAngle = deltaDeg * 0.72f,
-                            useCenter = false,
-                            topLeft = arcTopLeft,
-                            size = arcSize,
-                            style = Stroke(width = wakeBaseWidth * 0.24f, cap = StrokeCap.Round),
-                        )
-                    } else if (tapPulse.value > 0.01f) {
-                        val haloSweep = 22f * tapPulse.value
-                        drawArc(
-                            color = cometPrimary.copy(alpha = 0.24f * tapPulse.value * minDeploy),
-                            startAngle = headDeg - haloSweep * 0.5f,
-                            sweepAngle = haloSweep,
-                            useCenter = false,
-                            topLeft = arcTopLeft,
-                            size = arcSize,
-                            style = Stroke(width = wakeBaseWidth * 0.72f, cap = StrokeCap.Round),
-                        )
                     }
                 },
         ) {
@@ -699,6 +676,44 @@ internal fun ArcFloatingDock(
                     animationSpec = spatialCollapseSpec,
                     label = "Satellite polygon morph",
                 )
+
+                // Selected menu button rotates continuously in DrawScope (icon remains upright at 0°),
+                // opening with an expressive MD3E spatial twirl kick and coasting smoothly on deselect.
+                val spinAngle = remember { Animatable(0f) }
+                var hasSpun by remember { mutableStateOf(false) }
+                var reTapCount by remember { mutableIntStateOf(0) }
+                val spinning = active && expanded && windowFocused
+                LaunchedEffect(spinning, reducedMotion, reTapCount) {
+                    if (spinning && !reducedMotion) {
+                        hasSpun = true
+                        val kickStart = spinAngle.value % 360f
+                        spinAngle.snapTo(kickStart)
+                        spinAngle.animateTo(
+                            targetValue = kickStart + SatelliteSelectKickDegrees,
+                            animationSpec = spatialExpandSpec,
+                        )
+                        while (isActive) {
+                            val base = spinAngle.value % 360f
+                            spinAngle.snapTo(base)
+                            spinAngle.animateTo(
+                                targetValue = base + 360f,
+                                animationSpec = tween(
+                                    durationMillis = SatelliteSpinDurationMs,
+                                    easing = LinearEasing,
+                                ),
+                            )
+                        }
+                    } else if (hasSpun && !reducedMotion && expanded) {
+                        hasSpun = false
+                        val current = spinAngle.value % 360f
+                        spinAngle.snapTo(current)
+                        spinAngle.animateTo(
+                            targetValue = current + SatelliteStopCoastDegrees,
+                            animationSpec = spatialExpandSpec,
+                        )
+                    }
+                }
+
                 val containerColorState = animateColorAsState(
                     targetValue = if (active) MaterialTheme.colorScheme.primaryContainer
                     else MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -744,7 +759,7 @@ internal fun ArcFloatingDock(
                         .size(satelliteSize)
                         .graphicsLayer {
                             val splitClamped = splitAnim.value.coerceIn(0f, 1f)
-                            val activeBoost = 1f + 0.07f * activeProgressState.value.coerceIn(0f, 1f)
+                            val activeBoost = 1f + 0.08f * activeProgressState.value.coerceIn(0f, 1f)
                             val splitScale = (0.28f + 0.72f * splitClamped) * activeBoost
                             scaleX = splitScale
                             scaleY = splitScale
@@ -759,7 +774,7 @@ internal fun ArcFloatingDock(
                             .shadow(elevation = 3.dp, shape = CircleShape)
                             .drawBehind { drawCircle(color = containerColorState.value) },
                     )
-                    // Single clean MD3E polygon layer (unique official MaterialShapes per summon).
+                    // Single clean MD3E polygon layer (rotates while selected; Icon stays upright).
                     Box(
                         modifier = Modifier
                             .matchParentSize()
@@ -775,7 +790,10 @@ internal fun ArcFloatingDock(
                                 reusablePath.translate(size.center - reusablePath.getBounds().center)
 
                                 withTransform({
-                                    rotate(degrees = splitRot + morphP * 16f, pivot = size.center)
+                                    rotate(
+                                        degrees = splitRot + spinAngle.value,
+                                        pivot = size.center,
+                                    )
                                 }) {
                                     drawPath(path = reusablePath, color = containerColorState.value)
                                     val borderAlpha = 0.35f * (1f - morphP)
@@ -797,9 +815,8 @@ internal fun ArcFloatingDock(
                                 indication = focusHoverIndication,
                                 onClick = {
                                     revealGeneration++
-                                    coroutineScope.launch {
-                                        tapPulse.snapTo(1f)
-                                        tapPulse.animateTo(0f, animationSpec = fastEffectsSpec)
+                                    if (active) {
+                                        reTapCount++
                                     }
                                     onSelect(destination)
                                 },
@@ -873,6 +890,9 @@ private fun pickDistinctMd3eShapePairs(previousIdleIndices: List<Int>?): List<Pa
 private val SatelliteIconSize = 25.dp
 private const val SplitStaggerStepMs = 38L
 private const val CollapseStaggerStepMs = 28L
+private const val SatelliteSelectKickDegrees = 72f
+private const val SatelliteStopCoastDegrees = 20f
+private const val SatelliteSpinDurationMs = 9_600
 
 /** Draws M3 focus/hover state layers without touch press ripple. */
 private data class FocusHoverIndication(
