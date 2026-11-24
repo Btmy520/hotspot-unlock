@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.Morph
 import com.btmy.wifi7hotspot.ui.theme.AppTheme
@@ -63,6 +64,9 @@ internal fun HotspotActionFab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    buttonSize: Dp = DockActionButtonSize,
+    shadowDiscSize: Dp = DockActionShadowDiscSize,
+    iconSize: Dp = DockActionIconSize,
 ) {
     val reducedMotion = AppTheme.reducedMotion
     val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
@@ -135,21 +139,21 @@ internal fun HotspotActionFab(
     val reusablePath = remember { Path() }
     val reusableMatrix = remember { Matrix() }
     val interactionSource = remember { MutableInteractionSource() }
-    val fabRipple = remember { ripple(bounded = false, radius = DockActionButtonSize / 2) }
+    val fabRipple = remember(buttonSize) { ripple(bounded = false, radius = buttonSize / 2) }
 
     // Pre-create both vector painters upfront so first tap never parses stopSquareIcon on Frame #0.
     val playPainter = rememberVectorPainter(playTriangleIcon)
     val stopPainter = rememberVectorPainter(stopSquareIcon)
 
     Box(
-        modifier = modifier.size(DockActionButtonSize),
+        modifier = modifier.size(buttonSize),
         contentAlignment = Alignment.Center,
     ) {
         // Strictly convex CircleShape shadow disc (avoids Android 16 Skia concave shadow ANR)
         // painted in Draw phase so container color animation causes 0 recompositions.
         Spacer(
             modifier = Modifier
-                .size(DockActionShadowDiscSize)
+                .size(shadowDiscSize)
                 .shadow(elevation = 3.dp, shape = CircleShape)
                 .drawBehind { drawCircle(color = containerColorState.value) },
         )
@@ -185,7 +189,7 @@ internal fun HotspotActionFab(
         // Crossfade & tint pre-cached vector painters in Draw phase (0 recompositions/frame).
         Spacer(
             modifier = Modifier
-                .size(DockActionIconSize)
+                .size(iconSize)
                 .drawBehind {
                     val stopAlpha = activeIconProgressState.value.coerceIn(0f, 1f)
                     val playAlpha = 1f - stopAlpha

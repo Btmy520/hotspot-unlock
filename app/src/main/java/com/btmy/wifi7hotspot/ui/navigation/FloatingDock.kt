@@ -1,7 +1,9 @@
 package com.btmy.wifi7hotspot.ui.navigation
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
@@ -9,6 +11,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.background
@@ -44,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,16 +77,20 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import com.btmy.wifi7hotspot.R
 import com.btmy.wifi7hotspot.ui.theme.AppPillShape
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 import com.btmy.wifi7hotspot.ui.theme.BrandShapes
+import com.btmy.wifi7hotspot.ui.theme.UiDockStyle
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -402,9 +410,12 @@ internal fun AdaptiveNavigationRail(
     }
 }
 
-/** Curved 90° orbital Dock wrapping concentrically around the bottom-right Start/Stop button.
- * Draws the annular rounded-cap track and liquid sliding indicator in DrawScope (0 allocations,
- * 0 recompositions/frame) while keeping surrounding empty space 100% touch-transparent.
+/** Enlarged 90° MD3E orbital Dock wrapping concentrically around the bottom-right Start button.
+ * - Concentric roundness: 66dp track (33dp cap radius) - 6dp inset = 54dp (27dp radius) indicator.
+ * - Comet trail: dual M3 MotionScheme springs (fastSpatialSpec head + slowSpatialSpec tail) render
+ *   a multi-segment tapering wake in DrawScope (0 allocations, 0 recompositions/frame).
+ * - Bottom small capsule: displays the localized module name at the bottom edge (never beside the
+ *   arc buttons) and auto-hides after 2.2s of inactivity.
  */
 @Composable
 internal fun ArcFloatingDock(
@@ -425,85 +436,119 @@ internal fun ArcFloatingDock(
     val surfaceColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
     val indicatorColor = MaterialTheme.colorScheme.primaryContainer
+    val trailAccentColor = MaterialTheme.colorScheme.primary
+    val scrimColor = MaterialTheme.colorScheme.scrim
     val spatialSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntSize>()
-    val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    val positionState = animateFloatAsState(
+    val fastEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+
+    // Dual MD3E spatial springs create an organic comet trail without hardcoded durations.
+    val headState = animateFloatAsState(
         targetValue = selected.ordinal.toFloat(),
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        label = "Arc dock orbital slide",
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "Arc dock comet head",
     )
+    val tailState = animateFloatAsState(
+        targetValue = selected.ordinal.toFloat(),
+        animationSpec = MaterialTheme.motionScheme.slowSpatialSpec(),
+        label = "Arc dock comet tail",
+    )
+    val tapPulse = remember { Animatable(0f) }
+    val coroutineScope = rememberCoroutineScope()
+
     var revealGeneration by remember { mutableIntStateOf(1) }
-    var showActiveLabel by remember { mutableStateOf(true) }
+    var showBottomCapsule by remember { mutableStateOf(true) }
     LaunchedEffect(revealGeneration) {
-        showActiveLabel = true
+        showBottomCapsule = true
         delay(NavLabelAutoHideDelayMs)
-        showActiveLabel = false
+        showBottomCapsule = false
     }
 
     val isRtlLayout = LocalLayoutDirection.current == LayoutDirection.Rtl
     val orbitRadius = AppSpacing.arcDockOrbitRadius
     val trackHalfWidth = AppSpacing.arcDockTrackThickness / 2
     val clusterSize = AppSpacing.arcDockClusterSize
-    val fabRadius = ArcFabAnchorRadius
+    val fabRadius = AppSpacing.arcDockFabSize / 2
     val itemTouchSize = ArcItemTouchSize
     val reusableTrackPath = remember { Path() }
 
-    val activeAngleRad = Math.toRadians(
-        AppSpacing.arcDockItemAngleDegrees(selected.ordinal, DockDestination.entries.size).toDouble(),
-    )
-    val activeCenterFromRight = fabRadius - orbitRadius * cos(activeAngleRad).toFloat()
-    val activeCenterFromBottom = fabRadius - orbitRadius * sin(activeAngleRad).toFloat()
-    val labelEndPadding = activeCenterFromRight + trackHalfWidth + 6.dp
-    val labelBottomPadding = (activeCenterFromBottom - 16.dp).coerceAtLeast(2.dp)
-
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(clusterSize),
     ) {
-        // Click-triggered localized label pill aligned right beside the active orbital button;
-        // uses non-consuming Box modifiers so touches always pass through when needed.
+        val centeredBottomCapsule = maxWidth >= 560.dp
+        val capsuleContainerMod = if (centeredBottomCapsule) {
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 14.dp)
+        } else {
+            // Center the small bottom capsule in the open lane beside the bottom-right Arc Dock.
+            val availableStartWidth = (maxWidth - clusterSize - 8.dp).coerceAtLeast(96.dp)
+            Modifier
+                .align(Alignment.BottomStart)
+                .width(availableStartWidth)
+                .padding(bottom = 14.dp)
+        }
+
         Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = labelEndPadding, bottom = labelBottomPadding),
+            modifier = capsuleContainerMod,
+            contentAlignment = Alignment.Center,
         ) {
             AnimatedVisibility(
-                visible = showActiveLabel,
-                enter = expandHorizontally(
+                visible = showBottomCapsule,
+                enter = expandVertically(
                     animationSpec = spatialSizeSpec,
-                    expandFrom = Alignment.End,
-                ) + fadeIn(animationSpec = effectsSpec),
-                exit = shrinkHorizontally(
+                    expandFrom = Alignment.Bottom,
+                ) + fadeIn(animationSpec = fastEffectsSpec),
+                exit = shrinkVertically(
                     animationSpec = spatialSizeSpec,
-                    shrinkTowards = Alignment.End,
-                ) + fadeOut(animationSpec = effectsSpec),
-                label = "Arc dock active label",
+                    shrinkTowards = Alignment.Bottom,
+                ) + fadeOut(animationSpec = fastEffectsSpec),
+                label = "Arc bottom module capsule",
             ) {
-                Box(
+                // Non-consuming M3 tonal capsule (secondaryContainer + onSecondaryContainer, Level 2 shadow);
+                // Role.Tab already announces selection, so clearAndSetSemantics avoids duplicate TalkBack speech.
+                Row(
                     modifier = Modifier
-                        .shadow(2.dp, AppPillShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest, AppPillShape)
+                        .clearAndSetSemantics {}
+                        .shadow(3.dp, AppPillShape)
+                        .background(MaterialTheme.colorScheme.secondaryContainer, AppPillShape)
                         .border(
                             1.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
                             AppPillShape,
                         )
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = stringResource(selected.label),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .background(MaterialTheme.colorScheme.primary, CircleShape),
                     )
+                    AnimatedContent(
+                        targetState = selected,
+                        transitionSpec = {
+                            fadeIn(animationSpec = fastEffectsSpec) togetherWith
+                                fadeOut(animationSpec = fastEffectsSpec)
+                        },
+                        label = "Bottom capsule text crossfade",
+                    ) { targetDest ->
+                        Text(
+                            text = stringResource(targetDest.label),
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
 
-        // 144dp × 144dp concentric orbital dock + bottom-right Start/Stop button.
+        // Enlarged 172dp × 172dp concentric orbital dock + 80dp Start/Stop button.
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -516,6 +561,7 @@ internal fun ArcFloatingDock(
                     val cy = size.height - fabRadiusPx
                     val orbitPx = orbitRadius.toPx()
                     val halfTrackPx = trackHalfWidth.toPx()
+                    val indicatorDiaPx = ArcIndicatorDiameter.toPx()
 
                     buildArcDockPath(
                         path = reusableTrackPath,
@@ -525,13 +571,13 @@ internal fun ArcFloatingDock(
                         halfTrackPx = halfTrackPx,
                         isRtl = isRtl,
                     )
-                    val ambientShadowDy = 2.5.dp.toPx()
+                    val ambientShadowDy = 3.dp.toPx()
                     val keyShadowDy = 1.dp.toPx()
                     withTransform({ translate(left = 0f, top = ambientShadowDy) }) {
-                        drawPath(reusableTrackPath, Color.Black.copy(alpha = 0.11f))
+                        drawPath(reusableTrackPath, scrimColor.copy(alpha = 0.12f))
                     }
                     withTransform({ translate(left = 0f, top = keyShadowDy) }) {
-                        drawPath(reusableTrackPath, Color.Black.copy(alpha = 0.07f))
+                        drawPath(reusableTrackPath, scrimColor.copy(alpha = 0.07f))
                     }
                     drawPath(reusableTrackPath, surfaceColor)
                     drawPath(
@@ -540,19 +586,69 @@ internal fun ArcFloatingDock(
                         style = Stroke(width = 1.dp.toPx()),
                     )
 
-                    val pos = positionState.value
-                    val travel = abs(pos - pos.roundToInt().toFloat())
-                    val sweepDeg = 0.25f + travel * 28f
-                    val baseDeg = 180f + pos * 45f
-                    val centerDeg = if (isRtl) 540f - baseDeg else baseDeg
+                    val headRaw = 180f + headState.value * 45f
+                    val tailRaw = 180f + tailState.value * 45f
+                    val headDeg = if (isRtl) 540f - headRaw else headRaw
+                    val tailDeg = if (isRtl) 540f - tailRaw else tailRaw
+                    val deltaDeg = headDeg - tailDeg
+                    val arcTopLeft = Offset(cx - orbitPx, cy - orbitPx)
+                    val arcSize = Size(orbitPx * 2f, orbitPx * 2f)
+
+                    // Multi-segment tapering comet wake trailing behind the fast MD3E head spring.
+                    if (abs(deltaDeg) > 0.35f) {
+                        val segments = 8
+                        for (step in 0 until segments) {
+                            val f0 = step.toFloat() / segments.toFloat()
+                            val f1 = (step + 1).toFloat() / segments.toFloat()
+                            val segStart = tailDeg + deltaDeg * f0
+                            val segSweep = deltaDeg * (f1 - f0) * 1.25f
+                            val widthFactor = 0.34f + 0.64f * f1 * f1
+                            val wakeAlpha = (0.14f + 0.56f * f1).coerceIn(0f, 1f)
+                            drawArc(
+                                color = indicatorColor.copy(alpha = wakeAlpha),
+                                startAngle = segStart,
+                                sweepAngle = segSweep,
+                                useCenter = false,
+                                topLeft = arcTopLeft,
+                                size = arcSize,
+                                style = Stroke(
+                                    width = indicatorDiaPx * widthFactor,
+                                    cap = StrokeCap.Round,
+                                ),
+                            )
+                        }
+                        // Subtle luminous core streak inside the comet wake.
+                        drawArc(
+                            color = trailAccentColor.copy(alpha = 0.22f),
+                            startAngle = tailDeg + deltaDeg * 0.2f,
+                            sweepAngle = deltaDeg * 0.75f,
+                            useCenter = false,
+                            topLeft = arcTopLeft,
+                            size = arcSize,
+                            style = Stroke(width = indicatorDiaPx * 0.32f, cap = StrokeCap.Round),
+                        )
+                    } else if (tapPulse.value > 0.01f) {
+                        val haloSweep = 26f * tapPulse.value
+                        drawArc(
+                            color = trailAccentColor.copy(alpha = 0.24f * tapPulse.value),
+                            startAngle = headDeg - haloSweep * 0.5f,
+                            sweepAngle = haloSweep,
+                            useCenter = false,
+                            topLeft = arcTopLeft,
+                            size = arcSize,
+                            style = Stroke(width = indicatorDiaPx * 0.88f, cap = StrokeCap.Round),
+                        )
+                    }
+
+                    // Concentric 54dp circular indicator head (33dp cap - 6dp inset = 27dp radius).
                     drawArc(
                         color = indicatorColor,
-                        startAngle = centerDeg - sweepDeg * 0.5f,
-                        sweepAngle = sweepDeg,
+                        startAngle = headDeg - 0.15f,
+                        sweepAngle = 0.30f,
                         useCenter = false,
-                        topLeft = Offset(cx - orbitPx, cy - orbitPx),
-                        size = Size(orbitPx * 2f, orbitPx * 2f),
-                        style = Stroke(width = ArcIndicatorDiameter.toPx(), cap = StrokeCap.Round),
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        style = Stroke(width = indicatorDiaPx, cap = StrokeCap.Round),
                     )
                 },
         ) {
@@ -595,6 +691,10 @@ internal fun ArcFloatingDock(
                             indication = focusHoverIndication,
                             onClick = {
                                 revealGeneration++
+                                coroutineScope.launch {
+                                    tapPulse.snapTo(1f)
+                                    tapPulse.animateTo(0f, animationSpec = fastEffectsSpec)
+                                }
                                 onSelect(destination)
                             },
                         ),
@@ -604,12 +704,301 @@ internal fun ArcFloatingDock(
                         dockIcons.getValue(destination),
                         contentDescription = labelText,
                         tint = content,
-                        modifier = Modifier.size(23.dp),
+                        modifier = Modifier.size(ArcIconSize),
                     )
                 }
             }
 
             actionFab(Modifier.align(Alignment.BottomEnd))
+        }
+    }
+}
+
+/** MD3E orbital morph choreography between Classic FloatingDock and ArcFloatingDock.
+ * Driven exclusively by MaterialTheme.motionScheme.slowSpatialSpec() (snaps cleanly under Reduced
+ * Motion): the 3 dock buttons gather from the horizontal bar, whirl a full 360° loop around the
+ * Start button with luminous comet trails, and spring-settle into their 180°/225°/270° arc slots.
+ */
+@Composable
+internal fun DockStyleOrbitTransition(
+    fromStyle: UiDockStyle,
+    toStyle: UiDockStyle,
+    selected: DockDestination,
+    actionFab: @Composable (Modifier, Dp, Dp, Dp) -> Unit,
+    onTransitionFinished: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val startP = if (toStyle == UiDockStyle.ARC) 0f else 1f
+    val endP = if (toStyle == UiDockStyle.ARC) 1f else 0f
+    val slowSpatialSpec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
+    val progress = remember(fromStyle, toStyle) { Animatable(startP) }
+
+    LaunchedEffect(fromStyle, toStyle, slowSpatialSpec) {
+        progress.animateTo(targetValue = endP, animationSpec = slowSpatialSpec)
+        onTransitionFinished()
+    }
+
+    val surfaceColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    val indicatorColor = MaterialTheme.colorScheme.primaryContainer
+    val accentColor = MaterialTheme.colorScheme.primary
+    val activeIconColor = MaterialTheme.colorScheme.onPrimaryContainer
+    val inactiveIconColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val isRtlLayout = LocalLayoutDirection.current == LayoutDirection.Rtl
+
+    val rawP = progress.value
+    val clampedP = rawP.coerceIn(0f, 1f)
+    val fabSize = lerp(ClassicFabSize, AppSpacing.arcDockFabSize, clampedP)
+    val discSize = lerp(ClassicFabDiscSize, AppSpacing.arcDockFabShadowDiscSize, clampedP)
+    val fabIconSize = lerp(ClassicFabIconSize, AppSpacing.arcDockFabIconSize, clampedP)
+    val itemIconSize = lerp(24.dp, ArcIconSize, clampedP)
+
+    val stageHeight = AppSpacing.arcDockClusterSize + OrbitCornerSafetyInset
+    val reusableTrackPath = remember { Path() }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(stageHeight),
+    ) {
+        val stageWidth = maxWidth
+        val sinBell = sin(Math.PI * clampedP.toDouble()).toFloat()
+        val bell = (sinBell * 1.15f).coerceIn(0f, 1f).let { t -> t * t * (3f - 2f * t) }
+        val gather = (clampedP / 0.22f).coerceIn(0f, 1f).let { t -> t * t * (3f - 2f * t) }
+        val spin = ((rawP - 0.05f) / 0.95f).coerceIn(-0.08f, 1.12f)
+        val dynamicOrbit = lerp(AppSpacing.arcDockOrbitRadius, OrbitSpinTightRadius, bell * 0.90f)
+
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .drawBehind {
+                    val isRtl = layoutDirection == LayoutDirection.Rtl
+                    val fabRadiusPx = (fabSize.toPx()) * 0.5f
+                    val safetyShiftPx = OrbitCornerSafetyInset.toPx() * bell
+                    val cx = if (isRtl) {
+                        fabRadiusPx + safetyShiftPx
+                    } else {
+                        size.width - fabRadiusPx - safetyShiftPx
+                    }
+                    val cy = size.height - fabRadiusPx - safetyShiftPx
+                    val orbitPx = dynamicOrbit.toPx()
+                    val halfTrackPx = (AppSpacing.arcDockTrackThickness * 0.5f).toPx()
+                    val indicatorDiaPx = ArcIndicatorDiameter.toPx()
+
+                    // 1. Dissolving / reforming Classic horizontal pill bar (p in 0..0.24).
+                    val classicAlpha = (1f - clampedP / 0.24f).coerceIn(0f, 1f)
+                    if (classicAlpha > 0.01f) {
+                        val classicFabPx = ClassicFabSize.toPx()
+                        val gapPx = AppSpacing.cardGap.toPx()
+                        val dockWidthPx = (size.width - classicFabPx - gapPx)
+                            .coerceAtLeast(140.dp.toPx())
+                            .coerceAtMost(480.dp.toPx())
+                        val dockHeightPx = 70.dp.toPx()
+                        val dockLeft = if (isRtl) {
+                            classicFabPx + gapPx
+                        } else {
+                            size.width - classicFabPx - gapPx - dockWidthPx
+                        }
+                        val dockTop = size.height - dockHeightPx
+                        val shrinkLeft = dockLeft + dockWidthPx * 0.35f * (1f - classicAlpha)
+                        val curWidth = dockWidthPx * (0.65f + 0.35f * classicAlpha)
+                        val r = dockHeightPx * 0.5f
+                        drawRoundRect(
+                            color = surfaceColor.copy(alpha = classicAlpha),
+                            topLeft = Offset(shrinkLeft, dockTop),
+                            size = Size(curWidth, dockHeightPx),
+                            cornerRadius = CornerRadius(r, r),
+                        )
+                        drawRoundRect(
+                            color = borderColor.copy(alpha = classicAlpha * 0.35f),
+                            topLeft = Offset(shrinkLeft, dockTop),
+                            size = Size(curWidth, dockHeightPx),
+                            cornerRadius = CornerRadius(r, r),
+                            style = Stroke(width = 1.dp.toPx()),
+                        )
+                    }
+
+                    // 2. Unfurling / retracting ArcFloatingDock track (p in 0.64..1.0).
+                    val arcAlpha = ((clampedP - 0.64f) / 0.36f).coerceIn(0f, 1f)
+                    if (arcAlpha > 0.01f) {
+                        buildArcDockPath(
+                            path = reusableTrackPath,
+                            cx = cx,
+                            cy = cy,
+                            orbitPx = orbitPx,
+                            halfTrackPx = halfTrackPx,
+                            isRtl = isRtl,
+                        )
+                        drawPath(reusableTrackPath, surfaceColor.copy(alpha = arcAlpha))
+                        drawPath(
+                            path = reusableTrackPath,
+                            color = borderColor.copy(alpha = arcAlpha * 0.35f),
+                            style = Stroke(width = 1.dp.toPx()),
+                        )
+                    }
+
+                    // 3. Orbital comet wakes & carrier capsules as the 3 buttons loop 360° around Start.
+                    val count = DockDestination.entries.size
+                    val classicFabPx = ClassicFabSize.toPx()
+                    val gapPx = AppSpacing.cardGap.toPx()
+                    val dockWidthPx = (size.width - classicFabPx - gapPx)
+                        .coerceAtLeast(140.dp.toPx())
+                        .coerceAtMost(480.dp.toPx())
+                    val dockLeft = if (isRtl) {
+                        classicFabPx + gapPx
+                    } else {
+                        size.width - classicFabPx - gapPx - dockWidthPx
+                    }
+                    val innerPad = 6.dp.toPx()
+                    val itemGap = 2.dp.toPx()
+                    val slotW = ((dockWidthPx - innerPad * 2f - itemGap * (count - 1)) / count)
+                        .coerceAtLeast(1f)
+                    val classicCenterY = size.height - 35.dp.toPx()
+                    val arcTopLeft = Offset(cx - orbitPx, cy - orbitPx)
+                    val arcSize = Size(orbitPx * 2f, orbitPx * 2f)
+
+                    for (index in 0 until count) {
+                        val targetDeg = AppSpacing.arcDockItemAngleDegrees(index, count)
+                        val baseOrbitDeg = 180f + spin * (360f + (targetDeg - 180f))
+                        val orbitDeg = if (isRtl) 540f - baseOrbitDeg else baseOrbitDeg
+
+                        if (bell > 0.03f) {
+                            val dir = if (isRtl) -1f else 1f
+                            val isSelected = index == selected.ordinal
+                            val trailSpan = (if (isSelected) 48f else 32f) * bell
+                            val steps = 5
+                            for (s in 0 until steps) {
+                                val f0 = s.toFloat() / steps.toFloat()
+                                val f1 = (s + 1).toFloat() / steps.toFloat()
+                                val segStart = orbitDeg - dir * trailSpan * (1f - f0)
+                                val segSweep = dir * trailSpan * (f1 - f0) * 1.2f
+                                val baseColor = if (isSelected) accentColor else indicatorColor
+                                val alpha = (if (isSelected) 0.34f else 0.20f) * f1 * bell
+                                drawArc(
+                                    color = baseColor.copy(alpha = alpha),
+                                    startAngle = segStart,
+                                    sweepAngle = segSweep,
+                                    useCenter = false,
+                                    topLeft = arcTopLeft,
+                                    size = arcSize,
+                                    style = Stroke(
+                                        width = indicatorDiaPx * (0.28f + 0.50f * f1),
+                                        cap = StrokeCap.Round,
+                                    ),
+                                )
+                            }
+                        }
+
+                        val rad = Math.toRadians(orbitDeg.toDouble())
+                        val ox = cx + orbitPx * cos(rad).toFloat()
+                        val oy = cy + orbitPx * sin(rad).toFloat()
+                        val visualSlot = if (isRtl) (count - 1 - index) else index
+                        val cxClassic = dockLeft + innerPad + (slotW + itemGap) * visualSlot + slotW * 0.5f
+                        val bx = cxClassic + (ox - cxClassic) * gather
+                        val by = classicCenterY + (oy - classicCenterY) * gather
+
+                        val carrierAlpha = ((1f - arcAlpha) * gather).coerceIn(0f, 1f)
+                        if (carrierAlpha > 0.02f && index != selected.ordinal) {
+                            drawCircle(
+                                color = surfaceColor.copy(alpha = carrierAlpha * 0.92f),
+                                radius = indicatorDiaPx * 0.46f,
+                                center = Offset(bx, by),
+                            )
+                            drawCircle(
+                                color = borderColor.copy(alpha = carrierAlpha * 0.35f),
+                                radius = indicatorDiaPx * 0.46f,
+                                center = Offset(bx, by),
+                                style = Stroke(width = 1.dp.toPx()),
+                            )
+                        }
+                        if (index == selected.ordinal) {
+                            drawCircle(
+                                color = indicatorColor,
+                                radius = indicatorDiaPx * 0.5f,
+                                center = Offset(bx, by),
+                            )
+                        }
+                    }
+                },
+        ) {
+            val count = DockDestination.entries.size
+            DockDestination.entries.forEachIndexed { index, destination ->
+                val active = selected == destination
+                val tint = if (active) activeIconColor else inactiveIconColor
+                val targetDeg = AppSpacing.arcDockItemAngleDegrees(index, count)
+
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            val widthPx = stageWidth.toPx()
+                            val heightPx = stageHeight.toPx()
+                            val fabRadiusPx = fabSize.toPx() * 0.5f
+                            val safetyShiftPx = OrbitCornerSafetyInset.toPx() * bell
+                            val cx = if (isRtlLayout) {
+                                fabRadiusPx + safetyShiftPx
+                            } else {
+                                widthPx - fabRadiusPx - safetyShiftPx
+                            }
+                            val cy = heightPx - fabRadiusPx - safetyShiftPx
+                            val orbitPx = dynamicOrbit.toPx()
+
+                            val baseOrbitDeg = 180f + spin * (360f + (targetDeg - 180f))
+                            val orbitDeg = if (isRtlLayout) 540f - baseOrbitDeg else baseOrbitDeg
+                            val rad = Math.toRadians(orbitDeg.toDouble())
+                            val ox = cx + orbitPx * cos(rad).toFloat()
+                            val oy = cy + orbitPx * sin(rad).toFloat()
+
+                            val classicFabPx = ClassicFabSize.toPx()
+                            val gapPx = AppSpacing.cardGap.toPx()
+                            val dockWidthPx = (widthPx - classicFabPx - gapPx)
+                                .coerceAtLeast(140.dp.toPx())
+                                .coerceAtMost(480.dp.toPx())
+                            val dockLeft = if (isRtlLayout) {
+                                classicFabPx + gapPx
+                            } else {
+                                widthPx - classicFabPx - gapPx - dockWidthPx
+                            }
+                            val innerPad = 6.dp.toPx()
+                            val itemGap = 2.dp.toPx()
+                            val slotW = ((dockWidthPx - innerPad * 2f - itemGap * (count - 1)) / count)
+                                .coerceAtLeast(1f)
+                            val visualSlot = if (isRtlLayout) (count - 1 - index) else index
+                            val cxClassic = dockLeft + innerPad + (slotW + itemGap) * visualSlot + slotW * 0.5f
+                            val cyClassic = heightPx - 35.dp.toPx()
+
+                            val bx = cxClassic + (ox - cxClassic) * gather
+                            val by = cyClassic + (oy - cyClassic) * gather
+                            val halfBox = ArcItemTouchSize.toPx() * 0.5f
+                            IntOffset(
+                                x = (bx - halfBox).roundToInt(),
+                                y = (by - halfBox).roundToInt(),
+                            )
+                        }
+                        .size(ArcItemTouchSize),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        dockIcons.getValue(destination),
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(itemIconSize),
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset {
+                        val shiftPx = (OrbitCornerSafetyInset.toPx() * bell).roundToInt()
+                        IntOffset(
+                            x = if (isRtlLayout) shiftPx else -shiftPx,
+                            y = -shiftPx,
+                        )
+                    },
+            ) {
+                actionFab(Modifier, fabSize, discSize, fabIconSize)
+            }
         }
     }
 }
@@ -661,9 +1050,15 @@ private fun buildArcDockPath(
     path.close()
 }
 
-private val ArcFabAnchorRadius = 34.dp
-private val ArcItemTouchSize = 48.dp
-private val ArcIndicatorDiameter = 44.dp
+private val ArcItemTouchSize = 54.dp
+// M3 Concentric Roundness: 66dp track (33dp cap radius) - 6dp inset = 54dp (27dp indicator radius).
+private val ArcIndicatorDiameter = 54.dp
+private val ArcIconSize = 27.dp
+private val OrbitCornerSafetyInset = 48.dp
+private val OrbitSpinTightRadius = 64.dp
+private val ClassicFabSize = 68.dp
+private val ClassicFabDiscSize = 58.dp
+private val ClassicFabIconSize = 26.dp
 
 /** Draws M3 focus/hover state layers without touch press ripple. */
 private data class FocusHoverIndication(

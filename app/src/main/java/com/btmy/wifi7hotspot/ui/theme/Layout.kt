@@ -61,9 +61,12 @@ object AppSpacing {
     val foldablePreviewWidth = 860.dp
     val tabletPreviewWidth = 1120.dp
     val phonePreviewMaxWidth = 412.dp
-    val arcDockOrbitRadius = 82.dp
-    val arcDockTrackThickness = 56.dp
-    val arcDockClusterSize = 144.dp
+    val arcDockFabSize = 80.dp
+    val arcDockFabShadowDiscSize = 68.dp
+    val arcDockFabIconSize = 30.dp
+    val arcDockOrbitRadius = 98.dp
+    val arcDockTrackThickness = 66.dp
+    val arcDockClusterSize = 172.dp
     val icon = 24.dp
     val inlineIcon = 20.dp
 

@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -181,9 +182,11 @@ fun HotspotApp(
     var restartHotspotOnSave by rememberSaveable { mutableStateOf(initialRestartOnSave) }
     var layoutModeKey by rememberSaveable { mutableStateOf(initialLayoutMode.key) }
     var dockStyleKey by rememberSaveable { mutableStateOf(initialDockStyle.key) }
+    var dockTransitionFrom by remember { mutableStateOf<UiDockStyle?>(null) }
     var quickLayoutExpanded by rememberSaveable { mutableStateOf(false) }
     val activeLayoutMode = UiLayoutMode.fromKey(layoutModeKey)
     val activeDockStyle = UiDockStyle.fromKey(dockStyleKey)
+    val reducedMotion = AppTheme.reducedMotion
     fun selectLayoutMode(mode: UiLayoutMode) {
         layoutModeKey = mode.key
         if (mode == UiLayoutMode.AUTO) {
@@ -194,6 +197,10 @@ fun HotspotApp(
         }
     }
     fun selectDockStyle(style: UiDockStyle) {
+        val current = UiDockStyle.fromKey(dockStyleKey)
+        if (style != current) {
+            dockTransitionFrom = if (reducedMotion) null else current
+        }
         dockStyleKey = style.key
         if (liveBindings != null && !inspectionMode) {
             RadioDraftStore.saveUiDockStyle(context, style)
@@ -205,7 +212,6 @@ fun HotspotApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val savedOnlyNotice = stringResource(R.string.ui_config_saved_only_notice)
-    val reducedMotion = AppTheme.reducedMotion
 
     if (liveBindings != null) {
         LaunchedEffect(liveBindings.canUse6Ghz) {
@@ -327,7 +333,12 @@ fun HotspotApp(
     )
 
     @Composable
-    fun ActionFabControl(fabModifier: Modifier = Modifier) {
+    fun ActionFabControl(
+        fabModifier: Modifier = Modifier,
+        buttonSize: Dp = 68.dp,
+        shadowDiscSize: Dp = 58.dp,
+        iconSize: Dp = 26.dp,
+    ) {
         HotspotActionFab(
             active = effectiveState == SignalState.Running ||
                 effectiveState == SignalState.Starting ||
@@ -338,6 +349,9 @@ fun HotspotApp(
             ),
             stateLabel = stringResource(effectiveState.label),
             enabled = fabEnabled,
+            buttonSize = buttonSize,
+            shadowDiscSize = shadowDiscSize,
+            iconSize = iconSize,
             onClick = {
                 if (canCancelStartup) {
                     if (liveBindings != null) {
@@ -562,81 +576,11 @@ fun HotspotApp(
                         AppSpacing.maxReadableContentWidth
                     }
 
-                    if (activeDockStyle == UiDockStyle.ARC) {
-                        val bottomInset = if (usesRail) pagePadding else AppSpacing.cardGap
-                        val arcBaseClearance = AppSpacing.arcDockClusterSize + bottomInset + AppSpacing.grid
-                        val sideBySideConfigBar = maxWidth >= 560.dp
-                        val configEndPadding = if (sideBySideConfigBar) {
-                            pagePadding + AppSpacing.arcDockClusterSize + AppSpacing.cardGap
-                        } else {
-                            pagePadding
-                        }
-                        val configBottomPadding = if (sideBySideConfigBar) {
-                            bottomInset
-                        } else {
-                            arcBaseClearance
-                        }
-                        val totalClearance = if (sideBySideConfigBar) {
-                            maxOf(arcBaseClearance, arcOverlayHeight)
-                        } else {
-                            arcBaseClearance + arcOverlayHeight
-                        }
-                        Box(Modifier.fillMaxSize()) {
-                            PageHost(
-                                bottomClearance = totalClearance,
-                                pagePadding = pagePadding,
-                                maxContentWidth = if (usesRail) AppSpacing.maxExpandedContentWidth else compactMaxWidth,
-                                verticalTransition = usesRail,
-                                hostModifier = Modifier.fillMaxSize(),
-                            )
-                            SnackbarHost(
-                                hostState = snackbarHostState,
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(start = pagePadding, end = configEndPadding)
-                                    .padding(bottom = configBottomPadding + arcOverlayHeight + AppSpacing.grid),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .fillMaxWidth()
-                                    .padding(
-                                        start = pagePadding,
-                                        end = configEndPadding,
-                                        bottom = configBottomPadding,
-                                    )
-                                    .onSizeChanged { arcOverlayHeightPx = it.height },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                androidx.compose.animation.AnimatedVisibility(
-                                    visible = showConfigActionBar,
-                                    enter = expandVertically(
-                                        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                                        expandFrom = Alignment.Bottom,
-                                    ) + fadeIn(animationSpec = effectsSpec),
-                                    exit = shrinkVertically(
-                                        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                                        shrinkTowards = Alignment.Bottom,
-                                    ) + fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()),
-                                    label = "Pending radio config bar (arc)",
-                                ) {
-                                    PendingConfigOverlay(
-                                        barModifier = Modifier
-                                            .widthIn(max = if (usesRail) 640.dp else 560.dp)
-                                            .fillMaxWidth(),
-                                    )
-                                }
-                            }
-                            ArcFloatingDock(
-                                selected = selected,
-                                onSelect = { route = it.name },
-                                actionFab = { fabMod -> ActionFabControl(fabModifier = fabMod) },
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(start = pagePadding, end = pagePadding, bottom = bottomInset),
-                            )
-                        }
-                    } else if (usesRail) {
+                    val showLeftRail = usesRail &&
+                        activeDockStyle == UiDockStyle.CLASSIC &&
+                        dockTransitionFrom == null
+
+                    if (showLeftRail) {
                         val fabClearance = 68.dp + pagePadding + AppSpacing.grid
                         val fabHorizontalClearance = pagePadding + 68.dp + AppSpacing.cardGap
                         Row(Modifier.fillMaxSize()) {
@@ -710,59 +654,152 @@ fun HotspotApp(
                             }
                         }
                     } else {
+                        // Unified non-rail Box keeps PageHost continuously mounted across Classic <-> Arc
+                        // transitions so scroll state never resets during the 360° orbital animation.
+                        val isArcTarget = activeDockStyle == UiDockStyle.ARC
+                        val bottomInset = if (usesRail) pagePadding else AppSpacing.cardGap
+                        val arcBaseClearance = AppSpacing.arcDockClusterSize + bottomInset + AppSpacing.grid
+                        val sideBySideConfigBar = isArcTarget && maxWidth >= 560.dp
+                        val configEndPadding = if (sideBySideConfigBar) {
+                            pagePadding + AppSpacing.arcDockClusterSize + AppSpacing.cardGap
+                        } else {
+                            pagePadding
+                        }
+                        val targetClearance = if (isArcTarget) {
+                            if (sideBySideConfigBar) maxOf(arcBaseClearance, arcOverlayHeight)
+                            else arcBaseClearance + arcOverlayHeight
+                        } else {
+                            dockHeight.coerceAtLeast(88.dp)
+                        }
+                        val smoothClearance by animateDpAsState(
+                            targetValue = targetClearance,
+                            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                            label = "Bottom dock clearance",
+                        )
+
                         Box(Modifier.fillMaxSize()) {
                             PageHost(
-                                bottomClearance = dockHeight,
+                                bottomClearance = smoothClearance,
                                 pagePadding = pagePadding,
-                                maxContentWidth = compactMaxWidth,
-                                verticalTransition = false,
+                                maxContentWidth = if (usesRail) AppSpacing.maxExpandedContentWidth else compactMaxWidth,
+                                verticalTransition = usesRail,
                                 hostModifier = Modifier.fillMaxSize(),
                             )
                             SnackbarHost(
                                 hostState = snackbarHostState,
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
-                                    .padding(horizontal = AppSpacing.page)
-                                    .padding(bottom = dockHeight + AppSpacing.grid),
+                                    .padding(start = pagePadding, end = configEndPadding)
+                                    .padding(bottom = smoothClearance + AppSpacing.grid),
                             )
-                            Column(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .fillMaxWidth()
-                                    .onSizeChanged { dockHeightPx = it.height }
-                                    .padding(horizontal = AppSpacing.page, vertical = AppSpacing.cardGap),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap),
-                            ) {
-                                AnimatedVisibility(
-                                    visible = showConfigActionBar,
-                                    enter = expandVertically(
-                                        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                                        expandFrom = Alignment.Bottom,
-                                    ) + fadeIn(animationSpec = effectsSpec),
-                                    exit = shrinkVertically(
-                                        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                                        shrinkTowards = Alignment.Bottom,
-                                    ) + fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()),
-                                    label = "Pending radio config bar",
+
+                            val transitionOrigin = dockTransitionFrom
+                            if (transitionOrigin != null) {
+                                DockStyleOrbitTransition(
+                                    fromStyle = transitionOrigin,
+                                    toStyle = activeDockStyle,
+                                    selected = selected,
+                                    actionFab = { fabMod, btnSize, discSize, icoSize ->
+                                        ActionFabControl(
+                                            fabModifier = fabMod,
+                                            buttonSize = btnSize,
+                                            shadowDiscSize = discSize,
+                                            iconSize = icoSize,
+                                        )
+                                    },
+                                    onTransitionFinished = { dockTransitionFrom = null },
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(start = pagePadding, end = pagePadding, bottom = bottomInset),
+                                )
+                            } else if (isArcTarget) {
+                                val configBottomPadding = if (sideBySideConfigBar) bottomInset else arcBaseClearance
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .padding(
+                                            start = pagePadding,
+                                            end = configEndPadding,
+                                            bottom = configBottomPadding,
+                                        )
+                                        .onSizeChanged { arcOverlayHeightPx = it.height },
+                                    contentAlignment = Alignment.Center,
                                 ) {
-                                    PendingConfigOverlay(
-                                        barModifier = Modifier
-                                            .widthIn(max = 560.dp)
-                                            .fillMaxWidth(),
-                                    )
+                                    androidx.compose.animation.AnimatedVisibility(
+                                        visible = showConfigActionBar,
+                                        enter = expandVertically(
+                                            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                                            expandFrom = Alignment.Bottom,
+                                        ) + fadeIn(animationSpec = effectsSpec),
+                                        exit = shrinkVertically(
+                                            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                                            shrinkTowards = Alignment.Bottom,
+                                        ) + fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()),
+                                        label = "Pending radio config bar (arc)",
+                                    ) {
+                                        PendingConfigOverlay(
+                                            barModifier = Modifier
+                                                .widthIn(max = if (usesRail) 640.dp else 560.dp)
+                                                .fillMaxWidth(),
+                                        )
+                                    }
                                 }
-                                Row(
-                                    modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
+                                ArcFloatingDock(
+                                    selected = selected,
+                                    onSelect = { route = it.name },
+                                    actionFab = { fabMod ->
+                                        ActionFabControl(
+                                            fabModifier = fabMod,
+                                            buttonSize = AppSpacing.arcDockFabSize,
+                                            shadowDiscSize = AppSpacing.arcDockFabShadowDiscSize,
+                                            iconSize = AppSpacing.arcDockFabIconSize,
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(start = pagePadding, end = pagePadding, bottom = bottomInset),
+                                )
+                            } else {
+                                Column(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .onSizeChanged { dockHeightPx = it.height }
+                                        .padding(horizontal = AppSpacing.page, vertical = AppSpacing.cardGap),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap),
                                 ) {
-                                    FloatingDock(
-                                        selected = selected,
-                                        onSelect = { route = it.name },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    ActionFabControl()
+                                    androidx.compose.animation.AnimatedVisibility(
+                                        visible = showConfigActionBar,
+                                        enter = expandVertically(
+                                            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                                            expandFrom = Alignment.Bottom,
+                                        ) + fadeIn(animationSpec = effectsSpec),
+                                        exit = shrinkVertically(
+                                            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                                            shrinkTowards = Alignment.Bottom,
+                                        ) + fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()),
+                                        label = "Pending radio config bar",
+                                    ) {
+                                        PendingConfigOverlay(
+                                            barModifier = Modifier
+                                                .widthIn(max = 560.dp)
+                                                .fillMaxWidth(),
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
+                                    ) {
+                                        FloatingDock(
+                                            selected = selected,
+                                            onSelect = { route = it.name },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        ActionFabControl()
+                                    }
                                 }
                             }
                         }
