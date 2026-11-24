@@ -90,6 +90,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.Morph
+import androidx.graphics.shapes.RoundedPolygon
 import com.btmy.wifi7hotspot.R
 import com.btmy.wifi7hotspot.ui.theme.AppPillShape
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
@@ -99,6 +100,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -115,6 +117,7 @@ internal fun FloatingDock(
     selected: DockDestination,
     onSelect: (DockDestination) -> Unit,
     modifier: Modifier = Modifier,
+    externalRevealKey: Int = 0,
 ) {
     val stateLayerColor = MaterialTheme.colorScheme.onSurface
     val focusOutlineColor = MaterialTheme.colorScheme.secondary
@@ -135,7 +138,7 @@ internal fun FloatingDock(
     )
     var revealGeneration by remember { mutableIntStateOf(1) }
     var showActiveLabel by remember { mutableStateOf(true) }
-    LaunchedEffect(revealGeneration) {
+    LaunchedEffect(revealGeneration, externalRevealKey) {
         showActiveLabel = true
         delay(NavLabelAutoHideDelayMs)
         showActiveLabel = false
@@ -257,6 +260,7 @@ internal fun AdaptiveNavigationRail(
     onSelect: (DockDestination) -> Unit,
     extended: Boolean,
     modifier: Modifier = Modifier,
+    externalRevealKey: Int = 0,
 ) {
     val stateLayerColor = MaterialTheme.colorScheme.onSurface
     val focusOutlineColor = MaterialTheme.colorScheme.secondary
@@ -277,7 +281,7 @@ internal fun AdaptiveNavigationRail(
     )
     var revealGeneration by remember { mutableIntStateOf(1) }
     var showActiveLabel by remember { mutableStateOf(true) }
-    LaunchedEffect(revealGeneration) {
+    LaunchedEffect(revealGeneration, externalRevealKey) {
         showActiveLabel = true
         delay(NavLabelAutoHideDelayMs)
         showActiveLabel = false
@@ -416,11 +420,11 @@ internal fun AdaptiveNavigationRail(
     }
 }
 
-/** Three separate multi-layered MD3E polygon buttons arranged on a 90° orbit around the Start button.
- * - Split/retract animation: when [expanded] toggles, the 3 polygon buttons emerge radially out of
- *   the Start button center `(cx, cy)` (or retract back inside it) via M3 MotionScheme springs.
- * - Multi-polygon layering: each button renders a concentric outer + rotated inner MaterialShapes
- *   polygon pair (Cookie6Sided -> Sunny outer halo + Cookie9Sided inner core on selection).
+/** Three separate single-layer MD3E polygon buttons arranged on a 90° orbit around the Start button.
+ * - Split/retract animation: when [expanded] toggles, the 3 buttons emerge radially out of the
+ *   Start button center `(cx, cy)` (or retract back inside it) via M3 MotionScheme springs.
+ * - Clean single-layer polygon: each button morphs smoothly from a soft rounded Cookie6Sided
+ *   (`surfaceContainerHighest`) into Cookie9Sided (`primaryContainer`) on selection.
  * - Ephemeral comet trail: dual M3 spatial springs streak a tapering wake across the air-gap when
  *   switching buttons, vanishing completely at rest so the 3 buttons float independently.
  * - Bottom small capsule: displays the localized module name at the bottom edge and auto-hides
@@ -433,6 +437,7 @@ internal fun ArcFloatingDock(
     selected: DockDestination,
     onSelect: (DockDestination) -> Unit,
     modifier: Modifier = Modifier,
+    externalRevealKey: Int = 0,
 ) {
     val reducedMotion = AppTheme.reducedMotion
     val stateLayerColor = MaterialTheme.colorScheme.onSurface
@@ -445,12 +450,16 @@ internal fun ArcFloatingDock(
         )
     }
 
-    // Pre-warm polygon Morphs off the main thread so the first tap never stalls on Frame #0.
-    LaunchedEffect(Unit) {
+    // Pre-warm official MD3E single-layer polygon Morph pairs off the UI thread.
+    var shapeAssignments by remember {
+        mutableStateOf(pickDistinctMd3eShapePairs(previousIdleIndices = null))
+    }
+    LaunchedEffect(shapeAssignments) {
         withContext(Dispatchers.Default) {
             val scratch = Path()
-            SatelliteOuterMorph.toPath(progress = 0.5f, path = scratch)
-            SatelliteInnerMorph.toPath(progress = 0.5f, path = scratch)
+            shapeAssignments.forEach { (idleIdx, activeIdx) ->
+                md3eMorphFor(idleIdx, activeIdx).toPath(progress = 0.5f, path = scratch)
+            }
         }
     }
 
@@ -469,6 +478,12 @@ internal fun ArcFloatingDock(
     LaunchedEffect(expanded, reducedMotion, spatialExpandSpec, spatialCollapseSpec) {
         if (expanded == previousExpanded) return@LaunchedEffect
         previousExpanded = expanded
+        if (expanded) {
+            // Pick a fresh set of distinct MD3E MaterialShapes for all 3 buttons on every summon!
+            shapeAssignments = pickDistinctMd3eShapePairs(
+                previousIdleIndices = shapeAssignments.map { it.first },
+            )
+        }
         if (reducedMotion) {
             val snapTarget = if (expanded) 1f else 0f
             splitStates.forEach { it.snapTo(snapTarget) }
@@ -511,7 +526,7 @@ internal fun ArcFloatingDock(
 
     var revealGeneration by remember { mutableIntStateOf(1) }
     var showBottomCapsule by remember { mutableStateOf(expanded) }
-    LaunchedEffect(revealGeneration, expanded) {
+    LaunchedEffect(revealGeneration, externalRevealKey, expanded) {
         if (!expanded) {
             showBottomCapsule = false
             return@LaunchedEffect
@@ -530,6 +545,7 @@ internal fun ArcFloatingDock(
     val fabRadius = AppSpacing.arcDockFabSize / 2
     val cometPrimaryContainer = MaterialTheme.colorScheme.primaryContainer
     val cometPrimary = MaterialTheme.colorScheme.primary
+    val idleBorderBaseColor = MaterialTheme.colorScheme.outlineVariant
 
     BoxWithConstraints(
         modifier = modifier
@@ -605,7 +621,7 @@ internal fun ArcFloatingDock(
             }
         }
 
-        // 3 independent layered polygon satellite buttons emerging from Start button center (cx, cy).
+        // 3 independent single-layer polygon buttons emerging from Start button center (cx, cy).
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -619,7 +635,7 @@ internal fun ArcFloatingDock(
                     val cx = if (isRtl) fabRadiusPx else size.width - fabRadiusPx
                     val cy = size.height - fabRadiusPx
                     val orbitPx = orbitRadius.toPx() * minDeploy
-                    val wakeBaseWidth = satelliteSize.toPx() * 0.72f
+                    val wakeBaseWidth = satelliteSize.toPx() * 0.68f
 
                     val headRaw = 180f + headState.value * 45f
                     val tailRaw = 180f + tailState.value * 45f
@@ -629,8 +645,6 @@ internal fun ArcFloatingDock(
                     val arcTopLeft = Offset(cx - orbitPx, cy - orbitPx)
                     val arcSize = Size(orbitPx * 2f, orbitPx * 2f)
 
-                    // Ephemeral inter-button comet ribbon: streaks across the air-gap on click,
-                    // completely invisible (0 alpha) at rest.
                     if (abs(deltaDeg) > 0.4f) {
                         val segments = 8
                         for (step in 0 until segments) {
@@ -638,8 +652,8 @@ internal fun ArcFloatingDock(
                             val f1 = (step + 1).toFloat() / segments.toFloat()
                             val segStart = tailDeg + deltaDeg * f0
                             val segSweep = deltaDeg * (f1 - f0) * 1.25f
-                            val widthFactor = 0.22f + 0.62f * f1 * f1
-                            val wakeAlpha = (0.12f + 0.46f * f1) * minDeploy
+                            val widthFactor = 0.20f + 0.58f * f1 * f1
+                            val wakeAlpha = (0.12f + 0.44f * f1) * minDeploy
                             drawArc(
                                 color = cometPrimaryContainer.copy(alpha = wakeAlpha.coerceIn(0f, 1f)),
                                 startAngle = segStart,
@@ -654,24 +668,24 @@ internal fun ArcFloatingDock(
                             )
                         }
                         drawArc(
-                            color = cometPrimary.copy(alpha = (0.28f * minDeploy).coerceIn(0f, 1f)),
+                            color = cometPrimary.copy(alpha = (0.26f * minDeploy).coerceIn(0f, 1f)),
                             startAngle = tailDeg + deltaDeg * 0.22f,
                             sweepAngle = deltaDeg * 0.72f,
                             useCenter = false,
                             topLeft = arcTopLeft,
                             size = arcSize,
-                            style = Stroke(width = wakeBaseWidth * 0.26f, cap = StrokeCap.Round),
+                            style = Stroke(width = wakeBaseWidth * 0.24f, cap = StrokeCap.Round),
                         )
                     } else if (tapPulse.value > 0.01f) {
                         val haloSweep = 22f * tapPulse.value
                         drawArc(
-                            color = cometPrimary.copy(alpha = 0.26f * tapPulse.value * minDeploy),
+                            color = cometPrimary.copy(alpha = 0.24f * tapPulse.value * minDeploy),
                             startAngle = headDeg - haloSweep * 0.5f,
                             sweepAngle = haloSweep,
                             useCenter = false,
                             topLeft = arcTopLeft,
                             size = arcSize,
-                            style = Stroke(width = wakeBaseWidth * 0.75f, cap = StrokeCap.Round),
+                            style = Stroke(width = wakeBaseWidth * 0.72f, cap = StrokeCap.Round),
                         )
                     }
                 },
@@ -685,23 +699,11 @@ internal fun ArcFloatingDock(
                     animationSpec = spatialCollapseSpec,
                     label = "Satellite polygon morph",
                 )
-                val outerColorState = animateColorAsState(
-                    targetValue = if (active) MaterialTheme.colorScheme.secondaryContainer
-                    else MaterialTheme.colorScheme.surfaceContainer,
-                    animationSpec = colorSpec,
-                    label = "Satellite outer polygon color",
-                )
-                val outerStrokeColorState = animateColorAsState(
-                    targetValue = if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f),
-                    animationSpec = colorSpec,
-                    label = "Satellite outer polygon stroke",
-                )
-                val innerColorState = animateColorAsState(
+                val containerColorState = animateColorAsState(
                     targetValue = if (active) MaterialTheme.colorScheme.primaryContainer
                     else MaterialTheme.colorScheme.surfaceContainerHighest,
                     animationSpec = colorSpec,
-                    label = "Satellite inner polygon color",
+                    label = "Satellite container color",
                 )
                 val iconColorState = animateColorAsState(
                     targetValue = if (active) MaterialTheme.colorScheme.onPrimaryContainer
@@ -717,8 +719,11 @@ internal fun ArcFloatingDock(
                 val sinA = sin(angleRad).toFloat()
                 val labelText = stringResource(destination.label)
 
-                val outerPath = remember { Path() }
-                val innerPath = remember { Path() }
+                val (idleShapeIdx, activeShapeIdx) = shapeAssignments[index]
+                val buttonMorph = remember(idleShapeIdx, activeShapeIdx) {
+                    md3eMorphFor(idleShapeIdx, activeShapeIdx)
+                }
+                val reusablePath = remember { Path() }
                 val polyMatrix = remember { Matrix() }
 
                 Box(
@@ -726,7 +731,6 @@ internal fun ArcFloatingDock(
                         .offset {
                             val clusterPx = clusterSize.roundToPx()
                             val fabRadiusPx = fabRadius.toPx()
-                            // Allow expressive spring overshoot (> 1f) during radial split!
                             val split = splitAnim.value.coerceAtLeast(0f)
                             val orbitPx = orbitRadius.toPx() * split
                             val halfItemPx = satelliteSize.toPx() * 0.5f
@@ -740,7 +744,7 @@ internal fun ArcFloatingDock(
                         .size(satelliteSize)
                         .graphicsLayer {
                             val splitClamped = splitAnim.value.coerceIn(0f, 1f)
-                            val activeBoost = 1f + 0.08f * activeProgressState.value.coerceIn(0f, 1f)
+                            val activeBoost = 1f + 0.07f * activeProgressState.value.coerceIn(0f, 1f)
                             val splitScale = (0.28f + 0.72f * splitClamped) * activeBoost
                             scaleX = splitScale
                             scaleY = splitScale
@@ -748,58 +752,40 @@ internal fun ArcFloatingDock(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    // Strictly convex CircleShape Level 2 shadow disc avoids concave shadow stalls.
+                    // Inscribed convex CircleShape shadow disc hidden strictly inside all MD3E shapes.
                     Box(
                         modifier = Modifier
-                            .size(satelliteSize * 0.74f)
+                            .size(satelliteSize * 0.54f)
                             .shadow(elevation = 3.dp, shape = CircleShape)
-                            .drawBehind { drawCircle(color = outerColorState.value) },
+                            .drawBehind { drawCircle(color = containerColorState.value) },
                     )
-                    // Two concentric counter-angled MaterialShapes polygons create jewel-like MD3E depth.
+                    // Single clean MD3E polygon layer (unique official MaterialShapes per summon).
                     Box(
                         modifier = Modifier
                             .matchParentSize()
                             .drawBehind {
                                 val morphP = activeProgressState.value.coerceIn(0f, 1f)
-                                val splitRot = (1f - splitAnim.value.coerceIn(0f, 1f)) * -36f
+                                val splitRot = (1f - splitAnim.value.coerceIn(0f, 1f)) * -28f
 
-                                // Layer 1: Outer sculpted polygon halo (Cookie6Sided -> Sunny)
-                                outerPath.rewind()
-                                SatelliteOuterMorph.toPath(progress = morphP, path = outerPath)
+                                reusablePath.rewind()
+                                buttonMorph.toPath(progress = morphP, path = reusablePath)
                                 polyMatrix.reset()
                                 polyMatrix.scale(size.width, size.height)
-                                outerPath.transform(polyMatrix)
-                                outerPath.translate(size.center - outerPath.getBounds().center)
+                                reusablePath.transform(polyMatrix)
+                                reusablePath.translate(size.center - reusablePath.getBounds().center)
 
                                 withTransform({
-                                    rotate(degrees = splitRot + morphP * 22.5f, pivot = size.center)
+                                    rotate(degrees = splitRot + morphP * 16f, pivot = size.center)
                                 }) {
-                                    drawPath(path = outerPath, color = outerColorState.value)
-                                    drawPath(
-                                        path = outerPath,
-                                        color = outerStrokeColorState.value,
-                                        style = Stroke(width = 1.2.dp.toPx()),
-                                    )
-                                }
-
-                                // Layer 2: Inner raised facet (30°-offset Cookie6Sided -> Cookie9Sided)
-                                val innerScale = 0.78f + 0.04f * morphP
-                                val innerW = size.width * innerScale
-                                val innerH = size.height * innerScale
-                                innerPath.rewind()
-                                SatelliteInnerMorph.toPath(progress = morphP, path = innerPath)
-                                polyMatrix.reset()
-                                polyMatrix.scale(innerW, innerH)
-                                innerPath.transform(polyMatrix)
-                                innerPath.translate(size.center - innerPath.getBounds().center)
-
-                                withTransform({
-                                    rotate(
-                                        degrees = 30f + splitRot * 0.5f - morphP * 14f,
-                                        pivot = size.center,
-                                    )
-                                }) {
-                                    drawPath(path = innerPath, color = innerColorState.value)
+                                    drawPath(path = reusablePath, color = containerColorState.value)
+                                    val borderAlpha = 0.35f * (1f - morphP)
+                                    if (borderAlpha > 0.01f) {
+                                        drawPath(
+                                            path = reusablePath,
+                                            color = idleBorderBaseColor.copy(alpha = borderAlpha),
+                                            style = Stroke(width = 1.dp.toPx()),
+                                        )
+                                    }
                                 }
                             }
                             .clip(CircleShape)
@@ -833,14 +819,55 @@ internal fun ArcFloatingDock(
     }
 }
 
+/** Curated symmetric, optically-centered official Google MD3E MaterialShapes pool. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private val SatelliteOuterMorph: Morph by lazy {
-    Morph(start = MaterialShapes.Cookie6Sided, end = MaterialShapes.Sunny)
+private val Md3eSatelliteShapePool: List<RoundedPolygon> by lazy {
+    listOf(
+        MaterialShapes.Cookie4Sided,
+        MaterialShapes.Pentagon,
+        MaterialShapes.Cookie6Sided,
+        MaterialShapes.Cookie7Sided,
+        MaterialShapes.Cookie9Sided,
+        MaterialShapes.Clover4Leaf,
+        MaterialShapes.Gem,
+        MaterialShapes.PuffyDiamond,
+    )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private val SatelliteInnerMorph: Morph by lazy {
-    Morph(start = MaterialShapes.Cookie6Sided, end = MaterialShapes.Cookie9Sided)
+private val Md3eMorphCache = HashMap<Int, Morph>(64)
+
+private fun md3eMorphFor(idleIdx: Int, activeIdx: Int): Morph {
+    val pool = Md3eSatelliteShapePool
+    val safeIdle = idleIdx.coerceIn(0, pool.lastIndex)
+    val safeActive = activeIdx.coerceIn(0, pool.lastIndex)
+    val key = (safeIdle shl 8) or safeActive
+    return synchronized(Md3eMorphCache) {
+        Md3eMorphCache.getOrPut(key) {
+            Morph(start = pool[safeIdle], end = pool[safeActive])
+        }
+    }
+}
+
+/** Picks 3 mutually distinct idle shapes (never repeating a button's previous summon shape)
+ * plus a distinct active-selected MD3E target shape for each button.
+ */
+private fun pickDistinctMd3eShapePairs(previousIdleIndices: List<Int>?): List<Pair<Int, Int>> {
+    val poolIndices = Md3eSatelliteShapePool.indices.toList()
+    val count = DockDestination.entries.size
+    var chosenIdle = poolIndices.shuffled(Random.Default).take(count)
+    if (previousIdleIndices != null && previousIdleIndices.size == count) {
+        repeat(6) {
+            if ((0 until count).none { idx -> chosenIdle[idx] == previousIdleIndices[idx] }) {
+                return@repeat
+            }
+            chosenIdle = poolIndices.shuffled(Random.Default).take(count)
+        }
+    }
+    return chosenIdle.map { idle ->
+        val activeCandidates = poolIndices.filter { it != idle }
+        val active = activeCandidates[Random.Default.nextInt(activeCandidates.size)]
+        idle to active
+    }
 }
 
 private val SatelliteIconSize = 25.dp

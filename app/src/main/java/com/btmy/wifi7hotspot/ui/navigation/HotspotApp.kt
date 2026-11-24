@@ -1,8 +1,6 @@
 package com.btmy.wifi7hotspot.ui.navigation
 
 import android.content.res.Configuration
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandHorizontally
@@ -13,7 +11,6 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,6 +25,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -54,12 +53,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clipToBounds
@@ -211,6 +212,51 @@ fun HotspotApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val savedOnlyNotice = stringResource(R.string.ui_config_saved_only_notice)
+    val pageSwipeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val pagerState = rememberPagerState(initialPage = selected.ordinal) {
+        DockDestination.entries.size
+    }
+    var navLabelRevealKey by remember { mutableIntStateOf(0) }
+    var programmaticTargetPage by remember { mutableStateOf<Int?>(null) }
+
+    fun navigateTo(destination: DockDestination) {
+        if (route != destination.name) {
+            route = destination.name
+        }
+        navLabelRevealKey++
+        val targetIdx = destination.ordinal
+        if (pagerState.currentPage != targetIdx || pagerState.isScrollInProgress) {
+            programmaticTargetPage = targetIdx
+            coroutineScope.launch {
+                try {
+                    if (reducedMotion) {
+                        pagerState.scrollToPage(targetIdx)
+                    } else {
+                        pagerState.animateScrollToPage(
+                            page = targetIdx,
+                            animationSpec = pageSwipeSpec,
+                        )
+                    }
+                } finally {
+                    if (programmaticTargetPage == targetIdx) {
+                        programmaticTargetPage = null
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }.collect { pageIdx ->
+            if (programmaticTargetPage == null) {
+                val swiped = DockDestination.entries[pageIdx]
+                if (route != swiped.name) {
+                    route = swiped.name
+                    navLabelRevealKey++
+                }
+            }
+        }
+    }
 
     if (liveBindings != null) {
         LaunchedEffect(liveBindings.canUse6Ghz) {
@@ -298,11 +344,11 @@ fun HotspotApp(
         dismissedMismatchSignature = null
         if (liveBindings != null) {
             if (liveBindings.privilegeState.isReady) {
-                route = DockDestination.Dashboard.name
+                navigateTo(DockDestination.Dashboard)
             }
             liveBindings.onSaveAndRestartRadio(committed)
         } else {
-            route = DockDestination.Dashboard.name
+            navigateTo(DockDestination.Dashboard)
             if (sampleState == SignalState.Running) {
                 previewRestartPhase = SignalState.Stopping
             } else {
@@ -372,13 +418,13 @@ fun HotspotApp(
                         val committed = radioDraft.clearNotices()
                         radioDraft = committed
                         savedDraft = committed
-                        route = DockDestination.Dashboard.name
+                        navigateTo(DockDestination.Dashboard)
                     }
                     liveBindings.onToggleHotspot(radioDraft)
                 } else {
                     if (!isActiveOrBusy) {
                         savedDraft = radioDraft.clearNotices()
-                        route = DockDestination.Dashboard.name
+                        navigateTo(DockDestination.Dashboard)
                     }
                     onToggleHotspot()
                 }
@@ -424,7 +470,7 @@ fun HotspotApp(
                         liveBindings.onBlockedSixGhz()
                     } else {
                         if (liveBindings.privilegeState.isReady) {
-                            route = DockDestination.Dashboard.name
+                            navigateTo(DockDestination.Dashboard)
                         }
                         liveBindings.onDisableWifiAndRetry(committed)
                     }
@@ -439,31 +485,15 @@ fun HotspotApp(
         bottomClearance: Dp,
         pagePadding: Dp,
         maxContentWidth: Dp,
-        verticalTransition: Boolean,
         hostModifier: Modifier = Modifier,
     ) {
-        AnimatedContent(
-            targetState = selected,
+        HorizontalPager(
+            state = pagerState,
             modifier = hostModifier.clipToBounds(),
-            transitionSpec = {
-                if (reducedMotion) {
-                    // Reduced keeps standard crossfade; OS-disabled animations snap via DisabledScheme.
-                    fadeIn(animationSpec = effectsSpec) togetherWith fadeOut(animationSpec = effectsSpec)
-                } else {
-                    val forward = targetState.ordinal > initialState.ordinal
-                    val direction = if (verticalTransition) {
-                        if (forward) AnimatedContentTransitionScope.SlideDirection.Up
-                        else AnimatedContentTransitionScope.SlideDirection.Down
-                    } else {
-                        if (forward) AnimatedContentTransitionScope.SlideDirection.Left
-                        else AnimatedContentTransitionScope.SlideDirection.Right
-                    }
-                    (slideIntoContainer(direction, animationSpec = slideSpec) togetherWith
-                        slideOutOfContainer(direction, animationSpec = slideSpec)).using(null)
-                }
-            },
-            label = "Dock page slide",
-        ) { page ->
+            verticalAlignment = Alignment.Top,
+            beyondViewportPageCount = 0,
+        ) { pageIndex ->
+            val page = DockDestination.entries[pageIndex]
             pageStates.SaveableStateProvider(page.name) {
                 Box(
                     modifier = Modifier
@@ -618,8 +648,9 @@ fun HotspotApp(
                             ) {
                                 AdaptiveNavigationRail(
                                     selected = selected,
-                                    onSelect = { route = it.name },
+                                    onSelect = ::navigateTo,
                                     extended = extendedRail,
+                                    externalRevealKey = navLabelRevealKey,
                                 )
                             }
                         }
@@ -658,7 +689,6 @@ fun HotspotApp(
                                 bottomClearance = smoothClearance,
                                 pagePadding = pagePadding,
                                 maxContentWidth = if (usesRail) AppSpacing.maxExpandedContentWidth else compactMaxWidth,
-                                verticalTransition = usesRail,
                                 hostModifier = Modifier.fillMaxSize(),
                             )
 
@@ -702,12 +732,13 @@ fun HotspotApp(
                                 }
                             }
 
-                            // Layer 2 (behind Start button): 3 separate layered polygon buttons that
-                            // split radially out of the Start button center (or retract back inside it).
+                            // Layer 2 (behind Start button): 3 separate single-layer MD3E polygon buttons
+                            // splitting radially out of the Start button center (unique shapes per summon).
                             ArcFloatingDock(
                                 expanded = isArcStyle,
                                 selected = selected,
-                                onSelect = { route = it.name },
+                                onSelect = ::navigateTo,
+                                externalRevealKey = navLabelRevealKey,
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
                                     .padding(start = pagePadding, end = pagePadding, bottom = bottomInset),
@@ -740,7 +771,8 @@ fun HotspotApp(
                                 ) {
                                     FloatingDock(
                                         selected = selected,
-                                        onSelect = { route = it.name },
+                                        onSelect = ::navigateTo,
+                                        externalRevealKey = navLabelRevealKey,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .onSizeChanged { classicDockHeightPx = it.height },
@@ -797,11 +829,11 @@ fun HotspotApp(
                                 val committed = radioDraft.clearNotices()
                                 radioDraft = committed
                                 savedDraft = committed
-                                route = DockDestination.Dashboard.name
+                                navigateTo(DockDestination.Dashboard)
                                 liveBindings.onToggleHotspot(committed)
                             } else {
                                 savedDraft = radioDraft.clearNotices()
-                                route = DockDestination.Dashboard.name
+                                navigateTo(DockDestination.Dashboard)
                                 onToggleHotspot()
                             }
                         },
