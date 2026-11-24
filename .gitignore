@@ -1,7 +1,9 @@
 build/
+app/build/
 *.apk
 *.idsig
 rust/target/
 .gradle/
+local.properties
 .kotlin/
 local.properties
