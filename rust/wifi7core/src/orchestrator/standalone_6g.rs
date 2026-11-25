@@ -614,7 +614,7 @@ fn start_standalone_6g_inner(
         hidden_ssid,
     );
     let conf_path = "/data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf";
-    let write_cmd = format!("cat <<'EOF' > {}\n{}EOF", conf_path, conf);
+    let write_cmd = format!("cat <<'HU6G_CONF_EOF' > {}\n{}HU6G_CONF_EOF", conf_path, conf);
     executor.exec_checked(&write_cmd)?;
     executor.exec_quiet(&format!("chmod 660 {} && chown wifi:wifi {}", conf_path, conf_path));
     executor.exec_quiet(
@@ -888,8 +888,7 @@ pub fn query_standalone_6g_status(executor: &dyn PrivilegeExecutor) -> Option<Ho
     })
 }
 
-fn write_forwarding_daemon(executor: &dyn PrivilegeExecutor) -> Result<(), OrchestratorError> {
-    let script = r#"#!/system/bin/sh
+const FORWARDING_DAEMON_SCRIPT: &str = r#"#!/system/bin/sh
 echo hu6g_hotspot > /sys/power/wake_lock 2>/dev/null
 LAST_KEY=""
 DHCP_PID=""
@@ -899,9 +898,10 @@ while true; do
     read -r FWD < /proc/sys/net/ipv4/ip_forward 2>/dev/null || FWD=""
     [ "$FWD" = "1" ] || echo 1 > /proc/sys/net/ipv4/ip_forward
 
-    read -r UPSTREAM TABLE <<EOF
-$(ip route show table all 2>/dev/null | awk '/default via/ && !/swlan0/ { if ($0 ~ /rmnet/) { print $5, $7; found=1; exit } if (!fb) { fb=$5" "$7 } } END { if (!found && fb) print fb }')
-EOF
+    RT=$(ip route show table all 2>/dev/null | awk '/default via/ && !/swlan0/ { if ($0 ~ /rmnet/) { print $5" "$7; found=1; exit } if (!fb) { fb=$5" "$7 } } END { if (!found && fb) print fb }')
+    UPSTREAM=${RT%% *}
+    TABLE=${RT#* }
+    [ "$TABLE" = "$RT" ] && TABLE=""
     [ -n "$UPSTREAM" ] || UPSTREAM="rmnet_data3"
     [ -n "$TABLE" ] || TABLE="1030"
 
@@ -936,7 +936,11 @@ EOF
 done
 "#;
 
-    let daemon_write = format!("cat <<'EOF' > /data/local/tmp/hu6g_forwarding_daemon.sh\n{}EOF", script);
+fn write_forwarding_daemon(executor: &dyn PrivilegeExecutor) -> Result<(), OrchestratorError> {
+    let daemon_write = format!(
+        "cat <<'HU6G_DAEMON_EOF' > /data/local/tmp/hu6g_forwarding_daemon.sh\n{}HU6G_DAEMON_EOF",
+        FORWARDING_DAEMON_SCRIPT
+    );
     executor.exec_checked(&daemon_write)?;
     executor.exec_quiet("chmod 755 /data/local/tmp/hu6g_forwarding_daemon.sh");
     Ok(())
@@ -1372,7 +1376,7 @@ Wiphy phy2
             .on_ok("PHY=$(iw dev wlan0 info", "phy2\n")
             .on_ok("iw phy \"phy2\" interface add swlan0 type __ap", "")
             .on_ok("test -e /sys/class/net/swlan0", "")
-            .on_ok("cat <<'EOF' > /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf", "")
+            .on_ok("cat <<'HU6G_CONF_EOF' > /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf", "")
             .on_ok("/vendor/bin/hw/hostapd -dd", "")
             .on_ok("test -S /data/vendor/wifi/hostapd/global", "")
             .on_ok("/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd -i global ping", "PONG\n")
@@ -1382,7 +1386,7 @@ Wiphy phy2
             .on_ok("ip addr flush dev swlan0", "")
             .on_ok("ip addr add 192.168.60.1/24 dev swlan0", "")
             .on_ok("ip link set swlan0 up", "")
-            .on_ok("cat <<'EOF' > /data/local/tmp/hu6g_forwarding_daemon.sh", "")
+            .on_ok("cat <<'HU6G_DAEMON_EOF' > /data/local/tmp/hu6g_forwarding_daemon.sh", "")
             .on_ok("iw dev swlan0 info 2>/dev/null", "Interface swlan0\n\ttype AP\n\tchannel 37 (6135 MHz), width: 320 MHz, center1: 6105 MHz\n");
 
         let profile = RadioProfile {
@@ -1417,7 +1421,7 @@ Wiphy phy2
             .on_ok("PHY=$(iw dev wlan0 info", "phy1\n")
             .on_ok("iw phy \"phy1\" interface add swlan0 type __ap", "")
             .on_ok("test -e /sys/class/net/swlan0", "")
-            .on_ok("cat <<'EOF' > /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf", "")
+            .on_ok("cat <<'HU6G_CONF_EOF' > /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf", "")
             .on_ok("/vendor/bin/hw/hostapd -dd", "")
             .on_ok("test -S /data/vendor/wifi/hostapd/global", "")
             .on_ok("/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd -i global ping", "PONG\n")
@@ -1427,7 +1431,7 @@ Wiphy phy2
             .on_ok("ip addr flush dev swlan0", "")
             .on_ok("ip addr add 192.168.60.1/24 dev swlan0", "")
             .on_ok("ip link set swlan0 up", "")
-            .on_ok("cat <<'EOF' > /data/local/tmp/hu6g_forwarding_daemon.sh", "")
+            .on_ok("cat <<'HU6G_DAEMON_EOF' > /data/local/tmp/hu6g_forwarding_daemon.sh", "")
             .on_ok("iw dev swlan0 info 2>/dev/null", "Interface swlan0\n\ttype AP\n\tchannel 5 (5975 MHz), width: 320 MHz, center1: 6105 MHz\n");
 
         let profile = RadioProfile {
@@ -1500,7 +1504,7 @@ Wiphy phy2
             .on_ok("PHY=$(iw dev wlan0 info", "phy0\n")
             .on_ok("iw phy \"phy0\" interface add swlan0 type __ap", "")
             .on_ok("test -e /sys/class/net/swlan0", "")
-            .on_ok("cat <<'EOF' > /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf", "")
+            .on_ok("cat <<'HU6G_CONF_EOF' > /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf", "")
             .on_ok("/vendor/bin/hw/hostapd -dd", "")
             .on_ok("test -S /data/vendor/wifi/hostapd/global", "")
             .on_ok("/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd -i global ping", "PONG\n")
@@ -1558,5 +1562,50 @@ Wiphy phy2
         assert_eq!(parsed.xid, xid);
         assert_eq!(parsed.chaddr, mac);
         assert_eq!(parsed.requested_ip, None);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn forwarding_daemon_heredoc_roundtrips_without_delimiter_collision_and_passes_sh_syntax() {
+        let tmp = std::env::temp_dir().join(format!("hu6g_daemon_test_{}.sh", std::process::id()));
+        let write_cmd = format!(
+            "cat <<'HU6G_DAEMON_EOF' > '{}'\n{}HU6G_DAEMON_EOF",
+            tmp.display(),
+            FORWARDING_DAEMON_SCRIPT
+        );
+        let out = Command::new("sh")
+            .arg("-c")
+            .arg(&write_cmd)
+            .output()
+            .expect("spawn sh for heredoc write");
+        assert!(
+            out.status.success(),
+            "heredoc write failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let written = std::fs::read_to_string(&tmp).expect("read written daemon script");
+        assert_eq!(written, FORWARDING_DAEMON_SCRIPT);
+
+        let check_daemon = Command::new("sh")
+            .arg("-n")
+            .arg(&tmp)
+            .output()
+            .expect("spawn sh -n on daemon script");
+        let _ = std::fs::remove_file(&tmp);
+        assert!(
+            check_daemon.status.success(),
+            "daemon script syntax error: {}",
+            String::from_utf8_lossy(&check_daemon.stderr)
+        );
+
+        let check_reload = Command::new("sh")
+            .args(["-n", "-c", QCOM_DRIVER_RELOAD_BODY])
+            .output()
+            .expect("spawn sh -n on driver reload body");
+        assert!(
+            check_reload.status.success(),
+            "reload script syntax error: {}",
+            String::from_utf8_lossy(&check_reload.stderr)
+        );
     }
 }
