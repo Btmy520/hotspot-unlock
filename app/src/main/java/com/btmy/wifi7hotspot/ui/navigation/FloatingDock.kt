@@ -113,11 +113,12 @@ internal enum class DockDestination(val label: Int) {
     Settings(R.string.ui_dock_advanced),
 }
 
-/** Classic bottom navigation dock composed of 3 independent MD3E pill buttons.
- * - At rest (and after [NavLabelAutoHideDelayMs] = 2.2s): renders 3 pure circular icon buttons.
- * - On page selection / swipe / tap: the selected button smoothly expands to the right to display
- *   its localized description beside the icon, then auto-collapses back to 3 pure buttons after 2.2s
- *   with critically-damped zero-twitch physics.
+/** Classic MD3E unified capsule dock (`联合胶囊`) containing 3 horizontal tab buttons.
+ * - At rest (and after [NavLabelAutoHideDelayMs] = 2.2s): displays 3 pure icon buttons inside the
+ *   unified stadium capsule.
+ * - On page selection / swipe / tap: the sliding `primaryContainer` pill glides to the active
+ *   button while expanding horizontally to reveal the page description to the right of its icon,
+ *   then smoothly collapses back to 3 pure icon buttons after 2.2s with zero twitch.
  */
 @Composable
 internal fun FloatingDock(
@@ -133,9 +134,15 @@ internal fun FloatingDock(
         FocusHoverIndication(
             stateLayerColor = stateLayerColor,
             focusOutlineColor = focusOutlineColor,
-            shape = AppPillShape,
+            shape = BrandShapes.dockIndicator,
         )
     }
+    val indicatorColor = MaterialTheme.colorScheme.primaryContainer
+    val positionState = animateFloatAsState(
+        targetValue = selected.ordinal.toFloat(),
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "Dock selection slide",
+    )
     var revealGeneration by remember { mutableIntStateOf(1) }
     var showActiveLabel by remember { mutableStateOf(true) }
     LaunchedEffect(revealGeneration, externalRevealKey) {
@@ -145,139 +152,168 @@ internal fun FloatingDock(
     }
 
     val largeFont = LocalDensity.current.fontScale >= DockLargeFontThreshold
-    val expandSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-    // Critically-damped MD3E effects spring (dampingRatio = 1.0) on collapse prevents negative
-    // undershoot rebound at 0, ensuring zero icon or button twitch when returning to 3 pure buttons.
-    val collapseSpec = if (reducedMotion) {
+    val tabHeight = if (largeFont) 62.dp else 56.dp
+    // Critically-damped MD3E effects spring (dampingRatio = 1.0) prevents negative undershoot
+    // rebound at 0, eliminating any end-of-animation icon twitch when returning to 3 pure buttons.
+    val labelProgressSpec = if (reducedMotion) {
         MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     } else {
         MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     }
     val colorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
-    val idleBorderBaseColor = MaterialTheme.colorScheme.outlineVariant
 
-    BoxWithConstraints(
-        modifier = modifier.height(ClassicDockSlotHeight),
-        contentAlignment = Alignment.CenterStart,
+    val destinations = DockDestination.entries
+    val progressStates = destinations.map { destination ->
+        val labelVisible = selected == destination && showActiveLabel
+        animateFloatAsState(
+            targetValue = if (labelVisible) 1f else 0f,
+            animationSpec = labelProgressSpec,
+            label = "Dock right label progress",
+        )
+    }
+
+    Surface(
+        modifier = modifier,
+        shape = AppPillShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        shadowElevation = 3.dp,
     ) {
-        val compact = maxWidth < 236.dp
-        val gap = if (compact) 6.dp else 8.dp
-        val buttonSize = when {
-            compact -> 50.dp
-            largeFont -> 60.dp
-            else -> 56.dp
-        }
-        val maxActiveButtonWidth = (maxWidth - buttonSize * 2 - gap * 2).coerceAtLeast(buttonSize)
-        val labelStyle = if (compact) {
-            MaterialTheme.typography.labelMedium
-        } else {
-            MaterialTheme.typography.labelLarge
-        }
-
-        Row(
-            modifier = Modifier.selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(gap),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            DockDestination.entries.forEach { destination ->
-                val active = selected == destination
-                val labelVisible = active && showActiveLabel
-                val labelText = stringResource(destination.label)
-                val labelProgressState = animateFloatAsState(
-                    targetValue = if (labelVisible) 1f else 0f,
-                    animationSpec = if (labelVisible) expandSpec else collapseSpec,
-                    label = "Classic dock button expand",
-                )
-                val activeToneProgressState = animateFloatAsState(
-                    targetValue = if (active) 1f else 0f,
-                    animationSpec = collapseSpec,
-                    label = "Classic dock button border fade",
-                )
-                val containerColorState = animateColorAsState(
-                    targetValue = if (active) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surfaceContainerHighest,
-                    animationSpec = colorSpec,
-                    label = "Classic dock button container",
-                )
-                val contentColor by animateColorAsState(
-                    targetValue = if (active) MaterialTheme.colorScheme.onPrimaryContainer
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    animationSpec = colorSpec,
-                    label = "Classic dock button content",
-                )
-
-                ClassicDockPillButton(
-                    icon = dockIcons.getValue(destination),
-                    labelText = labelText,
-                    labelStyle = labelStyle,
-                    contentColor = contentColor,
-                    baseSize = buttonSize,
-                    maxExpandedWidth = maxActiveButtonWidth,
-                    labelVisible = labelVisible,
-                    progressProvider = { labelProgressState.value },
-                    modifier = Modifier
-                        .shadow(elevation = 3.dp, shape = AppPillShape)
-                        .drawBehind {
-                            val radius = size.height * 0.5f
-                            val cr = CornerRadius(radius, radius)
-                            drawRoundRect(
-                                color = containerColorState.value,
-                                cornerRadius = cr,
-                            )
-                            val borderAlpha = 0.35f * (1f - activeToneProgressState.value.coerceIn(0f, 1f))
-                            if (borderAlpha > 0.01f) {
-                                val strokePx = 1.dp.toPx()
-                                val halfStroke = strokePx * 0.5f
-                                drawRoundRect(
-                                    color = idleBorderBaseColor.copy(alpha = borderAlpha),
-                                    topLeft = Offset(halfStroke, halfStroke),
-                                    size = Size(
-                                        (size.width - strokePx).coerceAtLeast(0f),
-                                        (size.height - strokePx).coerceAtLeast(0f),
-                                    ),
-                                    cornerRadius = CornerRadius(
-                                        (radius - halfStroke).coerceAtLeast(0f),
-                                        (radius - halfStroke).coerceAtLeast(0f),
-                                    ),
-                                    style = Stroke(width = strokePx),
-                                )
-                            }
+        val gap = 4.dp
+        BoxWithConstraints(
+            Modifier
+                .padding(6.dp)
+                .drawBehind {
+                    val count = destinations.size
+                    val gapPx = gap.toPx()
+                    val usableW = (size.width - gapPx * (count - 1)).coerceAtLeast(0f)
+                    val weights = FloatArray(count) { idx ->
+                        1f + ActiveTabExtraWeight * progressStates[idx].value.coerceIn(0f, 1f)
+                    }
+                    val weightSum = weights.sum().coerceAtLeast(1f)
+                    val widths = FloatArray(count) { idx -> usableW * (weights[idx] / weightSum) }
+                    val lefts = FloatArray(count)
+                    if (layoutDirection == LayoutDirection.Rtl) {
+                        var cursor = 0f
+                        for (idx in count - 1 downTo 0) {
+                            lefts[idx] = cursor
+                            cursor += widths[idx] + gapPx
                         }
-                        .clip(AppPillShape)
-                        .selectable(
-                            selected = active,
-                            role = Role.Tab,
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = focusHoverIndication,
-                            onClick = {
-                                revealGeneration++
-                                onSelect(destination)
-                            },
-                        ),
-                )
+                    } else {
+                        var cursor = 0f
+                        for (idx in 0 until count) {
+                            lefts[idx] = cursor
+                            cursor += widths[idx] + gapPx
+                        }
+                    }
+                    val pos = positionState.value
+                    val seg = if (pos <= 1f) 0 else 1
+                    val frac = pos - seg.toFloat()
+                    val rawLeft = lefts[seg] + (lefts[seg + 1] - lefts[seg]) * frac
+                    val rawWidth = widths[seg] + (widths[seg + 1] - widths[seg]) * frac
+                    val clampedW = rawWidth.coerceIn(0f, size.width)
+                    val clampedX = rawLeft.coerceIn(0f, (size.width - clampedW).coerceAtLeast(0f))
+                    val radius = size.height * 0.5f
+                    drawRoundRect(
+                        color = indicatorColor,
+                        topLeft = Offset(clampedX, 0f),
+                        size = Size(clampedW, size.height),
+                        cornerRadius = CornerRadius(radius, radius),
+                    )
+                },
+        ) {
+            val labelStyle = if (maxWidth >= 272.dp) {
+                MaterialTheme.typography.labelLarge
+            } else {
+                MaterialTheme.typography.labelMedium
+            }
+            Layout(
+                modifier = Modifier.fillMaxWidth().selectableGroup(),
+                content = {
+                    destinations.forEachIndexed { idx, destination ->
+                        val active = selected == destination
+                        val labelVisible = active && showActiveLabel
+                        val labelText = stringResource(destination.label)
+                        val progressState = progressStates[idx]
+                        val contentColor by animateColorAsState(
+                            targetValue = if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            animationSpec = colorSpec,
+                            label = "Dock content color",
+                        )
+                        HorizontalDockTabItem(
+                            icon = dockIcons.getValue(destination),
+                            labelText = labelText,
+                            labelStyle = labelStyle,
+                            contentColor = contentColor,
+                            labelVisible = labelVisible,
+                            progressProvider = { progressState.value },
+                            modifier = Modifier
+                                .height(tabHeight)
+                                .clip(BrandShapes.dockIndicator)
+                                .selectable(
+                                    selected = active,
+                                    role = Role.Tab,
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = focusHoverIndication,
+                                    onClick = {
+                                        revealGeneration++
+                                        onSelect(destination)
+                                    },
+                                )
+                                .padding(horizontal = 8.dp),
+                        )
+                    }
+                },
+            ) { measurables, constraints ->
+                val count = measurables.size
+                val totalW = constraints.maxWidth
+                val gapPx = gap.roundToPx()
+                val usableW = (totalW - gapPx * (count - 1)).coerceAtLeast(0)
+                val weights = FloatArray(count) { idx ->
+                    1f + ActiveTabExtraWeight * progressStates[idx].value.coerceIn(0f, 1f)
+                }
+                val weightSum = weights.sum().coerceAtLeast(1f)
+                var allocated = 0
+                val itemWidths = IntArray(count) { idx ->
+                    if (idx == count - 1) {
+                        (usableW - allocated).coerceAtLeast(0)
+                    } else {
+                        val w = (usableW * (weights[idx] / weightSum)).roundToInt()
+                        allocated += w
+                        w
+                    }
+                }
+                val placeables = measurables.mapIndexed { idx, measurable ->
+                    val w = itemWidths[idx]
+                    measurable.measure(Constraints.fixedWidth(w))
+                }
+                val height = placeables.maxOfOrNull { it.height } ?: 0
+                layout(totalW, height) {
+                    var cursorX = 0
+                    placeables.forEach { placeable ->
+                        placeable.placeRelative(cursorX, (height - placeable.height) / 2)
+                        cursorX += placeable.width + gapPx
+                    }
+                }
             }
         }
     }
 }
 
-/** Single standalone MD3E pill button that rests as a pure [baseSize] x [baseSize] icon button and
- * expands horizontally to the right (`[ Icon + Label ]`) when selected, collapsing back to a pure
- * icon button after 2.2s with invariant `iconX` (zero icon displacement or end-of-animation twitch).
- */
+/** Zero-twitch horizontal [Icon + right-side auto-hiding Label] item inside the unified capsule. */
 @Composable
-private fun ClassicDockPillButton(
+private fun HorizontalDockTabItem(
     icon: ImageVector,
     labelText: String,
     labelStyle: androidx.compose.ui.text.TextStyle,
     contentColor: Color,
-    baseSize: androidx.compose.ui.unit.Dp,
-    maxExpandedWidth: androidx.compose.ui.unit.Dp,
     labelVisible: Boolean,
     progressProvider: () -> Float,
     modifier: Modifier = Modifier,
 ) {
-    val rawP = progressProvider()
-    val composeLabel = labelVisible || rawP > 0.002f
+    val p = progressProvider().coerceIn(0f, 1f)
+    val composeLabel = labelVisible || p > 0.002f
     Layout(
         modifier = modifier,
         content = {
@@ -285,7 +321,14 @@ private fun ClassicDockPillButton(
                 imageVector = icon,
                 contentDescription = if (composeLabel) null else labelText,
                 tint = contentColor,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier
+                    .size(24.dp)
+                    .graphicsLayer {
+                        val curP = progressProvider().coerceIn(0f, 1f)
+                        val scale = 1f - 0.0833f * curP
+                        scaleX = scale
+                        scaleY = scale
+                    },
             )
             if (composeLabel) {
                 Text(
@@ -296,43 +339,37 @@ private fun ClassicDockPillButton(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.graphicsLayer {
-                        val clamped = progressProvider().coerceIn(0f, 1f)
-                        alpha = ((clamped - 0.18f) / 0.82f).coerceIn(0f, 1f)
-                        val scale = 0.92f + 0.08f * clamped
-                        scaleX = scale
-                        scaleY = scale
+                        val curP = progressProvider().coerceIn(0f, 1f)
+                        alpha = ((curP - 0.15f) / 0.85f).coerceIn(0f, 1f)
                     },
                 )
             }
         },
     ) { measurables, constraints ->
-        val curP = progressProvider().coerceAtLeast(0f)
-        val basePx = baseSize.roundToPx().coerceIn(constraints.minWidth, constraints.maxWidth)
-        val maxW = maxExpandedWidth.roundToPx().coerceIn(basePx, constraints.maxWidth)
-        val height = baseSize.roundToPx().coerceIn(constraints.minHeight, constraints.maxHeight)
-
+        val curP = progressProvider().coerceIn(0f, 1f)
         val iconPlaceable = measurables[0].measure(Constraints())
         val gapPx = ClassicDockIconLabelGap.toPx()
-        // Because basePx = leadingPad + iconW + trailingPad (e.g. 16 + 24 + 16 = 56dp), adding
-        // (gapPx + textW) preserves identical leading and trailing stadium padding at p = 1f!
-        val maxTextW = (maxW - basePx - gapPx.roundToInt()).coerceAtLeast(0)
+        val maxTextW = (constraints.maxWidth - iconPlaceable.width - gapPx.roundToInt()).coerceAtLeast(0)
         val textPlaceable = if (measurables.size > 1 && maxTextW > 0) {
             measurables[1].measure(Constraints(maxWidth = maxTextW))
         } else {
             null
         }
 
-        val extraAtFull = if (textPlaceable != null) gapPx + textPlaceable.width else 0f
-        val extraW = (extraAtFull * curP).roundToInt().coerceAtLeast(0)
-        val width = (basePx + extraW).coerceIn(basePx, maxW)
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val visualIconW = iconPlaceable.width * (1f - 0.0833f * curP)
+        val textSpanW = if (textPlaceable != null) (gapPx + textPlaceable.width) * curP else 0f
+        val groupW = visualIconW + textSpanW
+        val groupStart = (width - groupW) * 0.5f
 
-        val iconX = (basePx - iconPlaceable.width) / 2
+        val iconX = (groupStart + visualIconW * 0.5f - iconPlaceable.width * 0.5f).roundToInt()
         val iconY = (height - iconPlaceable.height) / 2
 
         layout(width, height) {
             iconPlaceable.placeRelative(iconX, iconY)
             if (textPlaceable != null && curP > 0.002f) {
-                val textX = iconX + iconPlaceable.width + gapPx.roundToInt()
+                val textX = (groupStart + visualIconW + gapPx * curP).roundToInt()
                 val textY = (height - textPlaceable.height) / 2
                 textPlaceable.placeRelative(textX, textY)
             }
@@ -340,8 +377,8 @@ private fun ClassicDockPillButton(
     }
 }
 
-private val ClassicDockSlotHeight = 68.dp
-private val ClassicDockIconLabelGap = 8.dp
+private const val ActiveTabExtraWeight = 0.65f
+private val ClassicDockIconLabelGap = 7.dp
 
 /**Adaptive vertical Navigation Rail paired with FloatingDock for Medium (foldables) and
  * Expanded (tablets) width classes. Shows icon-only on inactive tabs and smoothly reveals the
