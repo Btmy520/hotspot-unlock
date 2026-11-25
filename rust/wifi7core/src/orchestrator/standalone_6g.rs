@@ -895,44 +895,47 @@ DHCP_PID=""
 TICK=0
 
 while true; do
-    read -r FWD < /proc/sys/net/ipv4/ip_forward 2>/dev/null || FWD=""
-    [ "$FWD" = "1" ] || echo 1 > /proc/sys/net/ipv4/ip_forward
+  read -r FWD < /proc/sys/net/ipv4/ip_forward 2>/dev/null || FWD=""
+  [ "$FWD" = "1" ] || echo 1 > /proc/sys/net/ipv4/ip_forward
 
-    RT=$(ip route show table all 2>/dev/null | awk '/default via/ && !/swlan0/ { if ($0 ~ /rmnet/) { print $5" "$7; found=1; exit } if (!fb) { fb=$5" "$7 } } END { if (!found && fb) print fb }')
-    UPSTREAM=${RT%% *}
-    TABLE=${RT#* }
-    [ "$TABLE" = "$RT" ] && TABLE=""
-    [ -n "$UPSTREAM" ] || UPSTREAM="rmnet_data3"
-    [ -n "$TABLE" ] || TABLE="1030"
+  RT=$({ ip route get 223.5.5.5; ip route show table all; } 2>/dev/null | awk '!/swlan0| dev lo/&&(/^223\.5\.5\.5 /||/^default via /){d="";t="";for(i=1;i<NF;i++){if($i=="dev")d=$(i+1);if($i=="table")t=$(i+1)}if(d&&t){print d" "t;exit}if(d&&!fd)fd=d}END{if(fd)print fd" main"}')
+  UPSTREAM=${RT%% *}
+  TABLE=${RT#* }
+  [ "$TABLE" = "$RT" ] && TABLE=""
+  [ -n "$UPSTREAM" ] || UPSTREAM="rmnet_data3"
+  [ -n "$TABLE" ] || TABLE="1030"
 
-    KEY="$UPSTREAM|$TABLE"
-    if [ "$KEY" != "$LAST_KEY" ] || [ "$TICK" -eq 0 ]; then
-        iptables -t nat -C POSTROUTING -s 192.168.60.0/24 -o "$UPSTREAM" -j MASQUERADE 2>/dev/null || \
-            iptables -t nat -I POSTROUTING -s 192.168.60.0/24 -o "$UPSTREAM" -j MASQUERADE
-        iptables -C FORWARD -i swlan0 -o "$UPSTREAM" -j ACCEPT 2>/dev/null || \
-            iptables -I FORWARD -i swlan0 -o "$UPSTREAM" -j ACCEPT
-        iptables -C FORWARD -i "$UPSTREAM" -o swlan0 -m state --state RELATED,ESTABLISHED -j ACCEPT 2>/dev/null || \
-            iptables -I FORWARD -i "$UPSTREAM" -o swlan0 -m state --state RELATED,ESTABLISHED -j ACCEPT
-        iptables -t mangle -C FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null || \
-            iptables -t mangle -I FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
-        iptables -C INPUT -i swlan0 -j ACCEPT 2>/dev/null || iptables -I INPUT 1 -i swlan0 -j ACCEPT
-        iptables -C OUTPUT -o swlan0 -j ACCEPT 2>/dev/null || iptables -I OUTPUT 1 -o swlan0 -j ACCEPT
-        RULES=$(ip rule show 2>/dev/null)
-        case "$RULES" in *"from 192.168.60.0/24 lookup $TABLE"*) ;; *) ip rule add from 192.168.60.0/24 lookup "$TABLE" pref 101 2>/dev/null ;; esac
-        case "$RULES" in *"to 192.168.60.0/24 lookup main"*) ;; *) ip rule add to 192.168.60.0/24 lookup main pref 90 2>/dev/null ;; esac
-        LAST_KEY="$KEY"
+  KEY="$UPSTREAM|$TABLE"
+  if [ "$KEY" != "$LAST_KEY" ] || [ "$TICK" -eq 0 ]; then
+    if [ "$KEY" != "$LAST_KEY" ]; then
+      while ip rule del from 192.168.60.0/24 pref 101 2>/dev/null; do :; done
     fi
+    iptables -t nat -C POSTROUTING -s 192.168.60.0/24 -o "$UPSTREAM" -j MASQUERADE 2>/dev/null || \
+      iptables -t nat -I POSTROUTING -s 192.168.60.0/24 -o "$UPSTREAM" -j MASQUERADE
+    iptables -C FORWARD -i swlan0 -o "$UPSTREAM" -j ACCEPT 2>/dev/null || \
+      iptables -I FORWARD -i swlan0 -o "$UPSTREAM" -j ACCEPT
+    iptables -C FORWARD -i "$UPSTREAM" -o swlan0 -m state --state RELATED,ESTABLISHED -j ACCEPT 2>/dev/null || \
+      iptables -I FORWARD -i "$UPSTREAM" -o swlan0 -m state --state RELATED,ESTABLISHED -j ACCEPT
+    iptables -t mangle -C FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null || \
+      iptables -t mangle -I FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+    iptables -C INPUT -i swlan0 -j ACCEPT 2>/dev/null || iptables -I INPUT 1 -i swlan0 -j ACCEPT
+    iptables -C OUTPUT -o swlan0 -j ACCEPT 2>/dev/null || iptables -I OUTPUT 1 -o swlan0 -j ACCEPT
+    RULES=$(ip rule show 2>/dev/null)
+    case "$RULES" in *"from 192.168.60.0/24 lookup $TABLE"*) ;; *) ip rule add from 192.168.60.0/24 lookup "$TABLE" pref 101 2>/dev/null ;; esac
+    case "$RULES" in *"to 192.168.60.0/24 lookup main"*) ;; *) ip rule add to 192.168.60.0/24 lookup main pref 90 2>/dev/null ;; esac
+    LAST_KEY="$KEY"
+  fi
 
-    if [ -z "$DHCP_PID" ] || [ ! -d "/proc/$DHCP_PID" ]; then
-        if ! pgrep -f "wifi7core dhcp-server" >/dev/null 2>&1; then
-            /data/local/tmp/wifi7core dhcp-server --iface swlan0 >/data/local/tmp/wifi7core_dhcp.log 2>&1 < /dev/null &
-            DHCP_PID=$!
-        fi
+  if [ -z "$DHCP_PID" ] || [ ! -d "/proc/$DHCP_PID" ]; then
+    if ! pgrep -f "wifi7core dhcp-server" >/dev/null 2>&1; then
+      /data/local/tmp/wifi7core dhcp-server --iface swlan0 >/data/local/tmp/wifi7core_dhcp.log 2>&1 < /dev/null &
+      DHCP_PID=$!
     fi
+  fi
 
-    TICK=$(( (TICK + 1) % 6 ))
-    [ "$TICK" -eq 0 ] && ping -I "$UPSTREAM" -c 1 -W 1 223.5.5.5 >/dev/null 2>&1
-    sleep 5
+  TICK=$(( (TICK + 1) % 6 ))
+  [ "$TICK" -eq 0 ] && ping -I "$UPSTREAM" -c 1 -W 1 223.5.5.5 >/dev/null 2>&1
+  sleep 5
 done
 "#;
 

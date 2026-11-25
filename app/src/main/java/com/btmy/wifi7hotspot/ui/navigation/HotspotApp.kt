@@ -133,6 +133,8 @@ data class HotspotLiveBindings(
     val showSixGhzRootDialog: Boolean,
     val regulatoryState: RegulatoryDomainState? = null,
     val autoUnlockRegdomOnLaunch: Boolean = false,
+    val bypassStaApConcurrency: Boolean = false,
+    val concurrencyBypassBusy: Boolean = false,
     val snackbarMessage: String?,
     val snackbarVersion: Int,
     val onToggleHotspot: (RadioDraftState) -> Unit,
@@ -144,6 +146,7 @@ data class HotspotLiveBindings(
     val onUnlockClientSixGhz: () -> Unit = {},
     val onRestoreDefaultRegdom: () -> Unit = {},
     val onAutoUnlockRegdomChange: (Boolean) -> Unit = {},
+    val onBypassStaApConcurrencyChange: (Boolean) -> Unit = {},
     val onBlockedSixGhz: () -> Unit,
     val onDismissSixGhzDialog: () -> Unit,
     val onDraftChanged: (RadioDraftState) -> Unit,
@@ -185,17 +188,14 @@ fun HotspotApp(
         mutableStateOf(initialPersistedDraft)
     }
     var restartHotspotOnSave by rememberSaveable { mutableStateOf(initialRestartOnSave) }
+    var previewBypassConcurrency by rememberSaveable { mutableStateOf(false) }
     var layoutModeKey by rememberSaveable { mutableStateOf(initialLayoutMode.key) }
     var dockStyleKey by rememberSaveable { mutableStateOf(initialDockStyle.key) }
-    var quickLayoutExpanded by rememberSaveable { mutableStateOf(false) }
     val activeLayoutMode = UiLayoutMode.fromKey(layoutModeKey)
     val activeDockStyle = UiDockStyle.fromKey(dockStyleKey)
     val reducedMotion = AppTheme.reducedMotion
     fun selectLayoutMode(mode: UiLayoutMode) {
         layoutModeKey = mode.key
-        if (mode == UiLayoutMode.AUTO) {
-            quickLayoutExpanded = false
-        }
         if (liveBindings != null && !inspectionMode) {
             RadioDraftStore.saveUiLayoutMode(context, mode)
         }
@@ -556,6 +556,15 @@ fun HotspotApp(
                             onAutoUnlockRegdomChange = { enabled ->
                                 liveBindings?.onAutoUnlockRegdomChange?.invoke(enabled)
                             },
+                            bypassStaApConcurrency = liveBindings?.bypassStaApConcurrency ?: previewBypassConcurrency,
+                            concurrencyBypassBusy = liveBindings?.concurrencyBypassBusy ?: false,
+                            onBypassStaApConcurrencyChange = { enabled ->
+                                if (liveBindings != null) {
+                                    liveBindings.onBypassStaApConcurrencyChange(enabled)
+                                } else {
+                                    previewBypassConcurrency = enabled
+                                }
+                            },
                         )
                     }
                 }
@@ -563,21 +572,7 @@ fun HotspotApp(
         }
     }
 
-    // Native 1:1 quick layout switcher header sits above the scaled preview viewport so even
-    // when previewing 1120dp Tablet mode on a slab phone, switching back stays finger-friendly.
     Column(modifier.fillMaxSize()) {
-        LayoutQuickSwitchBar(
-            activeMode = activeLayoutMode,
-            activeDockStyle = activeDockStyle,
-            expanded = quickLayoutExpanded || activeLayoutMode != UiLayoutMode.AUTO,
-            onExpand = { quickLayoutExpanded = true },
-            onSelectMode = ::selectLayoutMode,
-            onToggleDockStyle = {
-                selectDockStyle(
-                    if (activeDockStyle == UiDockStyle.ARC) UiDockStyle.CLASSIC else UiDockStyle.ARC,
-                )
-            },
-        )
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val realDensity = LocalDensity.current
             val previewScale = AppSpacing.previewDensityScale(maxWidth, activeLayoutMode)
@@ -842,97 +837,6 @@ fun HotspotApp(
                     }
                 },
             )
-        }
-    }
-}
-
-@Composable
-private fun LayoutQuickSwitchBar(
-    activeMode: UiLayoutMode,
-    activeDockStyle: UiDockStyle,
-    expanded: Boolean,
-    onExpand: () -> Unit,
-    onSelectMode: (UiLayoutMode) -> Unit,
-    onToggleDockStyle: () -> Unit,
-) {
-    FlowRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = AppSpacing.page, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, if (expanded) Alignment.CenterHorizontally else Alignment.End),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Surface(
-            onClick = onToggleDockStyle,
-            shape = AppPillShape,
-            color = if (activeDockStyle == UiDockStyle.ARC) MaterialTheme.colorScheme.secondaryContainer
-            else MaterialTheme.colorScheme.surfaceContainerHighest,
-            contentColor = if (activeDockStyle == UiDockStyle.ARC) MaterialTheme.colorScheme.onSecondaryContainer
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-        ) {
-            Text(
-                stringResource(
-                    R.string.ui_dock_style_quick_chip,
-                    stringResource(uiDockStyleLabelRes(activeDockStyle)),
-                ),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-        }
-        if (!expanded) {
-            Surface(
-                onClick = onExpand,
-                shape = AppPillShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-            ) {
-                Text(
-                    stringResource(
-                        R.string.ui_layout_quick_chip,
-                        stringResource(uiLayoutModeLabelRes(activeMode)),
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                )
-            }
-        } else {
-            Surface(
-                shape = AppPillShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    UiLayoutMode.entries.forEach { mode ->
-                        val selected = mode == activeMode
-                        Surface(
-                            onClick = { onSelectMode(mode) },
-                            shape = AppPillShape,
-                            color = if (selected) MaterialTheme.colorScheme.primary
-                            else Color.Transparent,
-                            contentColor = if (selected) MaterialTheme.colorScheme.onPrimary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        ) {
-                            Text(
-                                stringResource(uiLayoutModeLabelRes(mode)),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 }

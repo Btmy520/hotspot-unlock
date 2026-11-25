@@ -726,6 +726,9 @@ fun SettingsScreen(
     onUnlockClientSixGhz: () -> Unit = {},
     onRestoreDefaultRegdom: () -> Unit = {},
     onAutoUnlockRegdomChange: (Boolean) -> Unit = {},
+    bypassStaApConcurrency: Boolean = false,
+    concurrencyBypassBusy: Boolean = false,
+    onBypassStaApConcurrencyChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val inspectionMode = LocalInspectionMode.current
@@ -875,7 +878,38 @@ fun SettingsScreen(
                 supportingText = stringResource(R.string.ui_regdom_auto_launch_hint),
                 checked = autoUnlockRegdomOnLaunch,
                 onCheckedChange = { checked ->
-                    if (controlsEnabled && !regdomBusy) onAutoUnlockRegdomChange(checked)
+                    if (controlsEnabled && !regdomBusy && !concurrencyBypassBusy) {
+                        onAutoUnlockRegdomChange(checked)
+                    }
+                },
+            )
+        }
+    }
+    val bypassLiveInMemory = regulatoryState?.concurrencyBypassActive == true ||
+        (inspectionMode && bypassStaApConcurrency && rootReady)
+    val concurrencyBypassCard: @Composable () -> Unit = {
+        SectionCard(title = stringResource(R.string.ui_concurrency_bypass_card_title)) {
+            val bypassStatusText = when {
+                concurrencyBypassBusy -> stringResource(R.string.ui_concurrency_bypass_status_busy)
+                !rootReady -> stringResource(R.string.ui_concurrency_bypass_status_need_root)
+                bypassLiveInMemory -> stringResource(R.string.ui_concurrency_bypass_status_active)
+                bypassStaApConcurrency -> stringResource(R.string.ui_concurrency_bypass_status_armed)
+                else -> stringResource(R.string.ui_concurrency_bypass_status_default)
+            }
+            Text(
+                bypassStatusText,
+                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                color = if (bypassLiveInMemory && rootReady) AppTheme.statusColors.success
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SettingsSwitchRow(
+                title = stringResource(R.string.ui_concurrency_bypass_switch_title),
+                supportingText = stringResource(R.string.ui_concurrency_bypass_switch_hint),
+                checked = bypassStaApConcurrency && rootReady,
+                onCheckedChange = { checked ->
+                    if (controlsEnabled && !concurrencyBypassBusy && !regdomBusy) {
+                        onBypassStaApConcurrencyChange(checked)
+                    }
                 },
             )
         }
@@ -933,6 +967,7 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
                     ) {
                         regdomCard()
+                        concurrencyBypassCard()
                         radioAdvancedCard(Modifier.fillMaxWidth())
                     }
                 }
@@ -945,6 +980,7 @@ fun SettingsScreen(
                     languageCard()
                     privilegeCard()
                     regdomCard()
+                    concurrencyBypassCard()
                     radioAdvancedCard(Modifier.fillMaxWidth())
                 }
             }

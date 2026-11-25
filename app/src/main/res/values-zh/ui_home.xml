@@ -102,4 +102,15 @@
     <string name="ui_regdom_snack_still_locked">已执行监管区切换（%1$s），但驱动仍未报告可用 6 GHz 信道</string>
     <string name="ui_regdom_snack_restored">已恢复系统默认 Wi-Fi 监管区（%1$s）</string>
     <string name="ui_regdom_snack_failed">修改 Wi-Fi 监管区失败</string>
+    <string name="ui_concurrency_bypass_card_title">STA+AP 并发限制绕过（Root 实验）</string>
+    <string name="ui_concurrency_bypass_status_active">已在内存生效 · SCC=0（解除同信道强制）· SBS=1 · 屏蔽 11d</string>
+    <string name="ui_concurrency_bypass_status_armed">已开启 · 将在下次启动热点时自动于内存加载生效</string>
+    <string name="ui_concurrency_bypass_status_default">原厂默认策略 · SCC=3（连 Wi-Fi 时驱动可能限制频宽或改信道）</string>
+    <string name="ui_concurrency_bypass_status_busy">正在以临时内存参数重载驱动并重连 Wi-Fi（约需数秒）…</string>
+    <string name="ui_concurrency_bypass_status_need_root">请先切换并验证 Root 权限，方可修改驱动并发策略</string>
+    <string name="ui_concurrency_bypass_switch_title">尝试绕过驱动 STA+AP 并发策略</string>
+    <string name="ui_concurrency_bypass_switch_hint">通过内存 tmpfs 临时注入 gWlanMccToSccSwitchMode=0、enable_sbs=1 与 g11dSupportEnabled=0，支持手机连 Wi-Fi（推荐 2.4G 或跨子频段）同时开启高速热点中继；不修改系统分区，关闭开关或重启即完全还原</string>
+    <string name="ui_concurrency_bypass_snack_enabled">已在内存启用 STA+AP 并发绕过（SCC=0 · SBS=1 · 屏蔽 11d）</string>
+    <string name="ui_concurrency_bypass_snack_restored">已恢复原厂默认 STA+AP 并发策略（SCC=3）</string>
+    <string name="ui_concurrency_bypass_snack_failed">重载驱动并发策略失败，请检查 Root 权限后重试</string>
 </resources>

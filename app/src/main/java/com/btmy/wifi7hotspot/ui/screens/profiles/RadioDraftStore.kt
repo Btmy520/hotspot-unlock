@@ -22,6 +22,7 @@ object RadioDraftStore {
     private const val KEY_UI_LAYOUT_MODE = "ui_layout_mode"
     private const val KEY_UI_DOCK_STYLE = "ui_dock_style"
     private const val KEY_AUTO_UNLOCK_6G_REGDOM = "auto_unlock_6g_regdom"
+    private const val KEY_BYPASS_STA_AP_CONCURRENCY = "bypass_sta_ap_concurrency"
 
     fun load(context: Context): RadioDraftState {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -127,6 +128,17 @@ object RadioDraftStore {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_AUTO_UNLOCK_6G_REGDOM, enabled)
+            .apply()
+    }
+
+    fun loadBypassStaApConcurrency(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_BYPASS_STA_AP_CONCURRENCY, false)
+
+    fun saveBypassStaApConcurrency(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_BYPASS_STA_AP_CONCURRENCY, enabled)
             .apply()
     }
 }

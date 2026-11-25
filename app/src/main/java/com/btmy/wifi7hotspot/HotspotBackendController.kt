@@ -54,6 +54,10 @@ internal class HotspotBackendController(private val activity: Activity) {
         private set
     var autoUnlockRegdomOnLaunch by mutableStateOf(RadioDraftStore.loadAutoUnlock6gRegdom(activity))
         private set
+    var bypassStaApConcurrency by mutableStateOf(RadioDraftStore.loadBypassStaApConcurrency(activity))
+        private set
+    var concurrencyBypassBusy by mutableStateOf(false)
+        private set
     var snackbarMessage by mutableStateOf<String?>(null)
         private set
     var snackbarVersion by mutableIntStateOf(0)
@@ -224,6 +228,61 @@ internal class HotspotBackendController(private val activity: Activity) {
         }
     }
 
+    fun updateBypassStaApConcurrency(enabled: Boolean) {
+        val current = ShellUtils.getPrivilegeState()
+        applyPrivilegeState(current)
+        if (!current.canUse6Ghz()) {
+            showSixGhzRootDialog = true
+            return
+        }
+        if (concurrencyBypassBusy || regdomOpInProgress || isBusy()) return
+        bypassStaApConcurrency = enabled
+        RadioDraftStore.saveBypassStaApConcurrency(activity, enabled)
+        concurrencyBypassBusy = true
+        val output = StringBuilder()
+        ShellUtils.runCommand(
+            RegulatoryUnlockHelper.buildSetConcurrencyBypassCommand(enabled),
+            ShellUtils.HOTSPOT_APPLY_TIMEOUT_MS,
+            object : ShellUtils.OutputCallback {
+                override fun onLine(line: String) {
+                    if (output.length < 8192) output.append(line).append('\n')
+                }
+
+                override fun onFinished(exitCode: Int) {
+                    concurrencyBypassBusy = false
+                    if (activity.isDestroyed) return
+                    val parsed = RegulatoryUnlockHelper.parseOutput(output.toString())
+                    if (exitCode == 0 && parsed != null) {
+                        regulatoryState = parsed
+                        channelCache.clear()
+                        channelProfileKey = null
+                        queryChannelOptions(lastDraftBand, lastDraftWidth)
+                        queryStatus()
+                        postFeedback(
+                            activity.getString(
+                                if (enabled) R.string.ui_concurrency_bypass_snack_enabled
+                                else R.string.ui_concurrency_bypass_snack_restored,
+                            ),
+                        )
+                    } else {
+                        postFeedback(activity.getString(R.string.ui_concurrency_bypass_snack_failed))
+                    }
+                }
+
+                override fun onError(error: Throwable) {
+                    concurrencyBypassBusy = false
+                    if (activity.isDestroyed) return
+                    postFeedback(LanguageSettings.errorMessage(activity, error))
+                }
+            },
+        )
+    }
+
+    private fun maybePrependConcurrencyBypass(command: String, privilege: PrivilegeState): String {
+        if (!bypassStaApConcurrency || !privilege.canUse6Ghz()) return command
+        return "${RegulatoryUnlockHelper.buildEnsureConcurrencyBypassBeforeApplyCommand()} && $command"
+    }
+
     fun unlockClientSixGhzRegdom(silent: Boolean = false) {
         val current = ShellUtils.getPrivilegeState()
         applyPrivilegeState(current)
@@ -389,7 +448,7 @@ internal class HotspotBackendController(private val activity: Activity) {
         inFlightApplyDraft = draft
         lastFailedApplyDraft = null
         val lang = if ("zh" == activity.resources.configuration.locales[0].language) "zh" else "en"
-        val command = draft.buildApplyCommand(lang)
+        val command = maybePrependConcurrencyBypass(draft.buildApplyCommand(lang), currentPrivilege)
         ensureDeployedAndRun(command = command, kind = ControlOperationState.Kind.APPLY)
     }
 
@@ -414,11 +473,14 @@ internal class HotspotBackendController(private val activity: Activity) {
         lastFailedApplyDraft = null
         val lang = if ("zh" == activity.resources.configuration.locales[0].language) "zh" else "en"
         val stopCmd = LanguageSettings.coreCommand(activity, "stop")
-        val command = draft.buildRestartRadioCommand(
-            languageCode = lang,
-            currentlyRunning = wasRunning,
-            currentBand = runtimeStatus?.band,
-            stopCommand = stopCmd,
+        val command = maybePrependConcurrencyBypass(
+            draft.buildRestartRadioCommand(
+                languageCode = lang,
+                currentlyRunning = wasRunning,
+                currentBand = runtimeStatus?.band,
+                stopCommand = stopCmd,
+            ),
+            currentPrivilege,
         )
         ensureDeployedAndRun(command = command, kind = ControlOperationState.Kind.APPLY)
     }
@@ -529,6 +591,8 @@ internal class HotspotBackendController(private val activity: Activity) {
             showSixGhzRootDialog = showSixGhzRootDialog,
             regulatoryState = regulatoryState,
             autoUnlockRegdomOnLaunch = autoUnlockRegdomOnLaunch,
+            bypassStaApConcurrency = bypassStaApConcurrency,
+            concurrencyBypassBusy = concurrencyBypassBusy,
             snackbarMessage = snackbarMessage,
             snackbarVersion = snackbarVersion,
             onToggleHotspot = ::onPrimaryHotspotAction,
@@ -540,6 +604,7 @@ internal class HotspotBackendController(private val activity: Activity) {
             onUnlockClientSixGhz = { unlockClientSixGhzRegdom(silent = false) },
             onRestoreDefaultRegdom = ::restoreDefaultRegdom,
             onAutoUnlockRegdomChange = ::setAutoUnlockRegdom,
+            onBypassStaApConcurrencyChange = ::updateBypassStaApConcurrency,
             onBlockedSixGhz = ::onBlockedSixGhz,
             onDismissSixGhzDialog = ::dismissSixGhzDialog,
             onDraftChanged = ::onDraftChanged,
@@ -808,6 +873,7 @@ internal class HotspotBackendController(private val activity: Activity) {
                 regulatoryState = null
                 regdomProbeIdentity = null
                 regdomOpInProgress = false
+                concurrencyBypassBusy = false
             }
         }
     }

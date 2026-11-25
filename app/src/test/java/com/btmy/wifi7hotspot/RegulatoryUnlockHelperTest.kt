@@ -10,7 +10,7 @@ import org.junit.Test
 class RegulatoryUnlockHelperTest {
 
     @Test
-    fun parseOutputReadsUnlockedAndLockedRegdomSnapshots() {
+    fun parseOutputReadsUnlockedLockedAndConcurrencyBypassSnapshots() {
         val unlocked = RegulatoryUnlockHelper.parseOutput(
             "some banner\nREGDOM|US|59|1\n",
         )
@@ -19,14 +19,21 @@ class RegulatoryUnlockHelperTest {
         assertEquals(59, unlocked.sixGhzReadyChannels)
         assertTrue(unlocked.forcedActive)
         assertTrue(unlocked.isSixGhzUnlocked)
+        assertFalse(unlocked.concurrencyBypassActive)
         assertFalse(unlocked.busy)
 
-        val locked = RegulatoryUnlockHelper.parseOutput("REGDOM|CN|0|0")
+        val bypassActive = RegulatoryUnlockHelper.parseOutput("REGDOM|US|59|1|1")
+        assertNotNull(bypassActive)
+        assertTrue(bypassActive!!.concurrencyBypassActive)
+        assertTrue(bypassActive.isSixGhzUnlocked)
+
+        val locked = RegulatoryUnlockHelper.parseOutput("REGDOM|CN|0|0|0")
         assertNotNull(locked)
         assertEquals("CN", locked!!.countryCode)
         assertEquals(0, locked.sixGhzReadyChannels)
         assertFalse(locked.forcedActive)
         assertFalse(locked.isSixGhzUnlocked)
+        assertFalse(locked.concurrencyBypassActive)
 
         val unknownCc = RegulatoryUnlockHelper.parseOutput("REGDOM|UNKNOWN|0|0")
         assertNotNull(unknownCc)
@@ -37,7 +44,7 @@ class RegulatoryUnlockHelperTest {
     }
 
     @Test
-    fun unlockAndRestoreCommandsIncludeNonPersistentSafetyAndScanTrigger() {
+    fun unlockRestoreAndConcurrencyBypassCommandsPassPosixSyntaxAndSafetyChecks() {
         val unlockCmd = RegulatoryUnlockHelper.buildUnlockClientCommand()
         assertTrue(unlockCmd.contains("cmd wifi force-country-code enabled US"))
         assertTrue(unlockCmd.contains("iw reg set US"))
@@ -49,5 +56,36 @@ class RegulatoryUnlockHelperTest {
         val restoreCmd = RegulatoryUnlockHelper.buildRestoreDefaultCommand()
         assertTrue(restoreCmd.contains("cmd wifi force-country-code disabled"))
         assertTrue(restoreCmd.contains("rm -f \"/dev/.hu6g_reg_client_unlocked\""))
+
+        val bypassEnable = RegulatoryUnlockHelper.buildSetConcurrencyBypassCommand(true)
+        assertTrue(bypassEnable.contains("gWlanMccToSccSwitchMode=0"))
+        assertTrue(bypassEnable.contains("enable_sbs=1"))
+        assertTrue(bypassEnable.contains("g11dSupportEnabled=0"))
+        assertTrue(bypassEnable.contains("/dev/.hu6g_concurrency_bypass_ready"))
+
+        val bypassDisable = RegulatoryUnlockHelper.buildSetConcurrencyBypassCommand(false)
+        assertTrue(bypassDisable.contains("rm -f \"/dev/.hu6g_concurrency_bypass_ready\""))
+
+        val preApplyGuard = RegulatoryUnlockHelper.buildEnsureConcurrencyBypassBeforeApplyCommand()
+        assertTrue(preApplyGuard.startsWith("(") && preApplyGuard.endsWith(")"))
+
+        val shFile = java.io.File("/bin/sh")
+        if (shFile.canExecute()) {
+            listOf(
+                RegulatoryUnlockHelper.buildProbeCommand(),
+                unlockCmd,
+                restoreCmd,
+                bypassEnable,
+                bypassDisable,
+                preApplyGuard,
+            ).forEach { script ->
+                val proc = ProcessBuilder("/bin/sh", "-n", "-c", script)
+                    .redirectErrorStream(true)
+                    .start()
+                val errOut = proc.inputStream.bufferedReader().readText()
+                val rc = proc.waitFor()
+                assertEquals("POSIX syntax check failed: $errOut", 0, rc)
+            }
+        }
     }
 }

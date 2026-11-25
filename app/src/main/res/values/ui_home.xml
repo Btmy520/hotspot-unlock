@@ -102,4 +102,15 @@
     <string name="ui_regdom_snack_still_locked">Applied regulatory command (%1$s), but hardware reported 0 active 6 GHz channels</string>
     <string name="ui_regdom_snack_restored">Restored default Wi-Fi regulatory domain (%1$s)</string>
     <string name="ui_regdom_snack_failed">Failed to modify Wi-Fi regulatory domain</string>
+    <string name="ui_concurrency_bypass_card_title">STA+AP Concurrency Bypass (Root Experimental)</string>
+    <string name="ui_concurrency_bypass_status_active">Active in memory · SCC=0 · SBS=1 · 802.11d ignored</string>
+    <string name="ui_concurrency_bypass_status_armed">Enabled · Will load automatically in memory on next hotspot start</string>
+    <string name="ui_concurrency_bypass_status_default">Stock driver policy · SCC=3 (active Wi-Fi may clamp width or channel)</string>
+    <string name="ui_concurrency_bypass_status_busy">Reloading Wi-Fi driver with temporary in-memory policy…</string>
+    <string name="ui_concurrency_bypass_status_need_root">Verify Root permission first to override driver concurrency policy</string>
+    <string name="ui_concurrency_bypass_switch_title">Bypass driver STA+AP concurrency limits</string>
+    <string name="ui_concurrency_bypass_switch_hint">Temporarily injects gWlanMccToSccSwitchMode=0, enable_sbs=1, and g11dSupportEnabled=0 via tmpfs bind-mount so hotspot relay works while connected to Wi-Fi (best on 2.4 GHz + 5/6 GHz DBS). Never modifies flash partitions; reverts on toggle off or reboot</string>
+    <string name="ui_concurrency_bypass_snack_enabled">Enabled STA+AP concurrency bypass in memory (SCC=0 · SBS=1)</string>
+    <string name="ui_concurrency_bypass_snack_restored">Restored stock STA+AP concurrency policy (SCC=3)</string>
+    <string name="ui_concurrency_bypass_snack_failed">Failed to reload driver concurrency policy</string>
 </resources>
