@@ -113,6 +113,12 @@ internal enum class DockDestination(val label: Int) {
     Settings(R.string.ui_dock_advanced),
 }
 
+/** Classic bottom navigation dock composed of 3 independent MD3E pill buttons.
+ * - At rest (and after [NavLabelAutoHideDelayMs] = 2.2s): renders 3 pure circular icon buttons.
+ * - On page selection / swipe / tap: the selected button smoothly expands to the right to display
+ *   its localized description beside the icon, then auto-collapses back to 3 pure buttons after 2.2s
+ *   with critically-damped zero-twitch physics.
+ */
 @Composable
 internal fun FloatingDock(
     selected: DockDestination,
@@ -120,23 +126,16 @@ internal fun FloatingDock(
     modifier: Modifier = Modifier,
     externalRevealKey: Int = 0,
 ) {
+    val reducedMotion = AppTheme.reducedMotion
     val stateLayerColor = MaterialTheme.colorScheme.onSurface
     val focusOutlineColor = MaterialTheme.colorScheme.secondary
     val focusHoverIndication = remember(stateLayerColor, focusOutlineColor) {
         FocusHoverIndication(
             stateLayerColor = stateLayerColor,
             focusOutlineColor = focusOutlineColor,
-            shape = BrandShapes.dockIndicator,
+            shape = AppPillShape,
         )
     }
-    val indicatorColor = MaterialTheme.colorScheme.primaryContainer
-    // Read animated position only inside drawBehind (Draw phase) so sliding and Dock width
-    // stretching both run at 120fps with zero SubcomposeLayout or per-frame recomposition.
-    val positionState = animateFloatAsState(
-        targetValue = selected.ordinal.toFloat(),
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        label = "Dock selection slide",
-    )
     var revealGeneration by remember { mutableIntStateOf(1) }
     var showActiveLabel by remember { mutableStateOf(true) }
     LaunchedEffect(revealGeneration, externalRevealKey) {
@@ -144,96 +143,205 @@ internal fun FloatingDock(
         delay(NavLabelAutoHideDelayMs)
         showActiveLabel = false
     }
+
     val largeFont = LocalDensity.current.fontScale >= DockLargeFontThreshold
-    val tabHeight = if (largeFont) 68.dp else 60.dp
-    Surface(
-        modifier = modifier,
-        shape = AppPillShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-        shadowElevation = 3.dp,
+    val expandSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    // Critically-damped MD3E effects spring (dampingRatio = 1.0) on collapse prevents negative
+    // undershoot rebound at 0, ensuring zero icon or button twitch when returning to 3 pure buttons.
+    val collapseSpec = if (reducedMotion) {
+        MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    } else {
+        MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    }
+    val colorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+    val idleBorderBaseColor = MaterialTheme.colorScheme.outlineVariant
+
+    BoxWithConstraints(
+        modifier = modifier.height(ClassicDockSlotHeight),
+        contentAlignment = Alignment.CenterStart,
     ) {
-        val gap = 2.dp
-        // Critically-damped MD3E effects spring (dampingRatio = 1.0) prevents negative undershoot
-        // rebound at 0, eliminating any end-of-animation icon twitch after the label fades out.
-        val labelProgressSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-        BoxWithConstraints(
-            Modifier
-                .padding(6.dp)
-                .drawBehind {
-                    val count = DockDestination.entries.size
-                    val gapPx = gap.toPx()
-                    val itemWidthPx = ((size.width - gapPx * (count - 1)) / count).coerceAtLeast(0f)
-                    val visualPos = if (layoutDirection == LayoutDirection.Rtl) {
-                        (count - 1) - positionState.value
-                    } else {
-                        positionState.value
-                    }
-                    val x = (itemWidthPx + gapPx) * visualPos
-                    val radius = size.height * 0.5f
-                    drawRoundRect(
-                        color = indicatorColor,
-                        topLeft = Offset(x, 0f),
-                        size = Size(itemWidthPx, size.height),
-                        cornerRadius = CornerRadius(radius, radius),
-                    )
-                },
+        val compact = maxWidth < 236.dp
+        val gap = if (compact) 6.dp else 8.dp
+        val buttonSize = when {
+            compact -> 50.dp
+            largeFont -> 60.dp
+            else -> 56.dp
+        }
+        val maxActiveButtonWidth = (maxWidth - buttonSize * 2 - gap * 2).coerceAtLeast(buttonSize)
+        val labelStyle = if (compact) {
+            MaterialTheme.typography.labelMedium
+        } else {
+            MaterialTheme.typography.labelLarge
+        }
+
+        Row(
+            modifier = Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            val labelStyle = if (maxWidth >= 280.dp) {
-                MaterialTheme.typography.labelMedium
-            } else {
-                MaterialTheme.typography.labelSmall
-            }
-            Row(
-                Modifier.fillMaxWidth().selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(gap),
-            ) {
-                DockDestination.entries.forEach { destination ->
-                    val active = selected == destination
-                    val labelVisible = active && showActiveLabel
-                    val labelText = stringResource(destination.label)
-                    val labelProgressState = animateFloatAsState(
-                        targetValue = if (labelVisible) 1f else 0f,
-                        animationSpec = labelProgressSpec,
-                        label = "Dock label progress",
-                    )
-                    val content by animateColorAsState(
-                        if (active) MaterialTheme.colorScheme.onPrimaryContainer
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                        label = "Dock content color",
-                    )
-                    VerticalDockTabItem(
-                        icon = dockIcons.getValue(destination),
-                        labelText = labelText,
-                        labelStyle = labelStyle,
-                        contentColor = content,
-                        largeFont = largeFont,
-                        labelVisible = labelVisible,
-                        progressProvider = { labelProgressState.value },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(tabHeight)
-                            .clip(BrandShapes.dockIndicator)
-                            .selectable(
-                                selected = active,
-                                role = Role.Tab,
-                                interactionSource = remember { MutableInteractionSource() },
-                                // Suppress touch press ripple so the shared sliding pill stays the
-                                // sole selection visual, while preserving focus/hover state layers.
-                                indication = focusHoverIndication,
-                                onClick = {
-                                    revealGeneration++
-                                    onSelect(destination)
-                                },
+            DockDestination.entries.forEach { destination ->
+                val active = selected == destination
+                val labelVisible = active && showActiveLabel
+                val labelText = stringResource(destination.label)
+                val labelProgressState = animateFloatAsState(
+                    targetValue = if (labelVisible) 1f else 0f,
+                    animationSpec = if (labelVisible) expandSpec else collapseSpec,
+                    label = "Classic dock button expand",
+                )
+                val activeToneProgressState = animateFloatAsState(
+                    targetValue = if (active) 1f else 0f,
+                    animationSpec = collapseSpec,
+                    label = "Classic dock button border fade",
+                )
+                val containerColorState = animateColorAsState(
+                    targetValue = if (active) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surfaceContainerHighest,
+                    animationSpec = colorSpec,
+                    label = "Classic dock button container",
+                )
+                val contentColor by animateColorAsState(
+                    targetValue = if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = colorSpec,
+                    label = "Classic dock button content",
+                )
+
+                ClassicDockPillButton(
+                    icon = dockIcons.getValue(destination),
+                    labelText = labelText,
+                    labelStyle = labelStyle,
+                    contentColor = contentColor,
+                    baseSize = buttonSize,
+                    maxExpandedWidth = maxActiveButtonWidth,
+                    labelVisible = labelVisible,
+                    progressProvider = { labelProgressState.value },
+                    modifier = Modifier
+                        .shadow(elevation = 3.dp, shape = AppPillShape)
+                        .drawBehind {
+                            val radius = size.height * 0.5f
+                            val cr = CornerRadius(radius, radius)
+                            drawRoundRect(
+                                color = containerColorState.value,
+                                cornerRadius = cr,
                             )
-                            .padding(horizontal = 4.dp),
-                    )
-                }
+                            val borderAlpha = 0.35f * (1f - activeToneProgressState.value.coerceIn(0f, 1f))
+                            if (borderAlpha > 0.01f) {
+                                val strokePx = 1.dp.toPx()
+                                val halfStroke = strokePx * 0.5f
+                                drawRoundRect(
+                                    color = idleBorderBaseColor.copy(alpha = borderAlpha),
+                                    topLeft = Offset(halfStroke, halfStroke),
+                                    size = Size(
+                                        (size.width - strokePx).coerceAtLeast(0f),
+                                        (size.height - strokePx).coerceAtLeast(0f),
+                                    ),
+                                    cornerRadius = CornerRadius(
+                                        (radius - halfStroke).coerceAtLeast(0f),
+                                        (radius - halfStroke).coerceAtLeast(0f),
+                                    ),
+                                    style = Stroke(width = strokePx),
+                                )
+                            }
+                        }
+                        .clip(AppPillShape)
+                        .selectable(
+                            selected = active,
+                            role = Role.Tab,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = focusHoverIndication,
+                            onClick = {
+                                revealGeneration++
+                                onSelect(destination)
+                            },
+                        ),
+                )
             }
         }
     }
 }
+
+/** Single standalone MD3E pill button that rests as a pure [baseSize] x [baseSize] icon button and
+ * expands horizontally to the right (`[ Icon + Label ]`) when selected, collapsing back to a pure
+ * icon button after 2.2s with invariant `iconX` (zero icon displacement or end-of-animation twitch).
+ */
+@Composable
+private fun ClassicDockPillButton(
+    icon: ImageVector,
+    labelText: String,
+    labelStyle: androidx.compose.ui.text.TextStyle,
+    contentColor: Color,
+    baseSize: androidx.compose.ui.unit.Dp,
+    maxExpandedWidth: androidx.compose.ui.unit.Dp,
+    labelVisible: Boolean,
+    progressProvider: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    val rawP = progressProvider()
+    val composeLabel = labelVisible || rawP > 0.002f
+    Layout(
+        modifier = modifier,
+        content = {
+            Icon(
+                imageVector = icon,
+                contentDescription = if (composeLabel) null else labelText,
+                tint = contentColor,
+                modifier = Modifier.size(24.dp),
+            )
+            if (composeLabel) {
+                Text(
+                    text = labelText,
+                    color = contentColor,
+                    style = labelStyle,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.graphicsLayer {
+                        val clamped = progressProvider().coerceIn(0f, 1f)
+                        alpha = ((clamped - 0.18f) / 0.82f).coerceIn(0f, 1f)
+                        val scale = 0.92f + 0.08f * clamped
+                        scaleX = scale
+                        scaleY = scale
+                    },
+                )
+            }
+        },
+    ) { measurables, constraints ->
+        val curP = progressProvider().coerceAtLeast(0f)
+        val basePx = baseSize.roundToPx().coerceIn(constraints.minWidth, constraints.maxWidth)
+        val maxW = maxExpandedWidth.roundToPx().coerceIn(basePx, constraints.maxWidth)
+        val height = baseSize.roundToPx().coerceIn(constraints.minHeight, constraints.maxHeight)
+
+        val iconPlaceable = measurables[0].measure(Constraints())
+        val gapPx = ClassicDockIconLabelGap.toPx()
+        // Because basePx = leadingPad + iconW + trailingPad (e.g. 16 + 24 + 16 = 56dp), adding
+        // (gapPx + textW) preserves identical leading and trailing stadium padding at p = 1f!
+        val maxTextW = (maxW - basePx - gapPx.roundToInt()).coerceAtLeast(0)
+        val textPlaceable = if (measurables.size > 1 && maxTextW > 0) {
+            measurables[1].measure(Constraints(maxWidth = maxTextW))
+        } else {
+            null
+        }
+
+        val extraAtFull = if (textPlaceable != null) gapPx + textPlaceable.width else 0f
+        val extraW = (extraAtFull * curP).roundToInt().coerceAtLeast(0)
+        val width = (basePx + extraW).coerceIn(basePx, maxW)
+
+        val iconX = (basePx - iconPlaceable.width) / 2
+        val iconY = (height - iconPlaceable.height) / 2
+
+        layout(width, height) {
+            iconPlaceable.placeRelative(iconX, iconY)
+            if (textPlaceable != null && curP > 0.002f) {
+                val textX = iconX + iconPlaceable.width + gapPx.roundToInt()
+                val textY = (height - textPlaceable.height) / 2
+                textPlaceable.placeRelative(textX, textY)
+            }
+        }
+    }
+}
+
+private val ClassicDockSlotHeight = 68.dp
+private val ClassicDockIconLabelGap = 8.dp
 
 /**Adaptive vertical Navigation Rail paired with FloatingDock for Medium (foldables) and
  * Expanded (tablets) width classes. Shows icon-only on inactive tabs and smoothly reveals the
