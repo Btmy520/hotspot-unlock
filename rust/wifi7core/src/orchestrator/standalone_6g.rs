@@ -478,9 +478,9 @@ fn ensure_6g_channel_unblocked(
 
     println!("[*] Applying US regulatory domain for 6 GHz... | 正在切换至 6 GHz 射频监管域（US）...");
     let _ = std::io::Write::flush(&mut std::io::stdout());
-    executor.exec_quiet("cmd wifi force-country-code enabled US 2>/dev/null || true");
-    executor.exec_quiet("iw reg set US 2>/dev/null || true");
-    executor.exec_quiet("touch /dev/.hu6g_country_forced 2>/dev/null || true");
+    executor.exec_quiet(
+        "cmd wifi force-country-code enabled US 2>/dev/null; iw reg set US 2>/dev/null; touch /dev/.hu6g_country_forced 2>/dev/null || true",
+    );
 
     for _ in 0..8 {
         std::thread::sleep(std::time::Duration::from_millis(500));
@@ -614,23 +614,25 @@ fn start_standalone_6g_inner(
         hidden_ssid,
     );
     let conf_path = "/data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf";
-    let write_cmd = format!("cat <<'HU6G_CONF_EOF' > {}\n{}HU6G_CONF_EOF", conf_path, conf);
+    let write_cmd = format!("(umask 0077; cat <<'HU6G_CONF_EOF' > {}\n{}HU6G_CONF_EOF\n)", conf_path, conf);
     executor.exec_checked(&write_cmd)?;
-    executor.exec_quiet(&format!("chmod 660 {} && chown wifi:wifi {}", conf_path, conf_path));
-    executor.exec_quiet(
-        "mkdir -p /data/vendor/wifi/hostapd/ctrl && chmod 770 /data/vendor/wifi/hostapd/ctrl \
-         && chown wifi:wifi /data/vendor/wifi/hostapd/ctrl && restorecon -R /data/vendor/wifi/hostapd 2>/dev/null || true",
-    );
+    executor.exec_quiet(&format!(
+        "chown root:wifi {conf_path} && chmod 640 {conf_path}; \
+         mkdir -p /data/vendor/wifi/hostapd/ctrl && chmod 770 /data/vendor/wifi/hostapd/ctrl \
+         && chown wifi:wifi /data/vendor/wifi/hostapd/ctrl && restorecon -R /data/vendor/wifi/hostapd 2>/dev/null || true"
+    ));
 
-    // 9. Launch hostapd with global control socket
+    // 9. Launch hostapd with global control socket (logs isolated in 0700 Root-only /dev/hu6g_rt)
     println!(
         "[*] Starting 6 GHz hostapd (ch {primary} / {} MHz)... | 正在启动 6 GHz hostapd（信道 {primary} / {} MHz）...",
         profile.bandwidth.mhz(),
         profile.bandwidth.mhz()
     );
     let _ = std::io::Write::flush(&mut std::io::stdout());
-    executor.exec_quiet("rm -f /data/vendor/wifi/hostapd/global /data/local/tmp/hu6g_c1_hostapd_stdout.log");
-    let hostapd_cmd = "/vendor/bin/hw/hostapd -dd -g /data/vendor/wifi/hostapd/global > /data/local/tmp/hu6g_c1_hostapd_stdout.log 2>&1 < /dev/null &";
+    executor.exec_quiet(
+        "mkdir -m 0700 -p /dev/hu6g_rt && chown 0:0 /dev/hu6g_rt && rm -f /data/vendor/wifi/hostapd/global /dev/hu6g_rt/hostapd.log",
+    );
+    let hostapd_cmd = "/vendor/bin/hw/hostapd -dd -g /data/vendor/wifi/hostapd/global > /dev/hu6g_rt/hostapd.log 2>&1 < /dev/null &";
     executor.exec_checked(hostapd_cmd)?;
 
     let mut global_ready = false;
@@ -643,7 +645,7 @@ fn start_standalone_6g_inner(
     }
     if !global_ready {
         let log = executor
-            .exec("cat /data/local/tmp/hu6g_c1_hostapd_stdout.log 2>/dev/null")
+            .exec("cat /dev/hu6g_rt/hostapd.log 2>/dev/null")
             .map(|o| o.stdout)
             .unwrap_or_default();
         let reason = extract_hostapd_failure_reason("", "", &log, "");
@@ -690,7 +692,7 @@ fn start_standalone_6g_inner(
     }
     if !ap_ready {
         let log = executor
-            .exec("cat /data/local/tmp/hu6g_c1_hostapd_stdout.log 2>/dev/null")
+            .exec("cat /dev/hu6g_rt/hostapd.log 2>/dev/null")
             .map(|o| o.stdout)
             .unwrap_or_default();
         let dmesg_tail = executor
@@ -726,23 +728,24 @@ fn start_standalone_6g_inner(
     executor.exec_checked("ip addr flush dev swlan0 2>/dev/null || true")?;
     executor.exec_checked("ip addr add 192.168.60.1/24 dev swlan0")?;
     executor.exec_checked("ip link set swlan0 up")?;
-    executor.exec_quiet("ip rule del to 192.168.60.0/24 2>/dev/null || true");
-    executor.exec_quiet("ip rule add to 192.168.60.0/24 lookup main pref 90 2>/dev/null || true");
-    executor.exec_quiet("ip rule del from 192.168.60.0/24 lookup main pref 98 2>/dev/null || true");
-    executor.exec_quiet("ip rule add from 192.168.60.0/24 lookup main pref 98 2>/dev/null || true");
-    executor.exec_quiet("iptables -I INPUT 1 -i swlan0 -j ACCEPT 2>/dev/null || true");
-    executor.exec_quiet("iptables -I OUTPUT 1 -o swlan0 -j ACCEPT 2>/dev/null || true");
-    executor.exec_quiet("echo 1 > /proc/sys/net/ipv4/ip_forward");
+    executor.exec_quiet(
+        "ip rule del to 192.168.60.0/24 2>/dev/null || true; \
+         ip rule add to 192.168.60.0/24 lookup main pref 90 2>/dev/null || true; \
+         ip rule del from 192.168.60.0/24 lookup main pref 98 2>/dev/null || true; \
+         ip rule add from 192.168.60.0/24 lookup main pref 98 2>/dev/null || true; \
+         iptables -I INPUT 1 -i swlan0 -j ACCEPT 2>/dev/null || true; \
+         iptables -I OUTPUT 1 -o swlan0 -j ACCEPT 2>/dev/null || true; \
+         echo 1 > /proc/sys/net/ipv4/ip_forward; \
+         pkill -f 'wifi7core dhcp-server' 2>/dev/null || true; \
+         /data/local/tmp/wifi7core dhcp-server --iface swlan0 >/dev/hu6g_rt/dhcp.log 2>&1 < /dev/null &",
+    );
 
-    // 12. Start built-in standalone DHCP responder
-    executor.exec_quiet("pkill -f 'wifi7core dhcp-server' 2>/dev/null || true");
-    let dhcp_cmd = "/data/local/tmp/wifi7core dhcp-server --iface swlan0 >/data/local/tmp/wifi7core_dhcp.log 2>&1 < /dev/null &";
-    executor.exec_quiet(dhcp_cmd);
-
-    // 13. Write and launch hu6g_forwarding_daemon.sh
+    // 13. Write and launch Root-private hu6g_forwarding_daemon.sh
     write_forwarding_daemon(executor)?;
-    executor.exec_quiet("nohup sh /data/local/tmp/hu6g_forwarding_daemon.sh >/dev/null 2>&1 < /dev/null &");
-    executor.exec_quiet("echo hu6g_hotspot > /sys/power/wake_lock 2>/dev/null");
+    executor.exec_quiet(
+        "nohup sh /dev/hu6g_rt/hu6g_forwarding_daemon.sh >/dev/null 2>&1 < /dev/null & \
+         echo hu6g_hotspot > /sys/power/wake_lock 2>/dev/null || true",
+    );
 
     // 14. Build verified HotspotState from the confirmed kernel 6 GHz readback
     let verified_radio = query_standalone_6g_status(executor)
@@ -768,20 +771,21 @@ fn start_standalone_6g_inner(
 
 /// Stop standalone 6 GHz hotspot and clean up all associated interfaces, daemons, and regdom override.
 pub fn stop_standalone_6g(executor: &dyn PrivilegeExecutor) -> Result<(), OrchestratorError> {
-    executor.exec_quiet("/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd -i global raw REMOVE swlan0 2>/dev/null || true");
-    executor.exec_quiet("pkill -f hu6g_forwarding_daemon.sh 2>/dev/null || true");
-    executor.exec_quiet("pkill -f 'wifi7core dhcp-server' 2>/dev/null || true");
-    executor.exec_quiet("pkill -f 'udhcpd.*192.168.60.1' 2>/dev/null || true");
-    executor.exec_quiet("stop hostapd 2>/dev/null || true");
-    executor.exec_quiet("for pid in $(pidof hostapd); do kill -9 $pid 2>/dev/null; done");
-    executor.exec_quiet("rm -f /data/vendor/wifi/hostapd/global /data/vendor/wifi/hostapd/ctrl/swlan0 2>/dev/null || true");
-    executor.exec_quiet("ip rule del to 192.168.60.0/24 2>/dev/null || true");
-    executor.exec_quiet("ip rule del from 192.168.60.0/24 2>/dev/null || true");
-    executor.exec_quiet("ip link set swlan0 down 2>/dev/null || true");
-    executor.exec_quiet("iw dev swlan0 del 2>/dev/null || true");
-    executor.exec_quiet("echo hu6g_hotspot > /sys/power/wake_unlock 2>/dev/null || true");
     executor.exec_quiet(
-        "if [ -f /dev/.hu6g_country_forced ]; then cmd wifi force-country-code disabled 2>/dev/null || true; rm -f /dev/.hu6g_country_forced; fi",
+        "/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd -i global raw REMOVE swlan0 2>/dev/null || true; \
+         pkill -f hu6g_forwarding_daemon.sh 2>/dev/null || true; \
+         pkill -f 'wifi7core dhcp-server' 2>/dev/null || true; \
+         pkill -f 'udhcpd.*192.168.60.1' 2>/dev/null || true; \
+         stop hostapd 2>/dev/null || true; \
+         for pid in $(pidof hostapd 2>/dev/null); do kill -9 $pid 2>/dev/null; done; \
+         rm -f /data/vendor/wifi/hostapd/global /data/vendor/wifi/hostapd/ctrl/swlan0 2>/dev/null || true; \
+         rm -rf /dev/hu6g_rt 2>/dev/null || true; \
+         ip rule del to 192.168.60.0/24 2>/dev/null || true; \
+         ip rule del from 192.168.60.0/24 2>/dev/null || true; \
+         ip link set swlan0 down 2>/dev/null || true; \
+         iw dev swlan0 del 2>/dev/null || true; \
+         echo hu6g_hotspot > /sys/power/wake_unlock 2>/dev/null || true; \
+         if [ -f /dev/.hu6g_country_forced ]; then cmd wifi force-country-code disabled 2>/dev/null || true; rm -f /dev/.hu6g_country_forced; fi",
     );
     Ok(())
 }
@@ -890,17 +894,18 @@ pub fn query_standalone_6g_status(executor: &dyn PrivilegeExecutor) -> Option<Ho
 
 const FORWARDING_DAEMON_SCRIPT: &str = r#"#!/system/bin/sh
 echo hu6g_hotspot > /sys/power/wake_lock 2>/dev/null
+S=192.168.60.0/24
 LAST_KEY=""
 DHCP_PID=""
 TICK=0
+ins() { t=$1; shift; iptables -t "$t" -C "$@" 2>/dev/null || iptables -t "$t" -I "$@"; }
 
 while true; do
   read -r FWD < /proc/sys/net/ipv4/ip_forward 2>/dev/null || FWD=""
   [ "$FWD" = "1" ] || echo 1 > /proc/sys/net/ipv4/ip_forward
 
   RT=$({ ip route get 223.5.5.5; ip route show table all; } 2>/dev/null | awk '!/swlan0| dev lo/&&(/^223\.5\.5\.5 /||/^default via /){d="";t="";for(i=1;i<NF;i++){if($i=="dev")d=$(i+1);if($i=="table")t=$(i+1)}if(d&&t){print d" "t;exit}if(d&&!fd)fd=d}END{if(fd)print fd" main"}')
-  UPSTREAM=${RT%% *}
-  TABLE=${RT#* }
+  UPSTREAM=${RT%% *}; TABLE=${RT#* }
   [ "$TABLE" = "$RT" ] && TABLE=""
   [ -n "$UPSTREAM" ] || UPSTREAM="rmnet_data3"
   [ -n "$TABLE" ] || TABLE="1030"
@@ -908,27 +913,23 @@ while true; do
   KEY="$UPSTREAM|$TABLE"
   if [ "$KEY" != "$LAST_KEY" ] || [ "$TICK" -eq 0 ]; then
     if [ "$KEY" != "$LAST_KEY" ]; then
-      while ip rule del from 192.168.60.0/24 pref 101 2>/dev/null; do :; done
+      while ip rule del from $S pref 101 2>/dev/null; do :; done
     fi
-    iptables -t nat -C POSTROUTING -s 192.168.60.0/24 -o "$UPSTREAM" -j MASQUERADE 2>/dev/null || \
-      iptables -t nat -I POSTROUTING -s 192.168.60.0/24 -o "$UPSTREAM" -j MASQUERADE
-    iptables -C FORWARD -i swlan0 -o "$UPSTREAM" -j ACCEPT 2>/dev/null || \
-      iptables -I FORWARD -i swlan0 -o "$UPSTREAM" -j ACCEPT
-    iptables -C FORWARD -i "$UPSTREAM" -o swlan0 -m state --state RELATED,ESTABLISHED -j ACCEPT 2>/dev/null || \
-      iptables -I FORWARD -i "$UPSTREAM" -o swlan0 -m state --state RELATED,ESTABLISHED -j ACCEPT
-    iptables -t mangle -C FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null || \
-      iptables -t mangle -I FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+    ins nat POSTROUTING -s $S -o "$UPSTREAM" -j MASQUERADE
+    ins filter FORWARD -i swlan0 -o "$UPSTREAM" -j ACCEPT
+    ins filter FORWARD -i "$UPSTREAM" -o swlan0 -m state --state RELATED,ESTABLISHED -j ACCEPT
+    ins mangle FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
     iptables -C INPUT -i swlan0 -j ACCEPT 2>/dev/null || iptables -I INPUT 1 -i swlan0 -j ACCEPT
     iptables -C OUTPUT -o swlan0 -j ACCEPT 2>/dev/null || iptables -I OUTPUT 1 -o swlan0 -j ACCEPT
     RULES=$(ip rule show 2>/dev/null)
-    case "$RULES" in *"from 192.168.60.0/24 lookup $TABLE"*) ;; *) ip rule add from 192.168.60.0/24 lookup "$TABLE" pref 101 2>/dev/null ;; esac
-    case "$RULES" in *"to 192.168.60.0/24 lookup main"*) ;; *) ip rule add to 192.168.60.0/24 lookup main pref 90 2>/dev/null ;; esac
+    case "$RULES" in *"from $S lookup $TABLE"*) ;; *) ip rule add from $S lookup "$TABLE" pref 101 2>/dev/null ;; esac
+    case "$RULES" in *"to $S lookup main"*) ;; *) ip rule add to $S lookup main pref 90 2>/dev/null ;; esac
     LAST_KEY="$KEY"
   fi
 
   if [ -z "$DHCP_PID" ] || [ ! -d "/proc/$DHCP_PID" ]; then
     if ! pgrep -f "wifi7core dhcp-server" >/dev/null 2>&1; then
-      /data/local/tmp/wifi7core dhcp-server --iface swlan0 >/data/local/tmp/wifi7core_dhcp.log 2>&1 < /dev/null &
+      /data/local/tmp/wifi7core dhcp-server --iface swlan0 >/dev/hu6g_rt/dhcp.log 2>&1 < /dev/null &
       DHCP_PID=$!
     fi
   fi
@@ -941,11 +942,10 @@ done
 
 fn write_forwarding_daemon(executor: &dyn PrivilegeExecutor) -> Result<(), OrchestratorError> {
     let daemon_write = format!(
-        "cat <<'HU6G_DAEMON_EOF' > /data/local/tmp/hu6g_forwarding_daemon.sh\n{}HU6G_DAEMON_EOF",
+        "mkdir -m 0700 -p /dev/hu6g_rt && chown 0:0 /dev/hu6g_rt && (umask 0077; cat <<'HU6G_DAEMON_EOF' > /dev/hu6g_rt/hu6g_forwarding_daemon.sh\n{}HU6G_DAEMON_EOF\n) && chmod 0700 /dev/hu6g_rt/hu6g_forwarding_daemon.sh",
         FORWARDING_DAEMON_SCRIPT
     );
     executor.exec_checked(&daemon_write)?;
-    executor.exec_quiet("chmod 755 /data/local/tmp/hu6g_forwarding_daemon.sh");
     Ok(())
 }
 
@@ -1379,7 +1379,7 @@ Wiphy phy2
             .on_ok("PHY=$(iw dev wlan0 info", "phy2\n")
             .on_ok("iw phy \"phy2\" interface add swlan0 type __ap", "")
             .on_ok("test -e /sys/class/net/swlan0", "")
-            .on_ok("cat <<'HU6G_CONF_EOF' > /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf", "")
+            .on_ok("(umask 0077; cat <<'HU6G_CONF_EOF' > /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf", "")
             .on_ok("/vendor/bin/hw/hostapd -dd", "")
             .on_ok("test -S /data/vendor/wifi/hostapd/global", "")
             .on_ok("/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd -i global ping", "PONG\n")
@@ -1389,7 +1389,7 @@ Wiphy phy2
             .on_ok("ip addr flush dev swlan0", "")
             .on_ok("ip addr add 192.168.60.1/24 dev swlan0", "")
             .on_ok("ip link set swlan0 up", "")
-            .on_ok("cat <<'HU6G_DAEMON_EOF' > /data/local/tmp/hu6g_forwarding_daemon.sh", "")
+            .on_ok("mkdir -m 0700 -p /dev/hu6g_rt && chown 0:0 /dev/hu6g_rt && (umask 0077; cat <<'HU6G_DAEMON_EOF'", "")
             .on_ok("iw dev swlan0 info 2>/dev/null", "Interface swlan0\n\ttype AP\n\tchannel 37 (6135 MHz), width: 320 MHz, center1: 6105 MHz\n");
 
         let profile = RadioProfile {
@@ -1424,7 +1424,7 @@ Wiphy phy2
             .on_ok("PHY=$(iw dev wlan0 info", "phy1\n")
             .on_ok("iw phy \"phy1\" interface add swlan0 type __ap", "")
             .on_ok("test -e /sys/class/net/swlan0", "")
-            .on_ok("cat <<'HU6G_CONF_EOF' > /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf", "")
+            .on_ok("(umask 0077; cat <<'HU6G_CONF_EOF' > /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf", "")
             .on_ok("/vendor/bin/hw/hostapd -dd", "")
             .on_ok("test -S /data/vendor/wifi/hostapd/global", "")
             .on_ok("/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd -i global ping", "PONG\n")
@@ -1434,7 +1434,7 @@ Wiphy phy2
             .on_ok("ip addr flush dev swlan0", "")
             .on_ok("ip addr add 192.168.60.1/24 dev swlan0", "")
             .on_ok("ip link set swlan0 up", "")
-            .on_ok("cat <<'HU6G_DAEMON_EOF' > /data/local/tmp/hu6g_forwarding_daemon.sh", "")
+            .on_ok("mkdir -m 0700 -p /dev/hu6g_rt && chown 0:0 /dev/hu6g_rt && (umask 0077; cat <<'HU6G_DAEMON_EOF'", "")
             .on_ok("iw dev swlan0 info 2>/dev/null", "Interface swlan0\n\ttype AP\n\tchannel 5 (5975 MHz), width: 320 MHz, center1: 6105 MHz\n");
 
         let profile = RadioProfile {
@@ -1507,7 +1507,7 @@ Wiphy phy2
             .on_ok("PHY=$(iw dev wlan0 info", "phy0\n")
             .on_ok("iw phy \"phy0\" interface add swlan0 type __ap", "")
             .on_ok("test -e /sys/class/net/swlan0", "")
-            .on_ok("cat <<'HU6G_CONF_EOF' > /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf", "")
+            .on_ok("(umask 0077; cat <<'HU6G_CONF_EOF' > /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf", "")
             .on_ok("/vendor/bin/hw/hostapd -dd", "")
             .on_ok("test -S /data/vendor/wifi/hostapd/global", "")
             .on_ok("/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd -i global ping", "PONG\n")

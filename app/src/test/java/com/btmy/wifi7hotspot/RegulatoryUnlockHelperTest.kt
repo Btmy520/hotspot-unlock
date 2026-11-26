@@ -52,6 +52,7 @@ class RegulatoryUnlockHelperTest {
         assertTrue(unlockCmd.contains("/sys/module/firmware_class/parameters/path"))
         assertTrue(unlockCmd.contains("mount -t tmpfs"))
         assertTrue(unlockCmd.contains("cleanup_mount"))
+        assertFalse("INI discovery must not accept mutable /data paths", unlockCmd.contains("/data/vendor/wifi"))
 
         val restoreCmd = RegulatoryUnlockHelper.buildRestoreDefaultCommand()
         assertTrue(restoreCmd.contains("cmd wifi force-country-code disabled"))
@@ -62,12 +63,24 @@ class RegulatoryUnlockHelperTest {
         assertTrue(bypassEnable.contains("enable_sbs=1"))
         assertTrue(bypassEnable.contains("g11dSupportEnabled=0"))
         assertTrue(bypassEnable.contains("/dev/.hu6g_concurrency_bypass_ready"))
+        assertTrue(bypassEnable.contains("ensure_wifi_on"))
+        assertTrue(bypassEnable.contains("wait_wifi_off"))
 
         val bypassDisable = RegulatoryUnlockHelper.buildSetConcurrencyBypassCommand(false)
         assertTrue(bypassDisable.contains("rm -f \"/dev/.hu6g_concurrency_bypass_ready\""))
 
-        val preApplyGuard = RegulatoryUnlockHelper.buildEnsureConcurrencyBypassBeforeApplyCommand()
-        assertTrue(preApplyGuard.startsWith("(") && preApplyGuard.endsWith(")"))
+        val applyPipeline6g = RegulatoryUnlockHelper.buildConcurrencyBypassApplyPipeline(
+            applyCommand = "'/data/local/tmp/wifi7core' --lang zh apply --band 6g --width 320",
+            isSixGhz = true,
+        )
+        assertTrue(applyPipeline6g.contains("ensure_wifi_on"))
+        assertTrue(applyPipeline6g.contains("cmd wifi force-country-code enabled US"))
+
+        val applyPipeline5g = RegulatoryUnlockHelper.buildConcurrencyBypassApplyPipeline(
+            applyCommand = "'/data/local/tmp/wifi7core' --lang zh apply --band 5g --width 160",
+            isSixGhz = false,
+        )
+        assertTrue(applyPipeline5g.contains("ensure_wifi_on"))
 
         val shFile = java.io.File("/bin/sh")
         if (shFile.canExecute()) {
@@ -77,7 +90,8 @@ class RegulatoryUnlockHelperTest {
                 restoreCmd,
                 bypassEnable,
                 bypassDisable,
-                preApplyGuard,
+                applyPipeline6g,
+                applyPipeline5g,
             ).forEach { script ->
                 val proc = ProcessBuilder("/bin/sh", "-n", "-c", script)
                     .redirectErrorStream(true)

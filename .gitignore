@@ -4,6 +4,6 @@ app/build/
 *.idsig
 rust/target/
 .gradle/
-local.properties
 .kotlin/
 local.properties
+app/.idea/

@@ -278,9 +278,16 @@ internal class HotspotBackendController(private val activity: Activity) {
         )
     }
 
-    private fun maybePrependConcurrencyBypass(command: String, privilege: PrivilegeState): String {
+    private fun wrapApplyWithConcurrencyBypass(
+        command: String,
+        draft: RadioDraftState,
+        privilege: PrivilegeState,
+    ): String {
         if (!bypassStaApConcurrency || !privilege.canUse6Ghz()) return command
-        return "${RegulatoryUnlockHelper.buildEnsureConcurrencyBypassBeforeApplyCommand()} && $command"
+        return RegulatoryUnlockHelper.buildConcurrencyBypassApplyPipeline(
+            applyCommand = command,
+            isSixGhz = draft.band == RadioConfig.Band.BAND_6G,
+        )
     }
 
     fun unlockClientSixGhzRegdom(silent: Boolean = false) {
@@ -448,7 +455,11 @@ internal class HotspotBackendController(private val activity: Activity) {
         inFlightApplyDraft = draft
         lastFailedApplyDraft = null
         val lang = if ("zh" == activity.resources.configuration.locales[0].language) "zh" else "en"
-        val command = maybePrependConcurrencyBypass(draft.buildApplyCommand(lang), currentPrivilege)
+        val command = wrapApplyWithConcurrencyBypass(
+            command = draft.buildApplyCommand(lang),
+            draft = draft,
+            privilege = currentPrivilege,
+        )
         ensureDeployedAndRun(command = command, kind = ControlOperationState.Kind.APPLY)
     }
 
@@ -473,14 +484,15 @@ internal class HotspotBackendController(private val activity: Activity) {
         lastFailedApplyDraft = null
         val lang = if ("zh" == activity.resources.configuration.locales[0].language) "zh" else "en"
         val stopCmd = LanguageSettings.coreCommand(activity, "stop")
-        val command = maybePrependConcurrencyBypass(
-            draft.buildRestartRadioCommand(
+        val command = wrapApplyWithConcurrencyBypass(
+            command = draft.buildRestartRadioCommand(
                 languageCode = lang,
                 currentlyRunning = wasRunning,
                 currentBand = runtimeStatus?.band,
                 stopCommand = stopCmd,
             ),
-            currentPrivilege,
+            draft = draft,
+            privilege = currentPrivilege,
         )
         ensureDeployedAndRun(command = command, kind = ControlOperationState.Kind.APPLY)
     }
