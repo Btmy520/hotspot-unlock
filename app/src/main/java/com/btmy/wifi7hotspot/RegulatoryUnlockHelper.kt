@@ -47,6 +47,9 @@ internal object RegulatoryUnlockHelper {
     /** Reliably brings Android Wi-Fi (STA) back to `enabled`, guarding against ActiveModeWarden
      * async disable/HAL rebind races by re-sampling after 1 second and retrying if dropped.
      */
+    internal val ENSURE_WIFI_ON_SNIPPET: String
+        get() = ENSURE_WIFI_ON_FN
+
     private val ENSURE_WIFI_ON_FN = """
         ensure_wifi_on() {
           for _att in 1 2 3; do
@@ -210,7 +213,8 @@ internal object RegulatoryUnlockHelper {
           pkill -f hu6g_forwarding_daemon.sh 2>/dev/null || true
           pkill -f 'wifi7core dhcp-server' 2>/dev/null || true
           for pid in ${'$'}(pidof hostapd 2>/dev/null); do kill -9 "${'$'}pid" 2>/dev/null || true; done
-          iw dev swlan0 del 2>/dev/null || true
+          for _if in swlan0 swlan1; do ip link set "${'$'}_if" nomaster 2>/dev/null || true; ip link set "${'$'}_if" down 2>/dev/null || true; iw dev "${'$'}_if" del 2>/dev/null || true; done
+          ip link set hu_br0 down 2>/dev/null || true; ip link del hu_br0 2>/dev/null || true
           STAGE="/dev/hu6g_ini_stage"
           I="${'$'}STAGE/WCNSS_qcom_cfg.ini"
           cleanup_mount() {
@@ -315,6 +319,54 @@ internal object RegulatoryUnlockHelper {
         fi
         """.trimIndent()
     }
+
+    /** Ensures `SCC=0 · SBS=1 · 11d=0 · BandCapability=7` is loaded in memory for Dual-Band AP
+     * without mutating the user's persistent STA+AP bypass toggle marker.
+     */
+    fun buildEnsureMultiBandDriverBody(): String = """
+        if [ ! -f "$CONCURRENCY_BYPASS_READY_MARKER" ]; then
+          ${DISCOVER_DRIVER_AND_INI_SNIPPET}
+          if [ -n "${'$'}MP" ] && [ -n "${'$'}INI" ]; then
+            STAGE="/dev/hu6g_ini_stage"
+            I="${'$'}STAGE/WCNSS_qcom_cfg.ini"
+            cleanup_mount() {
+              while grep -Fq " ${'$'}INI " /proc/mounts 2>/dev/null; do umount "${'$'}INI" 2>/dev/null || umount -l "${'$'}INI" 2>/dev/null || break; done
+              if grep -Fq " ${'$'}STAGE " /proc/mounts 2>/dev/null; then umount "${'$'}STAGE" 2>/dev/null || umount -l "${'$'}STAGE" 2>/dev/null || true; fi
+              rm -rf "${'$'}STAGE" 2>/dev/null || true
+            }
+            trap cleanup_mount EXIT HUP INT TERM
+            cleanup_mount
+            mkdir -m 0700 -p "${'$'}STAGE"
+            mount -t tmpfs -o size=64k,mode=0755 tmpfs "${'$'}STAGE"
+            awk '/^BandCapability[[:space:]]*=/{print "BandCapability=7";b=1;next}/^gindoor_channel_support[[:space:]]*=/{print "gindoor_channel_support=1";i=1;next}/^gSapAllowAllChannel[[:space:]]*=/{print "gSapAllowAllChannel=1";s=1;next}/^gWlanMccToSccSwitchMode[[:space:]]*=/{print "gWlanMccToSccSwitchMode=0";m=1;next}/^enable_sbs[[:space:]]*=/{print "enable_sbs=1";eb=1;next}/^g11dSupportEnabled[[:space:]]*=/{print "g11dSupportEnabled=0";d11=1;next}/^END[[:space:]]*${'$'}/{if(!b)print "BandCapability=7";if(!i)print "gindoor_channel_support=1";if(!s)print "gSapAllowAllChannel=1";if(!m)print "gWlanMccToSccSwitchMode=0";if(!eb)print "enable_sbs=1";if(!d11)print "g11dSupportEnabled=0";print "END";e=1;next}{print}END{if(!e){if(!b)print "BandCapability=7";if(!i)print "gindoor_channel_support=1";if(!s)print "gSapAllowAllChannel=1";if(!m)print "gWlanMccToSccSwitchMode=0";if(!eb)print "enable_sbs=1";if(!d11)print "g11dSupportEnabled=0"}}' "${'$'}INI" > "${'$'}I"
+            chown system:wifi "${'$'}I" 2>/dev/null || true
+            chmod 0644 "${'$'}I"
+            CTX=${'$'}(ls -Z "${'$'}INI" 2>/dev/null | awk '{print ${'$'}1}')
+            case "${'$'}CTX" in u:object_r:*) ;; *) CTX=u:object_r:mnt_vendor_file:s0 ;; esac
+            chcon "${'$'}CTX" "${'$'}STAGE" "${'$'}I" 2>/dev/null || true
+            mount -o remount,ro "${'$'}STAGE"
+            mount --bind "${'$'}I" "${'$'}INI"
+            wait_wifi_off
+            ip link set wlan0 down 2>/dev/null || true
+            if grep -q "^${'$'}N " /proc/modules 2>/dev/null; then
+              for _ in 1 2 3 4 5 6 7 8 9 10; do
+                ip link set wlan0 down 2>/dev/null || true
+                rmmod "${'$'}N" 2>/dev/null && break
+                sleep 0.4
+              done
+              grep -q "^${'$'}N " /proc/modules 2>/dev/null && rmmod "${'$'}N"
+            fi
+            insmod "${'$'}MP"
+            for _ in ${'$'}(seq 1 40); do
+              if [ -e /sys/class/net/wlan0/ifindex ] || [ -n "${'$'}(ls -1 /sys/class/ieee80211 2>/dev/null | head -n 1)" ]; then break; fi
+              sleep 0.2
+            done
+            cleanup_mount
+            trap - EXIT HUP INT TERM
+            touch "$KIWI_DRIVER_READY_MARKER" "$CONCURRENCY_BYPASS_READY_MARKER"
+          fi
+        fi
+    """.trimIndent()
 
     /** Interactive Settings toggle command that applies or reverts STA+AP concurrency bypass and reads back state. */
     fun buildSetConcurrencyBypassCommand(enable: Boolean): String = """

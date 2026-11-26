@@ -113,4 +113,18 @@
     <string name="ui_concurrency_bypass_snack_enabled">已在内存启用 STA+AP 并发绕过（SCC=0 · SBS=1 · 屏蔽 11d）</string>
     <string name="ui_concurrency_bypass_snack_restored">已恢复原厂默认 STA+AP 并发策略（SCC=3）</string>
     <string name="ui_concurrency_bypass_snack_failed">重载驱动并发策略失败，请检查 Root 权限后重试</string>
+    <string name="ui_live_rate_dual_estimate">双频并发总速率（%1$s 理论值）</string>
+    <string name="ui_multiband_field_label">频段并发方案</string>
+    <string name="ui_multiband_single">单频</string>
+    <string name="ui_multiband_24_5">2.4+5G</string>
+    <string name="ui_multiband_24_6">2.4+6G</string>
+    <string name="ui_multiband_5_6">5+6G</string>
+    <string name="ui_multiband_hint_24_5">双频并发桥接：主链 5 GHz（下方配置信道与频宽）+ 副链 2.4 GHz（信道 6 · 40 MHz），共用同一热点名称与密码</string>
+    <string name="ui_multiband_hint_24_6">双频并发桥接：主链 6 GHz（最高 320 MHz · WPA3）+ 副链 2.4 GHz（信道 6 · 40 MHz · WPA2/WPA3 兼容），兼顾 5.76 Gbps 极速与旧设备接入</string>
+    <string name="ui_multiband_hint_5_6">高频双发桥接（HBS）：主链 6 GHz（最高 160 MHz · WPA3）+ 副链 5 GHz（信道 149 · 80 MHz · 零雷达等待），共享 320 MHz 高频基带池</string>
+    <string name="ui_multiband_primary_channel_label">主链信道（%1$s）</string>
+    <string name="ui_multiband_primary_width_label">主链频宽（%1$s · MHz）</string>
+    <string name="ui_profiles_width_clamped_multiband">%1$s 高频双发共享 320 MHz 基带池（单链最高 %3$d MHz），已从 %2$d MHz 调整为 %3$d MHz。</string>
+    <string name="ui_profiles_phy_rate_dual_estimate">%1$s · %2$s（%3$d + %4$d MHz）· 双频并发总速率 %5$d Mbps（2×2 MIMO 理论值）</string>
+    <string name="ui_wifi_gen_7_summary_no_root">2.4 / 5 GHz · 最高 160 MHz · 2882 Mbps</string>
 </resources>

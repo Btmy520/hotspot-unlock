@@ -15,6 +15,7 @@ import com.btmy.wifi7hotspot.ui.navigation.HotspotLiveBindings
 import com.btmy.wifi7hotspot.ui.screens.home.HomeSample
 import com.btmy.wifi7hotspot.ui.screens.home.SignalState
 import com.btmy.wifi7hotspot.ui.screens.home.privilegeAvailabilityLabelRes
+import com.btmy.wifi7hotspot.ui.screens.profiles.MultiBandMode
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftPolicy
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftState
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftStore
@@ -284,9 +285,12 @@ internal class HotspotBackendController(private val activity: Activity) {
         privilege: PrivilegeState,
     ): String {
         if (!bypassStaApConcurrency || !privilege.canUse6Ghz()) return command
+        if (draft.multiBandMode.isDualBand) {
+            return "touch /dev/.hu6g_bypass_sta_ap 2>/dev/null || true; $command"
+        }
         return RegulatoryUnlockHelper.buildConcurrencyBypassApplyPipeline(
             applyCommand = command,
-            isSixGhz = draft.band == RadioConfig.Band.BAND_6G,
+            isSixGhz = draft.usesSixGhz,
         )
     }
 
@@ -438,14 +442,19 @@ internal class HotspotBackendController(private val activity: Activity) {
         if (running) {
             inFlightApplyDraft = null
             lastFailedApplyDraft = null
+            val baseStop = LanguageSettings.coreCommand(activity, "stop")
             ensureDeployedAndRun(
-                command = LanguageSettings.coreCommand(activity, "stop"),
+                command = if (currentPrivilege.canUse6Ghz()) {
+                    MultiBandHotspotHelper.wrapStopCommand(baseStop)
+                } else {
+                    baseStop
+                },
                 kind = ControlOperationState.Kind.STOP,
             )
             return
         }
 
-        if (draft.band == RadioConfig.Band.BAND_6G && !currentPrivilege.canUse6Ghz()) {
+        if (draft.requiresRoot && !currentPrivilege.canUse6Ghz()) {
             showSixGhzRootDialog = true
             return
         }
@@ -474,7 +483,7 @@ internal class HotspotBackendController(private val activity: Activity) {
             return
         }
         if (isBusy()) return
-        if (draft.band == RadioConfig.Band.BAND_6G && !currentPrivilege.canUse6Ghz()) {
+        if (draft.requiresRoot && !currentPrivilege.canUse6Ghz()) {
             showSixGhzRootDialog = true
             return
         }
@@ -483,13 +492,19 @@ internal class HotspotBackendController(private val activity: Activity) {
         inFlightApplyDraft = draft
         lastFailedApplyDraft = null
         val lang = if ("zh" == activity.resources.configuration.locales[0].language) "zh" else "en"
-        val stopCmd = LanguageSettings.coreCommand(activity, "stop")
+        val baseStop = LanguageSettings.coreCommand(activity, "stop")
+        val stopCmd = if (currentPrivilege.canUse6Ghz()) {
+            MultiBandHotspotHelper.wrapStopCommand(baseStop)
+        } else {
+            baseStop
+        }
         val command = wrapApplyWithConcurrencyBypass(
             command = draft.buildRestartRadioCommand(
                 languageCode = lang,
                 currentlyRunning = wasRunning,
                 currentBand = runtimeStatus?.band,
                 stopCommand = stopCmd,
+                currentMultiBandMode = runtimeStatus?.multiBandMode ?: MultiBandMode.SINGLE,
             ),
             draft = draft,
             privilege = currentPrivilege,
@@ -510,7 +525,7 @@ internal class HotspotBackendController(private val activity: Activity) {
             return
         }
         if (isBusy()) return
-        if (draft.band == RadioConfig.Band.BAND_6G && !currentPrivilege.canUse6Ghz()) {
+        if (draft.requiresRoot && !currentPrivilege.canUse6Ghz()) {
             showSixGhzRootDialog = true
             return
         }
@@ -519,12 +534,18 @@ internal class HotspotBackendController(private val activity: Activity) {
         inFlightApplyDraft = draft
         lastFailedApplyDraft = null
         val lang = if ("zh" == activity.resources.configuration.locales[0].language) "zh" else "en"
-        val stopCmd = LanguageSettings.coreCommand(activity, "stop")
+        val baseStop = LanguageSettings.coreCommand(activity, "stop")
+        val stopCmd = if (currentPrivilege.canUse6Ghz()) {
+            MultiBandHotspotHelper.wrapStopCommand(baseStop)
+        } else {
+            baseStop
+        }
         val command = draft.buildDisableWifiAndRetryCommand(
             languageCode = lang,
             currentlyRunning = wasRunning,
             currentBand = runtimeStatus?.band,
             stopCommand = stopCmd,
+            currentMultiBandMode = runtimeStatus?.multiBandMode ?: MultiBandMode.SINGLE,
         )
         ensureDeployedAndRun(command = command, kind = ControlOperationState.Kind.APPLY)
     }
@@ -553,7 +574,12 @@ internal class HotspotBackendController(private val activity: Activity) {
                 postFeedback(activity.getString(R.string.ui_control_cancelled_disconnected))
                 return@cancelActiveAndReconnect
             }
-            val stopCmd = LanguageSettings.coreCommand(activity, "stop")
+            val baseStop = LanguageSettings.coreCommand(activity, "stop")
+            val stopCmd = if (reconnected.canUse6Ghz()) {
+                MultiBandHotspotHelper.wrapStopCommand(baseStop)
+            } else {
+                baseStop
+            }
             val cancelAndStop = "pkill -TERM -f '/data/local/tmp/wifi7core apply' 2>/dev/null || true; " +
                 "pkill -TERM -f 'binderbridge\\.Main.*apply' 2>/dev/null || true; $stopCmd"
             ensureDeployedAndRun(command = cancelAndStop, kind = ControlOperationState.Kind.STOP)
@@ -580,7 +606,7 @@ internal class HotspotBackendController(private val activity: Activity) {
         val suppressMismatchRestart = lastApplyFailedForDraft && !staBlocking
         val staFlag = activeStatus?.staConnected == true
         val runtimeKey = if (activeStatus?.isRunning == true) {
-            "${activeStatus.band?.key}:${activeStatus.channel}:${activeStatus.bandwidthMhz}:" +
+            "${activeStatus.multiBandMode.key}:${activeStatus.band?.key}:${activeStatus.channel}:${activeStatus.bandwidthMhz}:" +
                 "${activeStatus.securityKey}:${activeStatus.isHidden}:" +
                 "${activeStatus.wifi6Requested}:${activeStatus.wifi7Requested}:" +
                 "${activeStatus.hostapd11beEnabled}:sta=$staFlag"
@@ -697,7 +723,12 @@ internal class HotspotBackendController(private val activity: Activity) {
                 hostapd11beEnabled = status.hostapd11beEnabled,
             )
             val estimatedRateMbps = if (wifiGeneration != null && status.band != null && status.bandwidthMhz != null) {
-                RadioDraftPolicy.phyRateMbps(wifiGeneration, status.band, status.bandwidthMhz)
+                RadioDraftPolicy.totalPhyRateMbps(
+                    generation = wifiGeneration,
+                    multiBandMode = status.multiBandMode,
+                    band = status.band,
+                    primaryBandwidthMhz = status.bandwidthMhz,
+                )
             } else {
                 status.phyRateMbps
             }
@@ -709,10 +740,17 @@ internal class HotspotBackendController(private val activity: Activity) {
             val rateLabel = when {
                 measuredKbps != null ->
                     activity.getString(R.string.ui_live_rate_client_phy, peer.interfaceName)
+                rateMbps != null && status.multiBandMode.isDualBand ->
+                    activity.getString(R.string.ui_live_rate_dual_estimate, status.multiBandMode.displayLabel)
                 rateMbps != null && status.phyRateIsEstimate ->
                     activity.getString(R.string.ui_live_rate_estimate)
                 else -> null
             }
+            val companionSummary = if (status.multiBandMode.isDualBand && status.secondaryBand != null) {
+                val secCh = status.secondaryChannel ?: status.multiBandMode.companionChannel
+                val secW = status.secondaryBandwidthMhz ?: status.multiBandMode.companionBandwidthMhz
+                "+ ${status.secondaryBand.displayName} CH $secCh · $secW MHz"
+            } else null
             val protocolEvidence = when {
                 clientProtocol != null -> activity.getString(
                     if (peer.protocolEvidence == "kernel_rate") R.string.client_protocol_kernel
@@ -751,7 +789,11 @@ internal class HotspotBackendController(private val activity: Activity) {
                 widthMhz = status.bandwidthMhz,
                 clientRateMbps = rateMbps,
                 band = status.band,
-                bandLabel = status.band?.displayName,
+                bandLabel = if (status.multiBandMode.isDualBand) {
+                    status.multiBandMode.displayLabel
+                } else {
+                    status.band?.displayName
+                },
                 wifiGeneration = wifiGeneration,
                 protocolLabel = protocolLabel,
                 security = status.security,
@@ -763,6 +805,8 @@ internal class HotspotBackendController(private val activity: Activity) {
                 frequencyMhz = status.frequencyMhz,
                 protocolEvidence = protocolEvidence,
                 securityEvidence = securityEvidence,
+                multiBandMode = status.multiBandMode,
+                companionSummary = companionSummary,
                 isPreviewSample = false,
             )
         }
@@ -1081,8 +1125,14 @@ internal class HotspotBackendController(private val activity: Activity) {
         val controlRequest = CONTROL.token()
         statusQueryInProgress = true
         val output = StringBuilder()
+        val rawStatusCmd = LanguageSettings.coreCommand(activity, "status --json")
+        val statusCmd = if (expected.canUse6Ghz()) {
+            MultiBandHotspotHelper.buildStatusCommand(rawStatusCmd)
+        } else {
+            rawStatusCmd
+        }
         ShellUtils.runCommand(
-            LanguageSettings.coreCommand(activity, "status --json"),
+            statusCmd,
             object : ShellUtils.OutputCallback {
                 override fun onLine(line: String) {
                     output.append(line).append('\n')
@@ -1124,7 +1174,12 @@ internal class HotspotBackendController(private val activity: Activity) {
         autoDeployAttemptedForIdentity = expected
         assetCheckInProgress = true
         val expectedStamp = ShellUtils.assetStamp(activity)
-        val statusCmd = LanguageSettings.coreCommand(activity, "status --json")
+        val rawStatusCmd = LanguageSettings.coreCommand(activity, "status --json")
+        val statusCmd = if (expected.canUse6Ghz()) {
+            MultiBandHotspotHelper.buildStatusCommand(rawStatusCmd)
+        } else {
+            rawStatusCmd
+        }
         val checkAndStatusCmd = if (expectedStamp.isNotEmpty()) {
             "if [ \"\$(cat ${ShellUtils.ASSET_STAMP_PATH} 2>/dev/null)\" = '$expectedStamp' ] && " +
                 "[ -x /data/local/tmp/wifi7core ] && [ -f /data/local/tmp/binderbridge.dex ]; then " +

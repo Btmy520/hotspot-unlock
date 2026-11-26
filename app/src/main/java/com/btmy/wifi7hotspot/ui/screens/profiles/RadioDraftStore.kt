@@ -17,6 +17,7 @@ object RadioDraftStore {
     private const val KEY_WIDTH = "bandwidth_mhz"
     private const val KEY_SECURITY = "security"
     private const val KEY_SSID_BROADCAST = "ssid_broadcast"
+    private const val KEY_MULTI_BAND_MODE = "multi_band_mode"
     private const val KEY_RESTART_ON_SAVE = "restart_hotspot_on_save"
     private const val KEY_PRIVILEGE_BACKEND = "preferred_privilege_backend"
     private const val KEY_UI_LAYOUT_MODE = "ui_layout_mode"
@@ -30,8 +31,15 @@ object RadioDraftStore {
         val genKey = prefs.getString(KEY_GENERATION, null)
         val generation = WifiGeneration.entries.firstOrNull { it.key == genKey }
             ?: WifiGeneration.WIFI_7
+        val rawMode = MultiBandMode.fromKey(prefs.getString(KEY_MULTI_BAND_MODE, null))
+        val mode = if (rawMode in RadioDraftPolicy.allowedMultiBandModes(generation, canUse6Ghz = true)) {
+            rawMode
+        } else {
+            MultiBandMode.SINGLE
+        }
         val bandKey = prefs.getString(KEY_BAND, null)
-        val requestedBand = RadioConfig.Band.entries.firstOrNull { it.key == bandKey }
+        val requestedBand = mode.primaryBand
+            ?: RadioConfig.Band.entries.firstOrNull { it.key == bandKey }
             ?: RadioConfig.Band.BAND_5G
         val band = if (requestedBand in RadioDraftPolicy.allowedBands(generation)) {
             requestedBand
@@ -41,7 +49,7 @@ object RadioDraftStore {
         val storedChannel = prefs.getInt(KEY_CHANNEL, RadioDraftPolicy.AUTO_CHANNEL)
         val channel = storedChannel.takeIf { it in RadioDraftPolicy.primaryChannels(band) }
             ?: RadioDraftPolicy.AUTO_CHANNEL
-        val allowedWidths = RadioDraftPolicy.allowedBandwidths(generation, band, channel)
+        val allowedWidths = RadioDraftPolicy.allowedBandwidths(generation, band, channel, mode)
         val storedWidth = prefs.getInt(KEY_WIDTH, allowedWidths.last())
         val width = allowedWidths.lastOrNull { it <= storedWidth } ?: allowedWidths.first()
         val storedSec = RadioConfig.Security.fromKey(prefs.getString(KEY_SECURITY, null))
@@ -54,6 +62,7 @@ object RadioDraftStore {
             bandwidthMhz = width,
             security = security,
             ssidBroadcast = broadcast,
+            multiBandMode = mode,
         )
     }
 
@@ -66,6 +75,7 @@ object RadioDraftStore {
             .putInt(KEY_WIDTH, draft.bandwidthMhz)
             .putString(KEY_SECURITY, draft.security.key)
             .putBoolean(KEY_SSID_BROADCAST, draft.ssidBroadcast)
+            .putString(KEY_MULTI_BAND_MODE, draft.multiBandMode.key)
             .apply()
     }
 

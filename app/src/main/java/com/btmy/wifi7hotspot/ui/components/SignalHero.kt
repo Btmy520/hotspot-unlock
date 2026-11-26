@@ -106,6 +106,7 @@ private data class HeroBadgesSnapshot(
     val wifiGeneration: WifiGeneration?,
     val widthMhz: Int?,
     val securityLabel: String?,
+    val companionSummary: String?,
 )
 
 /** Signal Atlas Dashboard Hero Card + decoupled 2×2 RF telemetry detail grid.
@@ -153,6 +154,7 @@ internal fun SignalHeroCard(sample: HomeSample, modifier: Modifier = Modifier) {
             wifiGeneration = sample.wifiGeneration,
             widthMhz = sample.widthMhz,
             securityLabel = sample.securityLabel,
+            companionSummary = sample.companionSummary,
         )
     } else null
     var lastBadges by remember { mutableStateOf<HeroBadgesSnapshot?>(null) }
@@ -334,6 +336,9 @@ internal fun SignalHeroCard(sample: HomeSample, modifier: Modifier = Modifier) {
                                     }
                                     badges.widthMhz?.let { width ->
                                         HeroSignalBadge(stringResource(R.string.ui_layout_width_value, width))
+                                    }
+                                    badges.companionSummary?.let { companion ->
+                                        HeroSignalBadge(companion)
                                     }
                                     badges.securityLabel?.let { security ->
                                         HeroSignalBadge(security)
@@ -531,10 +536,13 @@ private fun SpectrumAtlasPanel(
     val spatialFloatSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val slowEffectsSpec = MaterialTheme.motionScheme.slowEffectsSpec<Float>()
     var lastBand by remember { mutableStateOf<RadioConfig.Band?>(null) }
+    var lastBandLabel by remember { mutableStateOf<String?>(null) }
     if (active && band != null) {
         lastBand = band
+        lastBandLabel = bandLabel
     }
     val displayBand = if (active) band else lastBand
+    val displayBandLabel = if (active) bandLabel else lastBandLabel
     val (axisMinMhz, axisMaxMhz) = when (displayBand) {
         RadioConfig.Band.BAND_24G -> 2400 to 2484
         RadioConfig.Band.BAND_6G -> 5925 to 7125
@@ -625,7 +633,7 @@ private fun SpectrumAtlasPanel(
                                     contentColor = scheme.onTertiaryContainer,
                                 ) {
                                     Text(
-                                        shownBand.displayName,
+                                        displayBandLabel ?: shownBand.displayName,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),

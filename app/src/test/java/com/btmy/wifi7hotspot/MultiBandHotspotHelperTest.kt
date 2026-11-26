@@ -1,0 +1,138 @@
+package com.btmy.wifi7hotspot
+
+import com.btmy.wifi7hotspot.ui.screens.profiles.MultiBandMode
+import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftState
+import com.btmy.wifi7hotspot.ui.screens.profiles.WifiGeneration
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class MultiBandHotspotHelperTest {
+
+    @Test
+    fun layoutCalculationsMatchIeee6GhzAnd5GhzChannelTables() {
+        val ch37w320 = MultiBandHotspotHelper.layout6g(primary = 37, widthMhz = 320)
+        assertEquals(137, ch37w320.opClass)
+        assertEquals(2, ch37w320.heOperChwidth)
+        assertEquals(47, ch37w320.heCenterSeg0)
+        assertEquals(4, ch37w320.ehtOperChwidth)
+        assertEquals(63, ch37w320.ehtCenterSeg0)
+
+        val ch37w160 = MultiBandHotspotHelper.layout6g(primary = 37, widthMhz = 160)
+        assertEquals(134, ch37w160.opClass)
+        assertEquals(2, ch37w160.heOperChwidth)
+        assertEquals(47, ch37w160.heCenterSeg0)
+        assertEquals(2, ch37w160.ehtOperChwidth)
+        assertEquals(47, ch37w160.ehtCenterSeg0)
+
+        val ch2w20 = MultiBandHotspotHelper.layout6g(primary = 2, widthMhz = 20)
+        assertEquals(136, ch2w20.opClass)
+
+        val ch149w80 = MultiBandHotspotHelper.layout5g(primary = 149, widthMhz = 80)
+        assertEquals("ht_capab=[HT40+]\n", ch149w80.htCapabLine)
+        assertEquals(1, ch149w80.operChwidth)
+        assertEquals(155, ch149w80.centerSeg0)
+        assertFalse(ch149w80.needsDfs)
+
+        val ch36w160 = MultiBandHotspotHelper.layout5g(primary = 36, widthMhz = 160)
+        assertEquals("ht_capab=[HT40+]\n", ch36w160.htCapabLine)
+        assertEquals(2, ch36w160.operChwidth)
+        assertEquals(50, ch36w160.centerSeg0)
+        assertTrue(ch36w160.needsDfs)
+
+        val ch40w80 = MultiBandHotspotHelper.layout5g(primary = 40, widthMhz = 80)
+        assertEquals("ht_capab=[HT40-]\n", ch40w80.htCapabLine)
+        assertEquals(42, ch40w80.centerSeg0)
+        assertFalse(ch40w80.needsDfs)
+    }
+
+    @Test
+    fun allThreeDualBandSchemesPassPosixSyntaxAndBridgeInvariants() {
+        val dual24g5g80 = RadioDraftState().selectMultiBandMode(MultiBandMode.DUAL_24G_5G).selectBandwidth(80)
+        val dual24g5g160 = RadioDraftState().selectMultiBandMode(MultiBandMode.DUAL_24G_5G).selectBandwidth(160)
+        val dual24g6g320 = RadioDraftState().selectMultiBandMode(MultiBandMode.DUAL_24G_6G)
+        val dual5g6g160 = RadioDraftState().selectMultiBandMode(MultiBandMode.DUAL_5G_6G)
+
+        val cmd24_5_80 = MultiBandHotspotHelper.buildStartCommand(dual24g5g80, "zh")
+        val cmd24_5_160 = MultiBandHotspotHelper.buildStartCommand(dual24g5g160, "en")
+        val cmd24_6 = MultiBandHotspotHelper.buildStartCommand(dual24g6g320, "zh")
+        val cmd5_6 = MultiBandHotspotHelper.buildStartCommand(dual5g6g160, "zh")
+        val stopCmd = MultiBandHotspotHelper.wrapStopCommand("'/data/local/tmp/wifi7core' --lang zh stop")
+        val statusCmd = MultiBandHotspotHelper.buildStatusCommand("'/data/local/tmp/wifi7core' --lang zh status --json")
+
+        for (cmd in listOf(cmd24_5_80, cmd24_5_160, cmd24_6, cmd5_6)) {
+            assertTrue(cmd.contains("ip link add name hu_br0 type bridge"))
+            // Must NOT pre-enslave before hostapd ADD (cfg80211_change_iface returns -EBUSY if rx_handler busy).
+            val addIdx = cmd.indexOf("raw ADD")
+            val masterIdx = cmd.indexOf("ip link set swlan0 master hu_br0")
+            assertTrue("swlan0 must be enslaved after hostapd bring-up", addIdx in 1 until masterIdx)
+            assertTrue(cmd.contains("ip link set swlan1 master hu_br0"))
+            assertTrue(cmd.contains("bridge=hu_br0"))
+            assertTrue(cmd.contains("mld_ap=0"))
+            assertTrue(cmd.contains("ctrl_interface=/data/vendor/wifi/hostapd/ctrl_a"))
+            assertTrue(cmd.contains("ctrl_interface=/data/vendor/wifi/hostapd/ctrl_b"))
+            assertTrue(cmd.contains("/data/local/tmp/wifi7core dhcp-server --iface hu_br0"))
+            assertTrue(cmd.contains("gWlanMccToSccSwitchMode=0"))
+            assertTrue(cmd.contains("enable_sbs=1"))
+            assertTrue(cmd.contains("ensure_wifi_on"))
+        }
+
+        // 2.4G + 6G keeps 320 MHz op_class=137 on swlan0 (SAE) and HT40+ WPA-PSK SAE on swlan1.
+        assertTrue(cmd24_6.contains("op_class=137"))
+        assertTrue(cmd24_6.contains("eht_oper_chwidth=4"))
+        assertTrue(cmd24_6.contains("wpa_key_mgmt=SAE SAE-EXT-KEY"))
+        assertTrue(cmd24_6.contains("wpa_key_mgmt=WPA-PSK SAE"))
+        assertTrue(cmd24_6.contains("RATE_MBPS=6452"))
+
+        // 5G + 6G HBS runs 6G 160 MHz (op_class=134) + 5G ch 149 / 80 MHz (seg0=155).
+        assertTrue(cmd5_6.contains("op_class=134"))
+        assertTrue(cmd5_6.contains("channel=149"))
+        assertTrue(cmd5_6.contains("he_oper_centr_freq_seg0_idx=155"))
+        assertTrue(cmd5_6.contains("RATE_MBPS=4323"))
+
+        val shFile = File("/bin/sh")
+        if (shFile.canExecute()) {
+            listOf(cmd24_5_80, cmd24_5_160, cmd24_6, cmd5_6, stopCmd, statusCmd).forEach { script ->
+                val proc = ProcessBuilder("/bin/sh", "-n", "-c", script)
+                    .redirectErrorStream(true)
+                    .start()
+                val errOut = proc.inputStream.bufferedReader().readText()
+                val rc = proc.waitFor()
+                assertEquals("POSIX syntax check failed: $errOut", 0, rc)
+            }
+        }
+    }
+
+    @Test
+    fun statusParserRoundtripsDualBandJsonSnapshot() {
+        val sampleJson = """
+            {"is_running":true,"multi_band_mode":"2.4g+6g","ssid":"My \"Home\" WiFi","is_hidden":false,"band":"6g","channel":37,"frequency":6135,"bandwidth_mhz":320,"secondary_band":"2.4g","secondary_channel":6,"secondary_frequency":2437,"secondary_bandwidth_mhz":40,"security":"wpa3","reported_standard":8,"wifi6_requested":true,"wifi7_requested":true,"hostapd_11be_enabled":true,"phy_rate_mbps":6452,"phy_rate_is_estimate":true,"sta_connected":true,"sta_frequency":5180}
+        """.trimIndent()
+        val parsed = parseStatusJson(sampleJson)
+        assertNotNull(parsed)
+        assertTrue(parsed!!.isRunning)
+        assertEquals(MultiBandMode.DUAL_24G_6G, parsed.multiBandMode)
+        assertEquals("My \"Home\" WiFi", parsed.ssid)
+        assertEquals(RadioConfig.Band.BAND_6G, parsed.band)
+        assertEquals(37, parsed.channel)
+        assertEquals(320, parsed.bandwidthMhz)
+        assertEquals(RadioConfig.Band.BAND_24G, parsed.secondaryBand)
+        assertEquals(6, parsed.secondaryChannel)
+        assertEquals(2437, parsed.secondaryFrequencyMhz)
+        assertEquals(40, parsed.secondaryBandwidthMhz)
+        assertEquals(6452, parsed.phyRateMbps)
+        assertTrue(parsed.staConnected)
+        assertEquals(5180, parsed.staFrequencyMhz)
+
+        val matchingDraft = RadioDraftState(
+            wifiGeneration = WifiGeneration.WIFI_7,
+            ssidBroadcast = true,
+        ).selectMultiBandMode(MultiBandMode.DUAL_24G_6G)
+        assertFalse(parsed.differsFromDraft(matchingDraft))
+        assertTrue(parsed.differsFromDraft(matchingDraft.selectMultiBandMode(MultiBandMode.DUAL_5G_6G)))
+        assertTrue(parsed.differsFromDraft(matchingDraft.selectMultiBandMode(MultiBandMode.SINGLE)))
+    }
+}

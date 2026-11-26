@@ -310,7 +310,7 @@ fun HotspotApp(
     val isPrivilegeChecking = liveBindings?.privilegeState?.availability == PrivilegeState.Availability.CHECKING
     val hasPendingChanges = !radioDraft.hasSameConfigAs(savedDraft)
     val mismatchSignature = remember(liveBindings?.runningConfigKey, radioDraft) {
-        "${liveBindings?.runningConfigKey}|${radioDraft.wifiGeneration.key}:${radioDraft.band.key}:" +
+        "${liveBindings?.runningConfigKey}|${radioDraft.multiBandMode.key}:${radioDraft.wifiGeneration.key}:${radioDraft.band.key}:" +
             "${radioDraft.primaryChannel}:${radioDraft.bandwidthMhz}:${radioDraft.security.key}:${radioDraft.ssidBroadcast}"
     }
     val notDismissed = dismissedMismatchSignature != mismatchSignature
@@ -410,6 +410,7 @@ fun HotspotApp(
                     isActiveOrBusy = isActiveOrBusy,
                     privilegeReady = liveBindings?.privilegeState?.isReady ?: true,
                     canUse6Ghz = liveBindings?.canUse6Ghz ?: true,
+                    multiBandMode = radioDraft.multiBandMode,
                 )
                 if (needsRegulatoryPrompt) {
                     pendingSixGhzAction = PendingActionStart
@@ -452,9 +453,9 @@ fun HotspotApp(
             onSaveAndRestart = {
                 val canUse6Ghz = liveBindings?.canUse6Ghz ?: true
                 val privilegeReady = liveBindings?.privilegeState?.isReady ?: true
-                if (radioDraft.band == RadioConfig.Band.BAND_6G && !canUse6Ghz) {
+                if (radioDraft.requiresRoot && !canUse6Ghz) {
                     liveBindings?.onBlockedSixGhz?.invoke()
-                } else if (radioDraft.band == RadioConfig.Band.BAND_6G && privilegeReady) {
+                } else if (radioDraft.usesSixGhz && privilegeReady) {
                     pendingSixGhzAction = PendingActionSaveRestart
                 } else {
                     commitSaveAndRestart()
@@ -466,7 +467,7 @@ fun HotspotApp(
                 savedDraft = committed
                 dismissedMismatchSignature = null
                 if (liveBindings != null) {
-                    if (committed.band == RadioConfig.Band.BAND_6G && !liveBindings.canUse6Ghz) {
+                    if (committed.requiresRoot && !liveBindings.canUse6Ghz) {
                         liveBindings.onBlockedSixGhz()
                     } else {
                         if (liveBindings.privilegeState.isReady) {
@@ -817,7 +818,7 @@ fun HotspotApp(
                     TextButton(
                         onClick = {
                             pendingSixGhzAction = null
-                            if (radioDraft.band != RadioConfig.Band.BAND_6G) return@TextButton
+                            if (!radioDraft.usesSixGhz) return@TextButton
                             if (action == PendingActionSaveRestart) {
                                 commitSaveAndRestart()
                             } else if (liveBindings != null) {
@@ -896,9 +897,17 @@ private fun PendingRadioConfigBar(
         }
     } else {
         buildList {
-            add(draft.band.displayName)
+            if (draft.multiBandMode.isDualBand) {
+                add(draft.multiBandMode.displayLabel)
+            } else {
+                add(draft.band.displayName)
+            }
             add(channelText)
-            add("${draft.bandwidthMhz} MHz")
+            if (draft.multiBandMode.isDualBand) {
+                add("${draft.bandwidthMhz}+${draft.multiBandMode.companionBandwidthMhz} MHz")
+            } else {
+                add("${draft.bandwidthMhz} MHz")
+            }
             add(securityShort)
             if (!draft.ssidBroadcast) {
                 add(stringResource(R.string.ui_config_summary_hidden))

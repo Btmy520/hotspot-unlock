@@ -113,4 +113,18 @@
     <string name="ui_concurrency_bypass_snack_enabled">Enabled STA+AP concurrency bypass in memory (SCC=0 · SBS=1)</string>
     <string name="ui_concurrency_bypass_snack_restored">Restored stock STA+AP concurrency policy (SCC=3)</string>
     <string name="ui_concurrency_bypass_snack_failed">Failed to reload driver concurrency policy</string>
+    <string name="ui_live_rate_dual_estimate">Estimated %1$s Combined PHY</string>
+    <string name="ui_multiband_field_label">Multi-band concurrency</string>
+    <string name="ui_multiband_single">Single</string>
+    <string name="ui_multiband_24_5">2.4+5G</string>
+    <string name="ui_multiband_24_6">2.4+6G</string>
+    <string name="ui_multiband_5_6">5+6G</string>
+    <string name="ui_multiband_hint_24_5">Bridged Dual-AP: Primary 5 GHz (configurable below) + Companion 2.4 GHz (Ch 6 · 40 MHz) under one SSID</string>
+    <string name="ui_multiband_hint_24_6">Bridged Dual-AP: Primary 6 GHz (up to 320 MHz · WPA3) + Companion 2.4 GHz (Ch 6 · 40 MHz · WPA2/WPA3 compatible) for max speed &amp; legacy IoT</string>
+    <string name="ui_multiband_hint_5_6">High-Band Simultaneous (HBS): Primary 6 GHz (up to 160 MHz · WPA3) + Companion 5 GHz (Ch 149 · 80 MHz · zero-CAC), sharing the 320 MHz high-band pool</string>
+    <string name="ui_multiband_primary_channel_label">Primary link channel (%1$s)</string>
+    <string name="ui_multiband_primary_width_label">Primary link bandwidth (%1$s · MHz)</string>
+    <string name="ui_profiles_width_clamped_multiband">%1$s shares the 320 MHz high-band pool (max %3$d MHz per link); adjusted from %2$d MHz to %3$d MHz.</string>
+    <string name="ui_profiles_phy_rate_dual_estimate">%1$s · %2$s (%3$d + %4$d MHz) · Combined negotiated rate %5$d Mbps (2×2 MIMO theoretical)</string>
+    <string name="ui_wifi_gen_7_summary_no_root">2.4 / 5 GHz · Up to 160 MHz · 2882 Mbps</string>
 </resources>

@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.btmy.wifi7hotspot.R
+import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftPolicy
 import com.btmy.wifi7hotspot.ui.screens.profiles.WifiGeneration
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 
@@ -74,8 +75,16 @@ internal fun wifiGenerationUi(generation: WifiGeneration): WifiGenerationUi = wh
     )
 }
 
+internal fun wifiGenerationSummaryRes(generation: WifiGeneration, canUse6Ghz: Boolean = true): Int =
+    if (generation == WifiGeneration.WIFI_7 && !canUse6Ghz) {
+        R.string.ui_wifi_gen_7_summary_no_root
+    } else {
+        wifiGenerationUi(generation).summaryRes
+    }
+
 /** Material 3 Expressive Wi-Fi generation selector (Wi-Fi 5 ~ Wi-Fi 7) built on SplitButtonLayout +
  * DropdownMenuPopup + DropdownMenuGroup + SelectableDropdownMenuItem.
+ * Hides Root-only Wi-Fi 6E when [canUse6Ghz] is false.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -83,10 +92,13 @@ fun WifiGenerationSelector(
     selected: WifiGeneration,
     onSelect: (WifiGeneration) -> Unit,
     modifier: Modifier = Modifier,
+    canUse6Ghz: Boolean = true,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val activeUi = wifiGenerationUi(selected)
-    val items = remember { WifiGeneration.entries.map(::wifiGenerationUi) }
+    val items = remember(canUse6Ghz) {
+        RadioDraftPolicy.allowedGenerations(canUse6Ghz).map(::wifiGenerationUi)
+    }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
@@ -149,7 +161,9 @@ fun WifiGenerationSelector(
                             expanded = false
                         },
                         text = { Text(stringResource(item.labelRes)) },
-                        supportingText = { Text(stringResource(item.summaryRes)) },
+                        supportingText = {
+                            Text(stringResource(wifiGenerationSummaryRes(item.generation, canUse6Ghz)))
+                        },
                         shapes = MenuDefaults.itemShape(index = index, count = items.size),
                         leadingIcon = {
                             Icon(

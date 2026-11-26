@@ -1,10 +1,11 @@
 package com.btmy.wifi7hotspot
 
+import com.btmy.wifi7hotspot.ui.screens.profiles.MultiBandMode
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftPolicy
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftState
 import com.btmy.wifi7hotspot.ui.screens.profiles.WifiGeneration
 
-/** Typed snapshot decoded from `wifi7core status --json`. */
+/** Typed snapshot decoded from `wifi7core status --json` (or Dual-Band bridged AP status). */
 internal data class RuntimeHotspotStatus(
     val isRunning: Boolean,
     val ssid: String?,
@@ -23,12 +24,18 @@ internal data class RuntimeHotspotStatus(
     val staConnected: Boolean = false,
     val staFrequencyMhz: Int? = null,
     val hostapd11beEnabled: Boolean? = null,
+    val multiBandMode: MultiBandMode = MultiBandMode.SINGLE,
+    val secondaryBand: RadioConfig.Band? = null,
+    val secondaryChannel: Int? = null,
+    val secondaryFrequencyMhz: Int? = null,
+    val secondaryBandwidthMhz: Int? = null,
 ) {
     /** Whether this running hotspot's observed RF parameters differ from the user's draft profile,
      * indicating a hotspot restart is required for the new configuration to take effect.
      */
     fun differsFromDraft(draft: RadioDraftState): Boolean {
         if (!isRunning) return false
+        if (multiBandMode != draft.multiBandMode) return true
         if (band != null && band != draft.band) return true
         if (bandwidthMhz != null && bandwidthMhz != draft.bandwidthMhz) return true
         if (draft.primaryChannel != RadioDraftPolicy.AUTO_CHANNEL &&
@@ -87,6 +94,20 @@ internal fun parseStatusJson(raw: String?): RuntimeHotspotStatus? {
     val staConnected = root["sta_connected"] as? Boolean ?: false
     val staFrequencyMhz = (root["sta_frequency"] as? Long)?.toInt()?.takeIf { it > 0 }
     val hostapd11beEnabled = root["hostapd_11be_enabled"] as? Boolean
+    val multiBandMode = MultiBandMode.fromKey(root["multi_band_mode"] as? String)
+    val secondaryFreq = (root["secondary_frequency"] as? Long)?.toInt()?.takeIf { it > 0 }
+    val secondaryBandKey = root["secondary_band"] as? String
+    val secondaryBand = RadioConfig.Band.entries.firstOrNull { it.key == secondaryBandKey }
+        ?: secondaryFreq?.let { freq ->
+            when (FrameworkChannelState.bandFromFrequency(freq)) {
+                FrameworkChannelState.Band.GHZ_24 -> RadioConfig.Band.BAND_24G
+                FrameworkChannelState.Band.GHZ_5 -> RadioConfig.Band.BAND_5G
+                FrameworkChannelState.Band.GHZ_6 -> RadioConfig.Band.BAND_6G
+                FrameworkChannelState.Band.UNKNOWN -> null
+            }
+        }
+    val secondaryChannel = (root["secondary_channel"] as? Long)?.toInt()?.takeIf { it > 0 }
+    val secondaryBandwidthMhz = (root["secondary_bandwidth_mhz"] as? Long)?.toInt()?.takeIf { it > 0 }
     return RuntimeHotspotStatus(
         isRunning = isRunning,
         ssid = ssid,
@@ -105,6 +126,11 @@ internal fun parseStatusJson(raw: String?): RuntimeHotspotStatus? {
         staConnected = staConnected,
         staFrequencyMhz = staFrequencyMhz,
         hostapd11beEnabled = hostapd11beEnabled,
+        multiBandMode = multiBandMode,
+        secondaryBand = secondaryBand,
+        secondaryChannel = secondaryChannel,
+        secondaryFrequencyMhz = secondaryFreq,
+        secondaryBandwidthMhz = secondaryBandwidthMhz,
     )
 }
 

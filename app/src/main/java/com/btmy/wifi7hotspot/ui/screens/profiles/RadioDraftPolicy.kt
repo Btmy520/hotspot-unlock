@@ -19,18 +19,94 @@ enum class WifiGeneration(
     WIFI_7("wifi7", supports6Ghz = true, supports320Mhz = true),
 }
 
+/** Multi-band concurrent hotspot operating schemes.
+ * Dual-band modes bridge two simultaneous AP vdevs (`swlan0` + `swlan1`) onto `hu_br0` via Root.
+ */
+enum class MultiBandMode(
+    val key: String,
+    val primaryBand: RadioConfig.Band?,
+    val companionBand: RadioConfig.Band?,
+    val companionChannel: Int,
+    val companionBandwidthMhz: Int,
+) {
+    SINGLE(
+        key = "single",
+        primaryBand = null,
+        companionBand = null,
+        companionChannel = 0,
+        companionBandwidthMhz = 0,
+    ),
+    DUAL_24G_5G(
+        key = "2.4g+5g",
+        primaryBand = RadioConfig.Band.BAND_5G,
+        companionBand = RadioConfig.Band.BAND_24G,
+        companionChannel = 6,
+        companionBandwidthMhz = 40,
+    ),
+    DUAL_24G_6G(
+        key = "2.4g+6g",
+        primaryBand = RadioConfig.Band.BAND_6G,
+        companionBand = RadioConfig.Band.BAND_24G,
+        companionChannel = 6,
+        companionBandwidthMhz = 40,
+    ),
+    DUAL_5G_6G(
+        key = "5g+6g",
+        primaryBand = RadioConfig.Band.BAND_6G,
+        companionBand = RadioConfig.Band.BAND_5G,
+        companionChannel = 149,
+        companionBandwidthMhz = 80,
+    );
+
+    val isDualBand: Boolean
+        get() = this != SINGLE
+
+    val requiresRoot: Boolean
+        get() = this != SINGLE
+
+    val requiresSixGhz: Boolean
+        get() = this == DUAL_24G_6G || this == DUAL_5G_6G
+
+    val displayLabel: String
+        get() = when (this) {
+            SINGLE -> "Single"
+            DUAL_24G_5G -> "2.4G + 5G"
+            DUAL_24G_6G -> "2.4G + 6G"
+            DUAL_5G_6G -> "5G + 6G"
+        }
+
+    companion object {
+        fun fromKey(key: String?): MultiBandMode =
+            entries.firstOrNull { it.key == key } ?: SINGLE
+    }
+}
+
 /** Pure RF draft validation rules reusing RadioConfig's IEEE 802.11 channel tables.
  * Keeping the policy free of Android UI types makes it unit-testable on the JVM and
  * ready to accept device-filtered channel lists once wifi7core is wired in.
  */
 object RadioDraftPolicy {
-    /** Bands available under the selected Wi-Fi generation (Wi-Fi 5/6 hide 6 GHz). */
-    fun allowedBands(generation: WifiGeneration): List<RadioConfig.Band> =
-        if (generation.supports6Ghz) {
+    /** Generations available under current privilege (hides 6 GHz-only Wi-Fi 6E without Root). */
+    fun allowedGenerations(canUse6Ghz: Boolean = true): List<WifiGeneration> =
+        WifiGeneration.entries.filter { canUse6Ghz || it != WifiGeneration.WIFI_6E }
+
+    /** Bands available under the selected Wi-Fi generation and Root availability. */
+    fun allowedBands(generation: WifiGeneration, canUse6Ghz: Boolean = true): List<RadioConfig.Band> =
+        if (generation.supports6Ghz && canUse6Ghz) {
             listOf(RadioConfig.Band.BAND_24G, RadioConfig.Band.BAND_5G, RadioConfig.Band.BAND_6G)
         } else {
             listOf(RadioConfig.Band.BAND_24G, RadioConfig.Band.BAND_5G)
         }
+
+    /** Multi-band concurrent schemes available under the selected generation and Root privilege. */
+    fun allowedMultiBandModes(
+        generation: WifiGeneration,
+        canUse6Ghz: Boolean = true,
+    ): List<MultiBandMode> = when {
+        !canUse6Ghz -> listOf(MultiBandMode.SINGLE)
+        generation.supports6Ghz -> MultiBandMode.entries
+        else -> listOf(MultiBandMode.SINGLE, MultiBandMode.DUAL_24G_5G)
+    }
 
     /** Candidate primary channels for a band, starting with 0 (Auto ACS). */
     fun primaryChannels(band: RadioConfig.Band): List<Int> =
@@ -40,18 +116,21 @@ object RadioDraftPolicy {
     fun allowedBandwidths(band: RadioConfig.Band, primaryChannel: Int): List<Int> =
         allowedBandwidths(WifiGeneration.WIFI_7, band, primaryChannel)
 
-    /** Allowed bandwidths (MHz) for the selected (generation, band, primaryChannel) tuple.
+    /** Allowed bandwidths (MHz) for the selected (generation, band, primaryChannel, multiBandMode) tuple.
      * - 2.4 GHz: 20, 40
      * - 5 GHz: Auto / 36..64 / 100..128 -> 20..160; 132..144 / 149..161 -> 20..80; 165 -> 20
      * - 6 GHz: Wi-Fi 6E caps at 160 MHz; Wi-Fi 7 opens 320 MHz on complete wide blocks (1, 5..221)
+     * - HBS 5G+6G: FastConnect 7800 high-band pool is 320 MHz total, capping primary 6 GHz link at 160 MHz.
      */
     fun allowedBandwidths(
         generation: WifiGeneration,
         band: RadioConfig.Band,
         primaryChannel: Int,
+        multiBandMode: MultiBandMode = MultiBandMode.SINGLE,
     ): List<Int> {
+        val hbsCap = if (multiBandMode == MultiBandMode.DUAL_5G_6G) MAX_HBS_BANDWIDTH_MHZ else Int.MAX_VALUE
         val bandWidths = RadioConfig.getAvailableBandwidths(band)
-            .filter { generation.supports320Mhz || it <= MAX_PRE_WIFI7_BANDWIDTH_MHZ }
+            .filter { (generation.supports320Mhz || it <= MAX_PRE_WIFI7_BANDWIDTH_MHZ) && it <= hbsCap }
         if (primaryChannel == AUTO_CHANNEL) return bandWidths.ifEmpty { listOf(MIN_BANDWIDTH_MHZ) }
         val supported = bandWidths.filter { width ->
             RadioConfig.getDefaultChannels(band, width).contains(primaryChannel)
@@ -88,6 +167,19 @@ object RadioDraftPolicy {
                 else -> 1733
             }
         }
+    }
+
+    /** Combined 2x2 MIMO theoretical negotiated PHY rate across active links (single or dual-band). */
+    fun totalPhyRateMbps(
+        generation: WifiGeneration,
+        multiBandMode: MultiBandMode,
+        band: RadioConfig.Band,
+        primaryBandwidthMhz: Int,
+    ): Int {
+        val primaryRate = phyRateMbps(generation, band, primaryBandwidthMhz)
+        val companionBand = multiBandMode.companionBand ?: return primaryRate
+        val companionRate = phyRateMbps(generation, companionBand, multiBandMode.companionBandwidthMhz)
+        return primaryRate + companionRate
     }
 
     /** IEEE 802.11 protocol label for the active generation and band. */
@@ -165,6 +257,7 @@ object RadioDraftPolicy {
     const val AUTO_CHANNEL: Int = 0
     const val MIN_BANDWIDTH_MHZ: Int = 20
     const val MAX_PRE_WIFI7_BANDWIDTH_MHZ: Int = 160
+    const val MAX_HBS_BANDWIDTH_MHZ: Int = 160
 
     /** Whether tapping Start should pause for the 6 GHz regulatory compliance confirmation dialog.
      * Never blocks stopping a running hotspot, non-6 GHz bands, or missing privilege/Root gates.
@@ -174,7 +267,10 @@ object RadioDraftPolicy {
         isActiveOrBusy: Boolean,
         privilegeReady: Boolean,
         canUse6Ghz: Boolean,
-    ): Boolean = band == RadioConfig.Band.BAND_6G && !isActiveOrBusy && privilegeReady && canUse6Ghz
+        multiBandMode: MultiBandMode = MultiBandMode.SINGLE,
+    ): Boolean =
+        (band == RadioConfig.Band.BAND_6G || multiBandMode.requiresSixGhz) &&
+            !isActiveOrBusy && privilegeReady && canUse6Ghz
 
     /** Resolves visibility and button semantics for the pending radio configuration bar
      * according to the user's Settings toggle ("restart hotspot after config changes")
@@ -346,6 +442,13 @@ sealed interface BandwidthAdjustment {
         override val fromMhz: Int,
         override val toMhz: Int,
     ) : BandwidthAdjustment
+
+    @Immutable
+    data class ClampedByMultiBand(
+        val mode: MultiBandMode,
+        override val fromMhz: Int,
+        override val toMhz: Int,
+    ) : BandwidthAdjustment
 }
 
 enum class SecurityAdjustmentReason {
@@ -377,6 +480,7 @@ data class RadioDraftState(
     val bandwidthMhz: Int = 160,
     val security: RadioConfig.Security = RadioConfig.Security.WPA3_SAE,
     val ssidBroadcast: Boolean = true,
+    val multiBandMode: MultiBandMode = MultiBandMode.SINGLE,
     val adjustmentNotice: BandwidthAdjustment? = null,
     val securityNotice: SecurityAdjustment? = null,
     val bandFallbackNotice: BandFallbackAdjustment? = null,
@@ -385,13 +489,29 @@ data class RadioDraftState(
         get() = RadioDraftPolicy.allowedBands(wifiGeneration)
 
     val allowedBandwidths: List<Int>
-        get() = RadioDraftPolicy.allowedBandwidths(wifiGeneration, band, primaryChannel)
+        get() = RadioDraftPolicy.allowedBandwidths(wifiGeneration, band, primaryChannel, multiBandMode)
 
     val selectedBandwidthIndex: Int
         get() = allowedBandwidths.indexOf(bandwidthMhz).coerceAtLeast(0)
 
-    val maxNegotiatedRateMbps: Int
+    val primaryLinkRateMbps: Int
         get() = RadioDraftPolicy.phyRateMbps(wifiGeneration, band, bandwidthMhz)
+
+    val companionLinkRateMbps: Int
+        get() = multiBandMode.companionBand?.let {
+            RadioDraftPolicy.phyRateMbps(wifiGeneration, it, multiBandMode.companionBandwidthMhz)
+        } ?: 0
+
+    val maxNegotiatedRateMbps: Int
+        get() = RadioDraftPolicy.totalPhyRateMbps(wifiGeneration, multiBandMode, band, bandwidthMhz)
+
+    val requiresRoot: Boolean
+        get() = multiBandMode.requiresRoot ||
+            band == RadioConfig.Band.BAND_6G ||
+            wifiGeneration == WifiGeneration.WIFI_6E
+
+    val usesSixGhz: Boolean
+        get() = band == RadioConfig.Band.BAND_6G || multiBandMode.requiresSixGhz
 
     val protocolStandard: String
         get() = RadioDraftPolicy.protocolStandard(wifiGeneration, band)
@@ -404,11 +524,18 @@ data class RadioDraftState(
 
     fun selectWifiGeneration(newGeneration: WifiGeneration): RadioDraftState {
         if (newGeneration == wifiGeneration) return this
+        val validModes = RadioDraftPolicy.allowedMultiBandModes(newGeneration, canUse6Ghz = true)
+        val resolvedMode = if (multiBandMode in validModes) {
+            multiBandMode
+        } else {
+            MultiBandMode.DUAL_24G_5G
+        }
         val validBands = RadioDraftPolicy.allowedBands(newGeneration)
-        val resolvedBand = if (band in validBands) band else RadioConfig.Band.BAND_5G
+        val desiredBand = resolvedMode.primaryBand ?: band
+        val resolvedBand = if (desiredBand in validBands) desiredBand else RadioConfig.Band.BAND_5G
         val bandChanged = resolvedBand != band
         val resolvedChannel = if (bandChanged) RadioDraftPolicy.AUTO_CHANNEL else primaryChannel
-        val allowed = RadioDraftPolicy.allowedBandwidths(newGeneration, resolvedBand, resolvedChannel)
+        val allowed = RadioDraftPolicy.allowedBandwidths(newGeneration, resolvedBand, resolvedChannel, resolvedMode)
         val clamped = clampBandwidth(bandwidthMhz, allowed)
         val widthNotice = if (clamped != bandwidthMhz) {
             BandwidthAdjustment.ClampedByGeneration(newGeneration, bandwidthMhz, clamped)
@@ -432,13 +559,61 @@ data class RadioDraftState(
             bandwidthMhz = clamped,
             security = resolvedSecurity,
             ssidBroadcast = ssidBroadcast,
+            multiBandMode = resolvedMode,
             adjustmentNotice = widthNotice,
             securityNotice = secNotice,
             bandFallbackNotice = fallbackNotice,
         )
     }
 
+    fun selectMultiBandMode(newMode: MultiBandMode, canUse6Ghz: Boolean = true): RadioDraftState {
+        if (newMode !in RadioDraftPolicy.allowedMultiBandModes(wifiGeneration, canUse6Ghz) ||
+            newMode == multiBandMode
+        ) return this
+        val targetBand = newMode.primaryBand ?: band
+        val bandChanged = targetBand != band
+        val resolvedChannel = if (bandChanged) RadioDraftPolicy.AUTO_CHANNEL else primaryChannel
+        val allowed = RadioDraftPolicy.allowedBandwidths(wifiGeneration, targetBand, resolvedChannel, newMode)
+        val desiredWidth = when {
+            !newMode.isDualBand -> bandwidthMhz
+            newMode == MultiBandMode.DUAL_24G_5G && bandChanged ->
+                if (bandwidthMhz > allowed.last()) bandwidthMhz else maxOf(bandwidthMhz, 80)
+            bandChanged && bandwidthMhz < allowed.last() -> allowed.last()
+            else -> bandwidthMhz
+        }
+        val clamped = clampBandwidth(desiredWidth, allowed)
+        val widthNotice = if (clamped < bandwidthMhz) {
+            if (newMode == MultiBandMode.DUAL_5G_6G && targetBand == RadioConfig.Band.BAND_6G) {
+                BandwidthAdjustment.ClampedByMultiBand(newMode, bandwidthMhz, clamped)
+            } else {
+                BandwidthAdjustment.ClampedByBand(targetBand, bandwidthMhz, clamped)
+            }
+        } else null
+        val resolvedSecurity = RadioDraftPolicy.coerceSecurity(wifiGeneration, targetBand, security)
+        val secNotice = if (resolvedSecurity != security) {
+            SecurityAdjustment(
+                band = targetBand,
+                fromSecurity = security,
+                toSecurity = resolvedSecurity,
+                reason = SecurityAdjustmentReason.SIX_GHZ_REQUIRES_WPA3,
+            )
+        } else null
+        return RadioDraftState(
+            wifiGeneration = wifiGeneration,
+            band = targetBand,
+            primaryChannel = resolvedChannel,
+            bandwidthMhz = clamped,
+            security = resolvedSecurity,
+            ssidBroadcast = ssidBroadcast,
+            multiBandMode = newMode,
+            adjustmentNotice = widthNotice,
+            securityNotice = secNotice,
+            bandFallbackNotice = null,
+        )
+    }
+
     fun selectBand(newBand: RadioConfig.Band): RadioDraftState {
+        if (multiBandMode.isDualBand) return this
         if (newBand !in allowedBands || newBand == band) return this
         val allowed = RadioDraftPolicy.allowedBandwidths(wifiGeneration, newBand, RadioDraftPolicy.AUTO_CHANNEL)
         val clamped = clampBandwidth(bandwidthMhz, allowed)
@@ -461,6 +636,7 @@ data class RadioDraftState(
             bandwidthMhz = clamped,
             security = resolvedSecurity,
             ssidBroadcast = ssidBroadcast,
+            multiBandMode = MultiBandMode.SINGLE,
             adjustmentNotice = widthNotice,
             securityNotice = secNotice,
             bandFallbackNotice = null,
@@ -469,7 +645,7 @@ data class RadioDraftState(
 
     fun selectChannel(newChannel: Int): RadioDraftState {
         if (newChannel == primaryChannel) return this
-        val allowed = RadioDraftPolicy.allowedBandwidths(wifiGeneration, band, newChannel)
+        val allowed = RadioDraftPolicy.allowedBandwidths(wifiGeneration, band, newChannel, multiBandMode)
         val clamped = clampBandwidth(bandwidthMhz, allowed)
         val notice = if (clamped != bandwidthMhz) {
             BandwidthAdjustment.ClampedByChannel(newChannel, bandwidthMhz, clamped)
@@ -507,7 +683,8 @@ data class RadioDraftState(
             primaryChannel == other.primaryChannel &&
             bandwidthMhz == other.bandwidthMhz &&
             security == other.security &&
-            ssidBroadcast == other.ssidBroadcast
+            ssidBroadcast == other.ssidBroadcast &&
+            multiBandMode == other.multiBandMode
 
     /** Clears transient validation/clamp notices once a draft is saved or restored. */
     fun clearNotices(): RadioDraftState =
@@ -517,18 +694,29 @@ data class RadioDraftState(
             copy(adjustmentNotice = null, securityNotice = null, bandFallbackNotice = null)
         }
 
-    /** Falls back from 6 GHz to 5 GHz when direct Root (UID 0) is unavailable, matching MainActivity. */
-    fun fallbackFromSixGhzIfNeeded(canUse6Ghz: Boolean): RadioDraftState =
-        if (!canUse6Ghz && band == RadioConfig.Band.BAND_6G) {
-            selectBand(RadioConfig.Band.BAND_5G)
-        } else {
-            this
+    /** Falls back from Root-only modes (Multi-Band, 6 GHz, Wi-Fi 6E) when direct Root (UID 0) is unavailable. */
+    fun fallbackFromSixGhzIfNeeded(canUse6Ghz: Boolean): RadioDraftState {
+        if (canUse6Ghz) return this
+        var current = this
+        if (current.multiBandMode != MultiBandMode.SINGLE) {
+            current = current.copy(multiBandMode = MultiBandMode.SINGLE)
         }
+        if (current.wifiGeneration == WifiGeneration.WIFI_6E) {
+            current = current.selectWifiGeneration(WifiGeneration.WIFI_6)
+        }
+        if (current.band == RadioConfig.Band.BAND_6G) {
+            current = current.selectBand(RadioConfig.Band.BAND_5G)
+        }
+        return current
+    }
 
-    /** Builds the exact wifi7core apply shell invocation including Wi-Fi 5/6/7 and hidden SSID flags. */
+    /** Builds the apply shell invocation (single-band wifi7core or Root dual-band bridged hostapd). */
     fun buildApplyCommand(languageCode: String): String {
         check(security.allowedOn(band)) { "Security mode is not allowed on the selected band" }
         val lang = if (languageCode == "zh") "zh" else "en"
+        if (multiBandMode.isDualBand) {
+            return com.btmy.wifi7hotspot.MultiBandHotspotHelper.buildStartCommand(this, lang)
+        }
         val wifi6Enabled = wifiGeneration != WifiGeneration.WIFI_5
         val wifi7Enabled = wifiGeneration == WifiGeneration.WIFI_7
         val hiddenSsid = !ssidBroadcast
@@ -538,7 +726,7 @@ data class RadioDraftState(
     }
 
     /** Builds the radio restart command when saving configuration changes.
-     * Crossing between standalone 6 GHz (`swlan0`) and Android framework SoftAP (2.4/5 GHz)
+     * Crossing between standalone 6 GHz / dual-band (`swlan0`/`swlan1`) and Android framework SoftAP
      * explicitly stops the previous engine before applying the new radio profile.
      */
     fun buildRestartRadioCommand(
@@ -546,10 +734,15 @@ data class RadioDraftState(
         currentlyRunning: Boolean,
         currentBand: RadioConfig.Band?,
         stopCommand: String,
+        currentMultiBandMode: MultiBandMode = MultiBandMode.SINGLE,
     ): String {
         val applyCmd = buildApplyCommand(languageCode)
-        val switchesEngine = currentlyRunning &&
-            ((currentBand == RadioConfig.Band.BAND_6G) != (band == RadioConfig.Band.BAND_6G))
+        val switchesEngine = currentlyRunning && (
+            currentMultiBandMode != multiBandMode ||
+                multiBandMode.isDualBand ||
+                currentMultiBandMode.isDualBand ||
+                ((currentBand == RadioConfig.Band.BAND_6G) != (band == RadioConfig.Band.BAND_6G))
+            )
         return if (switchesEngine) "$stopCommand && $applyCmd" else applyCmd
     }
 
@@ -561,12 +754,14 @@ data class RadioDraftState(
         currentlyRunning: Boolean,
         currentBand: RadioConfig.Band?,
         stopCommand: String,
+        currentMultiBandMode: MultiBandMode = MultiBandMode.SINGLE,
     ): String {
         val restartCmd = buildRestartRadioCommand(
             languageCode = languageCode,
             currentlyRunning = currentlyRunning,
             currentBand = currentBand,
             stopCommand = stopCommand,
+            currentMultiBandMode = currentMultiBandMode,
         )
         return "(cmd wifi set-wifi-enabled disabled >/dev/null 2>&1 || svc wifi disable >/dev/null 2>&1 || true); " +
             "i=0; while [ \$i -lt 16 ]; do " +
@@ -587,14 +782,22 @@ data class RadioDraftState(
                     it.security.key,
                     it.wifiGeneration.key,
                     it.ssidBroadcast,
+                    it.multiBandMode.key,
                 )
             },
             restore = { saved ->
                 val genKey = saved.getOrNull(4) as? String
                 val generation = WifiGeneration.entries.firstOrNull { it.key == genKey }
                     ?: WifiGeneration.WIFI_7
+                val rawMode = MultiBandMode.fromKey(saved.getOrNull(6) as? String)
+                val mode = if (rawMode in RadioDraftPolicy.allowedMultiBandModes(generation, canUse6Ghz = true)) {
+                    rawMode
+                } else {
+                    MultiBandMode.SINGLE
+                }
                 val bandKey = saved.getOrNull(0) as? String
-                val requestedBand = RadioConfig.Band.entries.firstOrNull { it.key == bandKey }
+                val requestedBand = mode.primaryBand
+                    ?: RadioConfig.Band.entries.firstOrNull { it.key == bandKey }
                     ?: RadioConfig.Band.BAND_5G
                 val band = if (requestedBand in RadioDraftPolicy.allowedBands(generation)) {
                     requestedBand
@@ -604,7 +807,7 @@ data class RadioDraftState(
                 val channel = (saved.getOrNull(1) as? Int)?.takeIf {
                     it in RadioDraftPolicy.primaryChannels(band)
                 } ?: RadioDraftPolicy.AUTO_CHANNEL
-                val allowed = RadioDraftPolicy.allowedBandwidths(generation, band, channel)
+                val allowed = RadioDraftPolicy.allowedBandwidths(generation, band, channel, mode)
                 val requestedWidth = (saved.getOrNull(2) as? Int) ?: allowed.last()
                 val width = allowed.lastOrNull { it <= requestedWidth } ?: allowed.first()
                 val savedSec = RadioConfig.Security.fromKey(saved.getOrNull(3) as? String)
@@ -617,6 +820,7 @@ data class RadioDraftState(
                     bandwidthMhz = width,
                     security = sec,
                     ssidBroadcast = broadcast,
+                    multiBandMode = mode,
                 )
             },
         )

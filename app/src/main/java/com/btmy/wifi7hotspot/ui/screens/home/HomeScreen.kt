@@ -95,8 +95,11 @@ import com.btmy.wifi7hotspot.ui.components.WifiGenerationSelector
 import com.btmy.wifi7hotspot.ui.components.privilegeBackendUi
 import com.btmy.wifi7hotspot.ui.components.rememberTactileCardState
 import com.btmy.wifi7hotspot.ui.components.tactileCardMotion
+import com.btmy.wifi7hotspot.ui.components.wifiGenerationSummaryRes
 import com.btmy.wifi7hotspot.ui.components.wifiGenerationUi
 import com.btmy.wifi7hotspot.ui.screens.profiles.BandwidthAdjustment
+import com.btmy.wifi7hotspot.ui.screens.profiles.MultiBandMode
+import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftPolicy
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftState
 import com.btmy.wifi7hotspot.ui.screens.profiles.SecurityAdjustmentReason
 import com.btmy.wifi7hotspot.ui.screens.profiles.WifiGeneration
@@ -138,6 +141,8 @@ data class HomeSample(
     val frequencyMhz: Int? = null,
     val protocolEvidence: String? = null,
     val securityEvidence: String? = null,
+    val multiBandMode: MultiBandMode = MultiBandMode.SINGLE,
+    val companionSummary: String? = null,
     val isPreviewSample: Boolean = true,
 ) {
     companion object {
@@ -145,17 +150,26 @@ data class HomeSample(
             state: SignalState,
             draft: RadioDraftState = RadioDraftState(),
         ) = if (state == SignalState.Running) {
+            val dualCompanion = draft.multiBandMode.companionBand?.let { compBand ->
+                "+ ${compBand.displayName} CH ${draft.multiBandMode.companionChannel} · ${draft.multiBandMode.companionBandwidthMhz} MHz"
+            }
             HomeSample(
                 state = state,
                 channel = draft.displayChannel,
                 widthMhz = draft.bandwidthMhz,
                 clientRateMbps = draft.maxNegotiatedRateMbps,
                 band = draft.band,
-                bandLabel = draft.band.displayName,
+                bandLabel = if (draft.multiBandMode.isDualBand) {
+                    draft.multiBandMode.displayLabel
+                } else {
+                    draft.band.displayName
+                },
                 wifiGeneration = draft.wifiGeneration,
                 protocolLabel = draft.protocolStandard,
                 security = draft.security,
                 securityLabel = securityMetricLabel(draft.security),
+                multiBandMode = draft.multiBandMode,
+                companionSummary = dualCompanion,
                 isPreviewSample = true,
             )
         } else HomeSample(state, isPreviewSample = true)
@@ -546,7 +560,8 @@ fun ProfilesScreen(
     controlsEnabled: Boolean = true,
     uiLayoutMode: UiLayoutMode = UiLayoutMode.AUTO,
 ) {
-    val bands = draft.allowedBands
+    val bands = RadioDraftPolicy.allowedBands(draft.wifiGeneration, canUse6Ghz = canUse6Ghz)
+    val multiBandModes = RadioDraftPolicy.allowedMultiBandModes(draft.wifiGeneration, canUse6Ghz = canUse6Ghz)
     val allowedWidths = draft.allowedBandwidths
     val activeGenLabel = stringResource(wifiGenerationUi(draft.wifiGeneration).labelRes)
     val clampHint = when (val notice = draft.adjustmentNotice) {
@@ -568,38 +583,109 @@ fun ProfilesScreen(
             notice.fromMhz,
             notice.toMhz,
         )
+        is BandwidthAdjustment.ClampedByMultiBand -> stringResource(
+            R.string.ui_profiles_width_clamped_multiband,
+            notice.mode.displayLabel,
+            notice.fromMhz,
+            notice.toMhz,
+        )
         null -> null
     }
+    val spatialExpandSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
+    val effectsEnterSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val effectsExitSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     val fontScale = LocalDensity.current.fontScale
     val radioCard: @Composable (Modifier) -> Unit = { cardModifier ->
         SectionCard(title = stringResource(R.string.ui_profiles_radio_title), modifier = cardModifier) {
-            SingleChoiceField(
-                label = stringResource(R.string.ui_layout_band),
-                choices = bands.map { it.displayName },
-                selectedIndex = bands.indexOf(draft.band),
-                enabled = controlsEnabled,
-                onSelect = { index ->
-                    val chosen = bands[index]
-                    if (chosen == RadioConfig.Band.BAND_6G && !canUse6Ghz) {
-                        onBlockedSixGhz()
-                    } else {
-                        onDraftChange(draft.selectBand(chosen))
+            AnimatedVisibility(
+                visible = canUse6Ghz && multiBandModes.size > 1,
+                enter = expandVertically(
+                    animationSpec = spatialExpandSpec,
+                    expandFrom = Alignment.Top,
+                ) + fadeIn(animationSpec = effectsEnterSpec),
+                exit = shrinkVertically(
+                    animationSpec = spatialExpandSpec,
+                    shrinkTowards = Alignment.Top,
+                ) + fadeOut(animationSpec = effectsExitSpec),
+                label = "Root multi-band concurrency selector",
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.titleGap)) {
+                    SingleChoiceField(
+                        label = stringResource(R.string.ui_multiband_field_label),
+                        choices = multiBandModes.map { mode -> stringResource(multiBandOptionLabelRes(mode)) },
+                        selectedIndex = multiBandModes.indexOf(draft.multiBandMode).coerceAtLeast(0),
+                        enabled = controlsEnabled,
+                        onSelect = { index ->
+                            val chosen = multiBandModes[index]
+                            onDraftChange(draft.selectMultiBandMode(chosen, canUse6Ghz = canUse6Ghz))
+                        },
+                    )
+                    AnimatedVisibility(
+                        visible = draft.multiBandMode.isDualBand,
+                        enter = expandVertically(
+                            animationSpec = spatialExpandSpec,
+                            expandFrom = Alignment.Top,
+                        ) + fadeIn(animationSpec = effectsEnterSpec),
+                        exit = shrinkVertically(
+                            animationSpec = spatialExpandSpec,
+                            shrinkTowards = Alignment.Top,
+                        ) + fadeOut(animationSpec = effectsExitSpec),
+                        label = "Dual-band topology summary",
+                    ) {
+                        multiBandHintRes(draft.multiBandMode)?.let { hintRes ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            ) {
+                                Text(
+                                    stringResource(hintRes),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                )
+                            }
+                        }
                     }
-                },
-            )
-            if (RadioConfig.Band.BAND_6G in bands && !canUse6Ghz) {
-                SupportingText(stringResource(R.string.warn_6g_requires_root))
+                }
             }
             AnimatedVisibility(
-                visible = draft.band == RadioConfig.Band.BAND_6G,
+                visible = !draft.multiBandMode.isDualBand,
                 enter = expandVertically(
-                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                    animationSpec = spatialExpandSpec,
                     expandFrom = Alignment.Top,
-                ) + fadeIn(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
+                ) + fadeIn(animationSpec = effectsEnterSpec),
                 exit = shrinkVertically(
-                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                    animationSpec = spatialExpandSpec,
                     shrinkTowards = Alignment.Top,
-                ) + fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()),
+                ) + fadeOut(animationSpec = effectsExitSpec),
+                label = "Single-band capsule selector",
+            ) {
+                SingleChoiceField(
+                    label = stringResource(R.string.ui_layout_band),
+                    choices = bands.map { it.displayName },
+                    selectedIndex = bands.indexOf(draft.band).coerceAtLeast(0),
+                    enabled = controlsEnabled,
+                    onSelect = { index ->
+                        val chosen = bands[index]
+                        if (chosen == RadioConfig.Band.BAND_6G && !canUse6Ghz) {
+                            onBlockedSixGhz()
+                        } else {
+                            onDraftChange(draft.selectBand(chosen))
+                        }
+                    },
+                )
+            }
+            AnimatedVisibility(
+                visible = draft.usesSixGhz && canUse6Ghz,
+                enter = expandVertically(
+                    animationSpec = spatialExpandSpec,
+                    expandFrom = Alignment.Top,
+                ) + fadeIn(animationSpec = effectsEnterSpec),
+                exit = shrinkVertically(
+                    animationSpec = spatialExpandSpec,
+                    shrinkTowards = Alignment.Top,
+                ) + fadeOut(animationSpec = effectsExitSpec),
                 label = "6 GHz regulatory inline warning",
             ) {
                 Surface(
@@ -625,8 +711,18 @@ fun ProfilesScreen(
                     ),
                 )
             }
+            val channelFieldLabel = if (draft.multiBandMode.isDualBand) {
+                stringResource(R.string.ui_multiband_primary_channel_label, draft.band.displayName)
+            } else {
+                stringResource(R.string.ui_layout_channel)
+            }
+            val widthFieldLabel = if (draft.multiBandMode.isDualBand) {
+                stringResource(R.string.ui_multiband_primary_width_label, draft.band.displayName)
+            } else {
+                stringResource(R.string.ui_layout_width_mhz)
+            }
             ChannelDropdownField(
-                label = stringResource(R.string.ui_layout_channel),
+                label = channelFieldLabel,
                 wifiGeneration = draft.wifiGeneration,
                 band = draft.band,
                 selectedChannel = draft.primaryChannel,
@@ -636,7 +732,7 @@ fun ProfilesScreen(
                 enabled = controlsEnabled,
             )
             BandwidthSliderField(
-                label = stringResource(R.string.ui_layout_width_mhz),
+                label = widthFieldLabel,
                 allowedWidths = allowedWidths,
                 selectedWidth = draft.bandwidthMhz,
                 onSelectWidth = { width -> onDraftChange(draft.selectBandwidth(width)) },
@@ -645,8 +741,15 @@ fun ProfilesScreen(
             )
             AnimatedRadioRateEstimate(
                 generationLabel = activeGenLabel,
-                bandLabel = draft.band.displayName,
+                bandLabel = if (draft.multiBandMode.isDualBand) {
+                    draft.multiBandMode.displayLabel
+                } else {
+                    draft.band.displayName
+                },
                 bandwidthMhz = draft.bandwidthMhz,
+                companionBandwidthMhz = if (draft.multiBandMode.isDualBand) {
+                    draft.multiBandMode.companionBandwidthMhz
+                } else 0,
                 rateMbps = draft.maxNegotiatedRateMbps,
             )
         }
@@ -920,11 +1023,12 @@ fun SettingsScreen(
                 FieldLabel(stringResource(R.string.ui_wifi_gen_field_label))
                 WifiGenerationSelector(
                     selected = draft.wifiGeneration,
+                    canUse6Ghz = rootReady,
                     onSelect = { generation ->
                         if (controlsEnabled) onDraftChange(draft.selectWifiGeneration(generation))
                     },
                 )
-                SupportingText(stringResource(activeGenerationUi.summaryRes))
+                SupportingText(stringResource(wifiGenerationSummaryRes(draft.wifiGeneration, canUse6Ghz = rootReady)))
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             SettingsSwitchRow(
@@ -944,6 +1048,31 @@ fun SettingsScreen(
                     if (controlsEnabled) onRestartHotspotOnSaveChange(checked)
                 },
             )
+        }
+    }
+    val rootCardSpatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
+    val rootCardEnterEffects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val rootCardExitEffects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val rootOnlyCards: @Composable () -> Unit = {
+        AnimatedVisibility(
+            visible = rootReady,
+            enter = expandVertically(
+                animationSpec = rootCardSpatialSpec,
+                expandFrom = Alignment.Top,
+            ) + fadeIn(animationSpec = rootCardEnterEffects),
+            exit = shrinkVertically(
+                animationSpec = rootCardSpatialSpec,
+                shrinkTowards = Alignment.Top,
+            ) + fadeOut(animationSpec = rootCardExitEffects),
+            label = "Settings Root-only cards",
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
+            ) {
+                regdomCard()
+                concurrencyBypassCard()
+            }
         }
     }
     PageColumn(stringResource(R.string.ui_dock_advanced), modifier) {
@@ -966,8 +1095,7 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1.15f),
                         verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
                     ) {
-                        regdomCard()
-                        concurrencyBypassCard()
+                        rootOnlyCards()
                         radioAdvancedCard(Modifier.fillMaxWidth())
                     }
                 }
@@ -979,13 +1107,26 @@ fun SettingsScreen(
                     layoutCard()
                     languageCard()
                     privilegeCard()
-                    regdomCard()
-                    concurrencyBypassCard()
+                    rootOnlyCards()
                     radioAdvancedCard(Modifier.fillMaxWidth())
                 }
             }
         }
     }
+}
+
+internal fun multiBandOptionLabelRes(mode: MultiBandMode): Int = when (mode) {
+    MultiBandMode.SINGLE -> R.string.ui_multiband_single
+    MultiBandMode.DUAL_24G_5G -> R.string.ui_multiband_24_5
+    MultiBandMode.DUAL_24G_6G -> R.string.ui_multiband_24_6
+    MultiBandMode.DUAL_5G_6G -> R.string.ui_multiband_5_6
+}
+
+internal fun multiBandHintRes(mode: MultiBandMode): Int? = when (mode) {
+    MultiBandMode.SINGLE -> null
+    MultiBandMode.DUAL_24G_5G -> R.string.ui_multiband_hint_24_5
+    MultiBandMode.DUAL_24G_6G -> R.string.ui_multiband_hint_24_6
+    MultiBandMode.DUAL_5G_6G -> R.string.ui_multiband_hint_5_6
 }
 
 internal fun uiLayoutModeLabelRes(mode: UiLayoutMode): Int = when (mode) {
@@ -1226,6 +1367,7 @@ private fun AnimatedRadioRateEstimate(
     generationLabel: String,
     bandLabel: String,
     bandwidthMhz: Int,
+    companionBandwidthMhz: Int = 0,
     rateMbps: Int,
 ) {
     val counterSpec = rememberNumericCounterSpec()
@@ -1239,14 +1381,26 @@ private fun AnimatedRadioRateEstimate(
         animationSpec = counterSpec,
         label = "Estimate PHY rate counter",
     )
-    Text(
+    val labelText = if (companionBandwidthMhz > 0) {
+        stringResource(
+            R.string.ui_profiles_phy_rate_dual_estimate,
+            generationLabel,
+            bandLabel,
+            animatedWidth,
+            companionBandwidthMhz,
+            animatedRate,
+        )
+    } else {
         stringResource(
             R.string.ui_profiles_phy_rate_estimate,
             generationLabel,
             bandLabel,
             animatedWidth,
             animatedRate,
-        ),
+        )
+    }
+    Text(
+        labelText,
         style = MaterialTheme.typography.bodySmall.tabularNumbers(),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
