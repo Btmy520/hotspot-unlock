@@ -444,7 +444,7 @@ internal class HotspotBackendController(private val activity: Activity) {
             lastFailedApplyDraft = null
             val baseStop = LanguageSettings.coreCommand(activity, "stop")
             ensureDeployedAndRun(
-                command = if (currentPrivilege.canUse6Ghz()) {
+                command = if (MultiBandHotspotHelper.ENABLED && currentPrivilege.canUse6Ghz()) {
                     MultiBandHotspotHelper.wrapStopCommand(baseStop)
                 } else {
                     baseStop
@@ -493,7 +493,7 @@ internal class HotspotBackendController(private val activity: Activity) {
         lastFailedApplyDraft = null
         val lang = if ("zh" == activity.resources.configuration.locales[0].language) "zh" else "en"
         val baseStop = LanguageSettings.coreCommand(activity, "stop")
-        val stopCmd = if (currentPrivilege.canUse6Ghz()) {
+        val stopCmd = if (MultiBandHotspotHelper.ENABLED && currentPrivilege.canUse6Ghz()) {
             MultiBandHotspotHelper.wrapStopCommand(baseStop)
         } else {
             baseStop
@@ -535,7 +535,7 @@ internal class HotspotBackendController(private val activity: Activity) {
         lastFailedApplyDraft = null
         val lang = if ("zh" == activity.resources.configuration.locales[0].language) "zh" else "en"
         val baseStop = LanguageSettings.coreCommand(activity, "stop")
-        val stopCmd = if (currentPrivilege.canUse6Ghz()) {
+        val stopCmd = if (MultiBandHotspotHelper.ENABLED && currentPrivilege.canUse6Ghz()) {
             MultiBandHotspotHelper.wrapStopCommand(baseStop)
         } else {
             baseStop
@@ -575,7 +575,7 @@ internal class HotspotBackendController(private val activity: Activity) {
                 return@cancelActiveAndReconnect
             }
             val baseStop = LanguageSettings.coreCommand(activity, "stop")
-            val stopCmd = if (reconnected.canUse6Ghz()) {
+            val stopCmd = if (MultiBandHotspotHelper.ENABLED && reconnected.canUse6Ghz()) {
                 MultiBandHotspotHelper.wrapStopCommand(baseStop)
             } else {
                 baseStop
@@ -1126,7 +1126,7 @@ internal class HotspotBackendController(private val activity: Activity) {
         statusQueryInProgress = true
         val output = StringBuilder()
         val rawStatusCmd = LanguageSettings.coreCommand(activity, "status --json")
-        val statusCmd = if (expected.canUse6Ghz()) {
+        val statusCmd = if (MultiBandHotspotHelper.ENABLED && expected.canUse6Ghz()) {
             MultiBandHotspotHelper.buildStatusCommand(rawStatusCmd)
         } else {
             rawStatusCmd
@@ -1175,7 +1175,7 @@ internal class HotspotBackendController(private val activity: Activity) {
         assetCheckInProgress = true
         val expectedStamp = ShellUtils.assetStamp(activity)
         val rawStatusCmd = LanguageSettings.coreCommand(activity, "status --json")
-        val statusCmd = if (expected.canUse6Ghz()) {
+        val statusCmd = if (MultiBandHotspotHelper.ENABLED && expected.canUse6Ghz()) {
             MultiBandHotspotHelper.buildStatusCommand(rawStatusCmd)
         } else {
             rawStatusCmd

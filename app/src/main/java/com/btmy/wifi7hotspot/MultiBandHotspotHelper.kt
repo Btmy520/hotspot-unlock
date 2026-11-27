@@ -14,6 +14,9 @@ import com.btmy.wifi7hotspot.ui.screens.profiles.WifiGeneration
  * `wifi7core dhcp-server`, and forward LAN-to-LAN + NAT (`192.168.60.0/23`) at kernel wire speed.
  */
 internal object MultiBandHotspotHelper {
+    /** Master runtime gate synchronized with [RadioDraftPolicy.MULTI_RADIO_FEATURE_ENABLED]. */
+    const val ENABLED: Boolean = RadioDraftPolicy.MULTI_RADIO_FEATURE_ENABLED
+
     private const val PRIMARY_IFACE = "swlan0"
     private const val COMPANION_IFACE = "swlan1"
     private const val SESSION_DIR = "/data/vendor/wifi/hostapd/hu_mb"
@@ -303,10 +306,19 @@ internal object MultiBandHotspotHelper {
     """.trimIndent()
 
     fun wrapStopCommand(coreStopCommand: String): String =
-        "{ ${buildStopSnippet()}; }; $coreStopCommand"
+        if (!ENABLED) coreStopCommand else "{ ${buildStopSnippet()}; }; $coreStopCommand"
 
-    /** Builds the Root shell script to launch the selected Dual-Band Concurrent Hotspot scheme. */
-    fun buildStartCommand(draft: RadioDraftState, languageCode: String): String {
+    /** Builds the Root shell script to launch the selected Dual-Band Concurrent Hotspot scheme.
+     * Disabled at runtime while [ENABLED] is `false` (unless [allowWhenDisabledForTest] is set in unit tests).
+     */
+    fun buildStartCommand(
+        draft: RadioDraftState,
+        languageCode: String,
+        allowWhenDisabledForTest: Boolean = false,
+    ): String {
+        check(ENABLED || allowWhenDisabledForTest) {
+            "MultiBandHotspotHelper is currently disabled (MULTI_RADIO_FEATURE_ENABLED=false)"
+        }
         val mode = draft.multiBandMode
         require(mode.isDualBand) { "buildStartCommand requires a dual-band MultiBandMode" }
         val companionBand = requireNotNull(mode.companionBand)
@@ -751,7 +763,12 @@ internal object MultiBandHotspotHelper {
     }
 
     /** Wraps `wifi7core status --json` so active Dual-Band Concurrent AP sessions report full live RF telemetry. */
-    fun buildStatusCommand(coreStatusCommand: String): String = """
+    fun buildStatusCommand(
+        coreStatusCommand: String,
+        allowWhenDisabledForTest: Boolean = false,
+    ): String {
+        if (!ENABLED && !allowWhenDisabledForTest) return coreStatusCommand
+        return """
         if [ -d /sys/class/net/$PRIMARY_IFACE ] && [ -d /sys/class/net/$COMPANION_IFACE ] && [ -f "$ENV_FILE" ]; then
           IW0=${'$'}(iw dev $PRIMARY_IFACE info 2>/dev/null || true)
           IW1=${'$'}(iw dev $COMPANION_IFACE info 2>/dev/null || true)
@@ -810,5 +827,6 @@ internal object MultiBandHotspotHelper {
           fi
         fi
         $coreStatusCommand
-    """.trimIndent()
+        """.trimIndent()
+    }
 }

@@ -86,6 +86,9 @@ enum class MultiBandMode(
  * ready to accept device-filtered channel lists once wifi7core is wired in.
  */
 object RadioDraftPolicy {
+    /** Master feature gate: Multi-radio / dual-band concurrent AP is temporarily disabled. */
+    const val MULTI_RADIO_FEATURE_ENABLED: Boolean = false
+
     /** Generations available under current privilege (hides 6 GHz-only Wi-Fi 6E without Root). */
     fun allowedGenerations(canUse6Ghz: Boolean = true): List<WifiGeneration> =
         WifiGeneration.entries.filter { canUse6Ghz || it != WifiGeneration.WIFI_6E }
@@ -98,12 +101,15 @@ object RadioDraftPolicy {
             listOf(RadioConfig.Band.BAND_24G, RadioConfig.Band.BAND_5G)
         }
 
-    /** Multi-band concurrent schemes available under the selected generation and Root privilege. */
+    /** Multi-band concurrent schemes available under the selected generation and Root privilege.
+     * Always returns `[SINGLE]` while [MULTI_RADIO_FEATURE_ENABLED] is `false`.
+     */
     fun allowedMultiBandModes(
         generation: WifiGeneration,
         canUse6Ghz: Boolean = true,
+        featureEnabled: Boolean = MULTI_RADIO_FEATURE_ENABLED,
     ): List<MultiBandMode> = when {
-        !canUse6Ghz -> listOf(MultiBandMode.SINGLE)
+        !featureEnabled || !canUse6Ghz -> listOf(MultiBandMode.SINGLE)
         generation.supports6Ghz -> MultiBandMode.entries
         else -> listOf(MultiBandMode.SINGLE, MultiBandMode.DUAL_24G_5G)
     }
@@ -525,10 +531,10 @@ data class RadioDraftState(
     fun selectWifiGeneration(newGeneration: WifiGeneration): RadioDraftState {
         if (newGeneration == wifiGeneration) return this
         val validModes = RadioDraftPolicy.allowedMultiBandModes(newGeneration, canUse6Ghz = true)
-        val resolvedMode = if (multiBandMode in validModes) {
-            multiBandMode
-        } else {
-            MultiBandMode.DUAL_24G_5G
+        val resolvedMode = when {
+            multiBandMode in validModes -> multiBandMode
+            MultiBandMode.DUAL_24G_5G in validModes -> MultiBandMode.DUAL_24G_5G
+            else -> MultiBandMode.SINGLE
         }
         val validBands = RadioDraftPolicy.allowedBands(newGeneration)
         val desiredBand = resolvedMode.primaryBand ?: band
@@ -566,8 +572,12 @@ data class RadioDraftState(
         )
     }
 
-    fun selectMultiBandMode(newMode: MultiBandMode, canUse6Ghz: Boolean = true): RadioDraftState {
-        if (newMode !in RadioDraftPolicy.allowedMultiBandModes(wifiGeneration, canUse6Ghz) ||
+    fun selectMultiBandMode(
+        newMode: MultiBandMode,
+        canUse6Ghz: Boolean = true,
+        featureEnabled: Boolean = RadioDraftPolicy.MULTI_RADIO_FEATURE_ENABLED,
+    ): RadioDraftState {
+        if (newMode !in RadioDraftPolicy.allowedMultiBandModes(wifiGeneration, canUse6Ghz, featureEnabled) ||
             newMode == multiBandMode
         ) return this
         val targetBand = newMode.primaryBand ?: band
@@ -694,13 +704,15 @@ data class RadioDraftState(
             copy(adjustmentNotice = null, securityNotice = null, bandFallbackNotice = null)
         }
 
-    /** Falls back from Root-only modes (Multi-Band, 6 GHz, Wi-Fi 6E) when direct Root (UID 0) is unavailable. */
+    /** Falls back from disabled Multi-Radio or Root-only modes (6 GHz, Wi-Fi 6E) when unavailable. */
     fun fallbackFromSixGhzIfNeeded(canUse6Ghz: Boolean): RadioDraftState {
-        if (canUse6Ghz) return this
         var current = this
-        if (current.multiBandMode != MultiBandMode.SINGLE) {
+        if ((!RadioDraftPolicy.MULTI_RADIO_FEATURE_ENABLED || !canUse6Ghz) &&
+            current.multiBandMode != MultiBandMode.SINGLE
+        ) {
             current = current.copy(multiBandMode = MultiBandMode.SINGLE)
         }
+        if (canUse6Ghz) return current
         if (current.wifiGeneration == WifiGeneration.WIFI_6E) {
             current = current.selectWifiGeneration(WifiGeneration.WIFI_6)
         }
@@ -710,11 +722,14 @@ data class RadioDraftState(
         return current
     }
 
-    /** Builds the apply shell invocation (single-band wifi7core or Root dual-band bridged hostapd). */
+    /** Builds the apply shell invocation (single-band wifi7core; multi-radio disabled behind feature gate). */
     fun buildApplyCommand(languageCode: String): String {
         check(security.allowedOn(band)) { "Security mode is not allowed on the selected band" }
         val lang = if (languageCode == "zh") "zh" else "en"
         if (multiBandMode.isDualBand) {
+            check(RadioDraftPolicy.MULTI_RADIO_FEATURE_ENABLED) {
+                "Multi-radio concurrent hotspot feature is currently disabled"
+            }
             return com.btmy.wifi7hotspot.MultiBandHotspotHelper.buildStartCommand(this, lang)
         }
         val wifi6Enabled = wifiGeneration != WifiGeneration.WIFI_5

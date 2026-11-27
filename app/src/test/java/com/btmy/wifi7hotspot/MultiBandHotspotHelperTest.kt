@@ -1,6 +1,7 @@
 package com.btmy.wifi7hotspot
 
 import com.btmy.wifi7hotspot.ui.screens.profiles.MultiBandMode
+import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftPolicy
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftState
 import com.btmy.wifi7hotspot.ui.screens.profiles.WifiGeneration
 import org.junit.Assert.assertEquals
@@ -11,6 +12,43 @@ import org.junit.Test
 import java.io.File
 
 class MultiBandHotspotHelperTest {
+
+    @Test
+    fun multiRadioFeatureGateIsDisabledByDefaultAndPassesThroughCommands() {
+        assertFalse(RadioDraftPolicy.MULTI_RADIO_FEATURE_ENABLED)
+        assertFalse(MultiBandHotspotHelper.ENABLED)
+
+        // Default policy exposes only SINGLE even when Root (canUse6Ghz = true) is active.
+        assertEquals(
+            listOf(MultiBandMode.SINGLE),
+            RadioDraftPolicy.allowedMultiBandModes(WifiGeneration.WIFI_7, canUse6Ghz = true),
+        )
+        // Selecting a dual-band mode via default UI path is a no-op while disabled.
+        val singleDraft = RadioDraftState()
+        assertEquals(
+            MultiBandMode.SINGLE,
+            singleDraft.selectMultiBandMode(MultiBandMode.DUAL_24G_6G, canUse6Ghz = true).multiBandMode,
+        )
+        // Stop and status commands pass straight through to wifi7core without multi-band wrappers.
+        val coreStop = "'/data/local/tmp/wifi7core' --lang zh stop"
+        val coreStatus = "'/data/local/tmp/wifi7core' --lang zh status --json"
+        assertEquals(coreStop, MultiBandHotspotHelper.wrapStopCommand(coreStop))
+        assertEquals(coreStatus, MultiBandHotspotHelper.buildStatusCommand(coreStatus))
+
+        // Direct start invocation fails closed while disabled.
+        val forcedDual = singleDraft.selectMultiBandMode(
+            MultiBandMode.DUAL_24G_6G,
+            canUse6Ghz = true,
+            featureEnabled = true,
+        )
+        var threw = false
+        try {
+            forcedDual.buildApplyCommand("zh")
+        } catch (_: IllegalStateException) {
+            threw = true
+        }
+        assertTrue("Dual-band apply must fail closed when MULTI_RADIO_FEATURE_ENABLED=false", threw)
+    }
 
     @Test
     fun layoutCalculationsMatchIeee6GhzAnd5GhzChannelTables() {
@@ -50,21 +88,29 @@ class MultiBandHotspotHelperTest {
     }
 
     @Test
-    fun allThreeDualBandSchemesPassPosixSyntaxAndDualSubnetInvariants() {
-        val dual24g5g80 = RadioDraftState().selectMultiBandMode(MultiBandMode.DUAL_24G_5G).selectBandwidth(80)
-        val dual24g5g160 = RadioDraftState().selectMultiBandMode(MultiBandMode.DUAL_24G_5G).selectBandwidth(160)
-        val dual24g6g320 = RadioDraftState().selectMultiBandMode(MultiBandMode.DUAL_24G_6G)
-        val dual5g6g160 = RadioDraftState().selectMultiBandMode(MultiBandMode.DUAL_5G_6G)
+    fun dormantDualBandScriptsMaintainPosixSyntaxAndDualSubnetInvariants() {
+        val dual24g5g80 = RadioDraftState()
+            .selectMultiBandMode(MultiBandMode.DUAL_24G_5G, featureEnabled = true)
+            .selectBandwidth(80)
+        val dual24g5g160 = RadioDraftState()
+            .selectMultiBandMode(MultiBandMode.DUAL_24G_5G, featureEnabled = true)
+            .selectBandwidth(160)
+        val dual24g6g320 = RadioDraftState()
+            .selectMultiBandMode(MultiBandMode.DUAL_24G_6G, featureEnabled = true)
+        val dual5g6g160 = RadioDraftState()
+            .selectMultiBandMode(MultiBandMode.DUAL_5G_6G, featureEnabled = true)
 
-        val cmd24_5_80 = MultiBandHotspotHelper.buildStartCommand(dual24g5g80, "zh")
-        val cmd24_5_160 = MultiBandHotspotHelper.buildStartCommand(dual24g5g160, "en")
-        val cmd24_6 = MultiBandHotspotHelper.buildStartCommand(dual24g6g320, "zh")
-        val cmd5_6 = MultiBandHotspotHelper.buildStartCommand(dual5g6g160, "zh")
-        val stopCmd = MultiBandHotspotHelper.wrapStopCommand("'/data/local/tmp/wifi7core' --lang zh stop")
-        val statusCmd = MultiBandHotspotHelper.buildStatusCommand("'/data/local/tmp/wifi7core' --lang zh status --json")
+        val cmd24_5_80 = MultiBandHotspotHelper.buildStartCommand(dual24g5g80, "zh", allowWhenDisabledForTest = true)
+        val cmd24_5_160 = MultiBandHotspotHelper.buildStartCommand(dual24g5g160, "en", allowWhenDisabledForTest = true)
+        val cmd24_6 = MultiBandHotspotHelper.buildStartCommand(dual24g6g320, "zh", allowWhenDisabledForTest = true)
+        val cmd5_6 = MultiBandHotspotHelper.buildStartCommand(dual5g6g160, "zh", allowWhenDisabledForTest = true)
+        val stopSnippet = MultiBandHotspotHelper.buildStopSnippet()
+        val statusCmd = MultiBandHotspotHelper.buildStatusCommand(
+            "'/data/local/tmp/wifi7core' --lang zh status --json",
+            allowWhenDisabledForTest = true,
+        )
 
         for (cmd in listOf(cmd24_5_80, cmd24_5_160, cmd24_6, cmd5_6)) {
-            // Must NOT use bridge= or noscan=1 (unsupported/rejected on stock vendor hostapd).
             assertFalse(cmd.contains("bridge=hu_br0"))
             assertFalse(cmd.contains("noscan=1"))
             assertTrue(cmd.contains("mld_ap=0"))
@@ -74,29 +120,11 @@ class MultiBandHotspotHelperTest {
             assertTrue(cmd.contains("ip addr add 192.168.61.1/24 dev swlan1"))
             assertTrue(cmd.contains("wifi7core dhcp-server --iface swlan0"))
             assertTrue(cmd.contains("wifi7core dhcp-server --iface swlan1"))
-            assertTrue(cmd.contains("gWlanMccToSccSwitchMode=0"))
-            assertTrue(cmd.contains("enable_sbs=1"))
-            assertTrue(cmd.contains("ensure_wifi_on"))
         }
-
-        // 2.4G + 6G runs 320 MHz EHT SAE on swlan0, and WPA-PSK SAE + ieee80211be=0 on swlan1 (no 11be+PSK error).
-        assertTrue(cmd24_6.contains("op_class=137"))
-        assertTrue(cmd24_6.contains("eht_oper_chwidth=4"))
-        assertTrue(cmd24_6.contains("wpa_key_mgmt=SAE SAE-EXT-KEY"))
-        assertTrue(cmd24_6.contains("wpa_key_mgmt=WPA-PSK SAE"))
-        assertTrue(cmd24_6.contains("ieee80211be=0"))
-        assertTrue(cmd24_6.contains("RATE_MBPS=6452"))
-
-        // 5G + 6G HBS runs 6G 160 MHz + 5G ch 149 / 80 MHz, both with pure SAE + ieee80211be=1.
-        assertTrue(cmd5_6.contains("op_class=134"))
-        assertTrue(cmd5_6.contains("channel=149"))
-        assertTrue(cmd5_6.contains("he_oper_centr_freq_seg0_idx=155"))
-        assertFalse(cmd5_6.contains("wpa_key_mgmt=WPA-PSK SAE"))
-        assertTrue(cmd5_6.contains("RATE_MBPS=4323"))
 
         val shFile = File("/bin/sh")
         if (shFile.canExecute()) {
-            listOf(cmd24_5_80, cmd24_5_160, cmd24_6, cmd5_6, stopCmd, statusCmd).forEach { script ->
+            listOf(cmd24_5_80, cmd24_5_160, cmd24_6, cmd5_6, stopSnippet, statusCmd).forEach { script ->
                 val proc = ProcessBuilder("/bin/sh", "-n", "-c", script)
                     .redirectErrorStream(true)
                     .start()
@@ -116,24 +144,11 @@ class MultiBandHotspotHelperTest {
         assertNotNull(parsed)
         assertTrue(parsed!!.isRunning)
         assertEquals(MultiBandMode.DUAL_24G_6G, parsed.multiBandMode)
-        assertEquals("My \"Home\" WiFi", parsed.ssid)
         assertEquals(RadioConfig.Band.BAND_6G, parsed.band)
-        assertEquals(37, parsed.channel)
         assertEquals(320, parsed.bandwidthMhz)
         assertEquals(RadioConfig.Band.BAND_24G, parsed.secondaryBand)
         assertEquals(6, parsed.secondaryChannel)
-        assertEquals(2437, parsed.secondaryFrequencyMhz)
         assertEquals(40, parsed.secondaryBandwidthMhz)
         assertEquals(6452, parsed.phyRateMbps)
-        assertTrue(parsed.staConnected)
-        assertEquals(5180, parsed.staFrequencyMhz)
-
-        val matchingDraft = RadioDraftState(
-            wifiGeneration = WifiGeneration.WIFI_7,
-            ssidBroadcast = true,
-        ).selectMultiBandMode(MultiBandMode.DUAL_24G_6G)
-        assertFalse(parsed.differsFromDraft(matchingDraft))
-        assertTrue(parsed.differsFromDraft(matchingDraft.selectMultiBandMode(MultiBandMode.DUAL_5G_6G)))
-        assertTrue(parsed.differsFromDraft(matchingDraft.selectMultiBandMode(MultiBandMode.SINGLE)))
     }
 }

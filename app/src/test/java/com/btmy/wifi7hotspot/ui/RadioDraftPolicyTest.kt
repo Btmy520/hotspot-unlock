@@ -782,7 +782,7 @@ class RadioDraftPolicyTest {
         )
     }
 
-    @Test fun multiBandSchemesComputeCombinedRatesAndHbsClampsSixGhzTo160Mhz() {
+    @Test fun multiBandSchemesComputeCombinedRatesAndHbsClampsSixGhzTo160MhzWhenExplicitlyEnabled() {
         val base6g320 = RadioDraftState(
             wifiGeneration = WifiGeneration.WIFI_7,
             band = Band.BAND_6G,
@@ -790,13 +790,13 @@ class RadioDraftPolicyTest {
             bandwidthMhz = 320,
             security = Security.WPA3_SAE,
         )
-        val dual24_6 = base6g320.selectMultiBandMode(MultiBandMode.DUAL_24G_6G)
+        val dual24_6 = base6g320.selectMultiBandMode(MultiBandMode.DUAL_24G_6G, featureEnabled = true)
         assertEquals(Band.BAND_6G, dual24_6.band)
         assertEquals(320, dual24_6.bandwidthMhz)
         assertEquals(6452, dual24_6.maxNegotiatedRateMbps)
 
         // Switching to HBS 5G+6G clamps 6 GHz primary link from 320 MHz to 160 MHz (4323 Mbps total).
-        val dual5_6 = dual24_6.selectMultiBandMode(MultiBandMode.DUAL_5G_6G)
+        val dual5_6 = dual24_6.selectMultiBandMode(MultiBandMode.DUAL_5G_6G, featureEnabled = true)
         assertEquals(Band.BAND_6G, dual5_6.band)
         assertEquals(160, dual5_6.bandwidthMhz)
         assertEquals(listOf(20, 40, 80, 160), dual5_6.allowedBandwidths)
@@ -807,7 +807,9 @@ class RadioDraftPolicyTest {
         assertEquals(4323, dual5_6.maxNegotiatedRateMbps)
 
         // 2.4G + 5G configures 5 GHz primary link (up to 160 MHz -> 2882 + 688 = 3570 Mbps).
-        val dual24_5 = dual5_6.selectMultiBandMode(MultiBandMode.DUAL_24G_5G).selectBandwidth(160)
+        val dual24_5 = dual5_6
+            .selectMultiBandMode(MultiBandMode.DUAL_24G_5G, featureEnabled = true)
+            .selectBandwidth(160)
         assertEquals(Band.BAND_5G, dual24_5.band)
         assertEquals(160, dual24_5.bandwidthMhz)
         assertEquals(3570, dual24_5.maxNegotiatedRateMbps)
@@ -823,14 +825,18 @@ class RadioDraftPolicyTest {
             listOf(Band.BAND_24G, Band.BAND_5G, Band.BAND_6G),
             RadioDraftPolicy.allowedBands(WifiGeneration.WIFI_7, canUse6Ghz = true),
         )
-        // Multi-band modes hide completely (only SINGLE) without Root.
+        // Multi-band modes stay hidden by default (MULTI_RADIO_FEATURE_ENABLED=false), and also without Root.
         assertEquals(
             listOf(MultiBandMode.SINGLE),
-            RadioDraftPolicy.allowedMultiBandModes(WifiGeneration.WIFI_7, canUse6Ghz = false),
+            RadioDraftPolicy.allowedMultiBandModes(WifiGeneration.WIFI_7, canUse6Ghz = true),
+        )
+        assertEquals(
+            listOf(MultiBandMode.SINGLE),
+            RadioDraftPolicy.allowedMultiBandModes(WifiGeneration.WIFI_7, canUse6Ghz = false, featureEnabled = true),
         )
         assertEquals(
             MultiBandMode.entries,
-            RadioDraftPolicy.allowedMultiBandModes(WifiGeneration.WIFI_7, canUse6Ghz = true),
+            RadioDraftPolicy.allowedMultiBandModes(WifiGeneration.WIFI_7, canUse6Ghz = true, featureEnabled = true),
         )
         // Wi-Fi 6E hides without Root while Wi-Fi 5/6/7 stay available.
         assertEquals(
@@ -838,12 +844,20 @@ class RadioDraftPolicyTest {
             RadioDraftPolicy.allowedGenerations(canUse6Ghz = false),
         )
 
+        // Even with Root active, fallback normalizes any stale dual-band draft to SINGLE while feature is disabled.
+        val staleDual = RadioDraftState(
+            wifiGeneration = WifiGeneration.WIFI_7,
+            band = Band.BAND_6G,
+            bandwidthMhz = 320,
+        ).selectMultiBandMode(MultiBandMode.DUAL_24G_6G, featureEnabled = true)
+        assertEquals(MultiBandMode.SINGLE, staleDual.fallbackFromSixGhzIfNeeded(canUse6Ghz = true).multiBandMode)
+
         // Losing Root resets dual-band + 6 GHz + Wi-Fi 6E cleanly to Single + 5 GHz + Wi-Fi 6.
         val rootDraft = RadioDraftState(
             wifiGeneration = WifiGeneration.WIFI_6E,
             band = Band.BAND_6G,
             bandwidthMhz = 160,
-        ).selectMultiBandMode(MultiBandMode.DUAL_24G_6G)
+        ).selectMultiBandMode(MultiBandMode.DUAL_24G_6G, featureEnabled = true)
         val nonRoot = rootDraft.fallbackFromSixGhzIfNeeded(canUse6Ghz = false)
         assertEquals(MultiBandMode.SINGLE, nonRoot.multiBandMode)
         assertEquals(WifiGeneration.WIFI_6, nonRoot.wifiGeneration)
