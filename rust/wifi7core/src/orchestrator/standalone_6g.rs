@@ -1101,6 +1101,16 @@ pub fn build_dhcp_reply(
     reply
 }
 
+/// Compute the `/24` third octet served by `run_dhcp_server` for `iface` (`61` for `*1`, else `60`).
+#[must_use]
+pub fn dhcp_subnet_octet(iface: &str) -> u8 {
+    if iface.as_bytes().last() == Some(&b'1') {
+        61
+    } else {
+        60
+    }
+}
+
 /// Standalone RFC 2131 unicast DHCP server bound to `iface`.
 ///
 /// Bypasses the 6 GHz Wi-Fi multicast/broadcast frame loss by setting permanent ARP
@@ -1164,7 +1174,8 @@ pub fn run_dhcp_server(iface: &str) -> Result<(), std::io::Error> {
     }
 
     let socket = unsafe { UdpSocket::from_raw_fd(fd) };
-    let server_ip = [192, 168, 60, 1];
+    let sub = dhcp_subnet_octet(iface);
+    let server_ip = [192, 168, sub, 1];
     let netmask = [255, 255, 255, 0];
     let dns_servers = [[223, 5, 5, 5], [119, 29, 29, 29], [202, 99, 96, 68]];
     let lease_seconds = 86400u32;
@@ -1182,9 +1193,43 @@ pub fn run_dhcp_server(iface: &str) -> Result<(), std::io::Error> {
             }
         };
 
-        let packet = match parse_dhcp_packet(&buf[..len]) {
-            Some(p) => p,
-            None => continue,
+        let Some(packet) = parse_dhcp_packet(&buf[..len]) else {
+            continue;
+        };
+
+        if packet.msg_type != 1 && packet.msg_type != 3 {
+            continue;
+        }
+
+        if packet.msg_type == 3 {
+            if let Some(req) = packet.requested_ip {
+                if req[..3] != [192, 168, sub] {
+                    let nak = build_dhcp_reply(
+                        6,
+                        &packet.xid,
+                        &packet.chaddr,
+                        &[0, 0, 0, 0],
+                        &server_ip,
+                        &netmask,
+                        &dns_servers,
+                        0,
+                    );
+                    let _ = socket.send_to(&nak, "255.255.255.255:68");
+                    continue;
+                }
+            }
+        }
+
+        let ip = if let Some(&(ip, _)) = leases.get(&packet.chaddr) {
+            ip
+        } else if let (3, Some(req)) = (packet.msg_type, packet.requested_ip) {
+            leases.insert(packet.chaddr, (req, Instant::now()));
+            req
+        } else {
+            let candidate = [192, 168, sub, next_offset];
+            next_offset = if next_offset >= 200 { 100 } else { next_offset + 1 };
+            leases.insert(packet.chaddr, (candidate, Instant::now()));
+            candidate
         };
 
         let mac_str = format!(
@@ -1192,67 +1237,22 @@ pub fn run_dhcp_server(iface: &str) -> Result<(), std::io::Error> {
             packet.chaddr[0], packet.chaddr[1], packet.chaddr[2],
             packet.chaddr[3], packet.chaddr[4], packet.chaddr[5]
         );
+        let ip_str = format!("{}.{}.{}.{}", ip[0], ip[1], ip[2], ip[3]);
+        let _ = Command::new("ip")
+            .args(["neigh", "replace", &ip_str, "lladdr", &mac_str, "dev", iface, "nud", "permanent"])
+            .status();
 
-        if packet.msg_type == 1 {
-            // DHCPDISCOVER -> Allocate IP and send DHCPOFFER
-            let allocated_ip = if let Some(&(ip, _)) = leases.get(&packet.chaddr) {
-                ip
-            } else {
-                let candidate = [192, 168, 60, next_offset];
-                next_offset = if next_offset >= 200 { 100 } else { next_offset + 1 };
-                candidate
-            };
-            leases.insert(packet.chaddr, (allocated_ip, Instant::now()));
-
-            let ip_str = format!("{}.{}.{}.{}", allocated_ip[0], allocated_ip[1], allocated_ip[2], allocated_ip[3]);
-            let _ = Command::new("ip")
-                .args(["neigh", "replace", &ip_str, "lladdr", &mac_str, "dev", iface, "nud", "permanent"])
-                .status();
-
-            let reply = build_dhcp_reply(
-                2, // Offer
-                &packet.xid,
-                &packet.chaddr,
-                &allocated_ip,
-                &server_ip,
-                &netmask,
-                &dns_servers,
-                lease_seconds,
-            );
-            let target = format!("{}:68", ip_str);
-            let _ = socket.send_to(&reply, &target);
-        } else if packet.msg_type == 3 {
-            // DHCPREQUEST -> Confirm IP and send DHCPACK
-            let assigned_ip = if let Some(&(ip, _)) = leases.get(&packet.chaddr) {
-                ip
-            } else if let Some(req) = packet.requested_ip {
-                leases.insert(packet.chaddr, (req, Instant::now()));
-                req
-            } else {
-                let candidate = [192, 168, 60, next_offset];
-                next_offset = if next_offset >= 200 { 100 } else { next_offset + 1 };
-                leases.insert(packet.chaddr, (candidate, Instant::now()));
-                candidate
-            };
-
-            let ip_str = format!("{}.{}.{}.{}", assigned_ip[0], assigned_ip[1], assigned_ip[2], assigned_ip[3]);
-            let _ = Command::new("ip")
-                .args(["neigh", "replace", &ip_str, "lladdr", &mac_str, "dev", iface, "nud", "permanent"])
-                .status();
-
-            let reply = build_dhcp_reply(
-                5, // Ack
-                &packet.xid,
-                &packet.chaddr,
-                &assigned_ip,
-                &server_ip,
-                &netmask,
-                &dns_servers,
-                lease_seconds,
-            );
-            let target = format!("{}:68", ip_str);
-            let _ = socket.send_to(&reply, &target);
-        }
+        let reply = build_dhcp_reply(
+            if packet.msg_type == 1 { 2 } else { 5 },
+            &packet.xid,
+            &packet.chaddr,
+            &ip,
+            &server_ip,
+            &netmask,
+            &dns_servers,
+            lease_seconds,
+        );
+        let _ = socket.send_to(&reply, format!("{ip_str}:68"));
     }
 }
 

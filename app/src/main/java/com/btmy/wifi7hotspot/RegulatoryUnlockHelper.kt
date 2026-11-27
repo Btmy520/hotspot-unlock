@@ -166,6 +166,7 @@ internal object RegulatoryUnlockHelper {
                 if [ -e /sys/class/net/wlan0/ifindex ] || [ -n "${'$'}(ls -1 /sys/class/ieee80211 2>/dev/null | head -n 1)" ]; then break; fi
                 sleep 0.2
               done
+              ensure_wifi_on
               cleanup_mount
               trap - EXIT HUP INT TERM
               touch "$KIWI_DRIVER_READY_MARKER"
@@ -249,11 +250,11 @@ internal object RegulatoryUnlockHelper {
             if [ -e /sys/class/net/wlan0/ifindex ] || [ -n "${'$'}(ls -1 /sys/class/ieee80211 2>/dev/null | head -n 1)" ]; then break; fi
             sleep 0.2
           done
+          ensure_wifi_on
           cleanup_mount
           trap - EXIT HUP INT TERM
           touch "$KIWI_DRIVER_READY_MARKER" "$CONCURRENCY_BYPASS_READY_MARKER"
           if [ "${if (turnWifiOnAfter) "1" else "0"}" -eq 1 ]; then
-            ensure_wifi_on
             for _c in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
               cmd wifi status 2>/dev/null | grep -qi 'Wifi is connected' && break
               sleep 0.25
@@ -361,6 +362,7 @@ internal object RegulatoryUnlockHelper {
               if [ -e /sys/class/net/wlan0/ifindex ] || [ -n "${'$'}(ls -1 /sys/class/ieee80211 2>/dev/null | head -n 1)" ]; then break; fi
               sleep 0.2
             done
+            ensure_wifi_on
             cleanup_mount
             trap - EXIT HUP INT TERM
             touch "$KIWI_DRIVER_READY_MARKER" "$CONCURRENCY_BYPASS_READY_MARKER"

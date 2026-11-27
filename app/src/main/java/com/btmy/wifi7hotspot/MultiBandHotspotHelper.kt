@@ -7,19 +7,20 @@ import com.btmy.wifi7hotspot.ui.screens.profiles.WifiGeneration
 
 /** Root-only Multi-Band Concurrent AP orchestrator (`2.4G+5G`, `2.4G+6G`, `5G+6G`).
  *
- * Brings up two simultaneous independent AP vdevs (`swlan0` + `swlan1`, `mld_ap=0`) bridged onto
- * a single L2 Linux kernel bridge (`hu_br0`, `192.168.60.1/24`), served by `wifi7core dhcp-server`
- * and NATted via `/dev/hu6g_rt/hu6g_forwarding_daemon.sh`. Keeps `wifi7core` binary size untouched.
+ * Brings up two simultaneous independent AP vdevs (`swlan0` `192.168.60.1/24` + `swlan1`
+ * `192.168.61.1/24`, `mld_ap=0`) inside a dedicated `/data/vendor/wifi/hostapd/hu_mb` session,
+ * without touching Linux L2 bridge `rx_handler` (`cfg80211_change_iface -EBUSY` / EAPOL hijack).
+ * Both links share the exact same SSID & passphrase, run unicast DHCP + permanent ARP via
+ * `wifi7core dhcp-server`, and forward LAN-to-LAN + NAT (`192.168.60.0/23`) at kernel wire speed.
  */
 internal object MultiBandHotspotHelper {
-    private const val BRIDGE_IFACE = "hu_br0"
     private const val PRIMARY_IFACE = "swlan0"
     private const val COMPANION_IFACE = "swlan1"
-    private const val HOSTAPD_DIR = "/data/vendor/wifi/hostapd"
-    private const val CONF_A = "$HOSTAPD_DIR/hu_mb_a.conf"
-    private const val CONF_B = "$HOSTAPD_DIR/hu_mb_b.conf"
-    private const val CTRL_A = "$HOSTAPD_DIR/ctrl_a"
-    private const val CTRL_B = "$HOSTAPD_DIR/ctrl_b"
+    private const val SESSION_DIR = "/data/vendor/wifi/hostapd/hu_mb"
+    private const val CONF_A = "$SESSION_DIR/a.conf"
+    private const val CONF_B = "$SESSION_DIR/b.conf"
+    private const val CTRL_A = "$SESSION_DIR/a"
+    private const val CTRL_B = "$SESSION_DIR/b"
     private const val RT_DIR = "/dev/hu6g_rt"
     private const val ENV_FILE = "$RT_DIR/multiband.env"
 
@@ -81,7 +82,7 @@ internal object MultiBandHotspotHelper {
             else -> "ht_capab=[HT40-]\n"
         }
         val (operChwidth, centerSeg0) = when {
-            widthMhz <= 40 || primary == 165 -> 0 to null
+            widthMhz <= 40 || primary == 165 -> 0 to primary
             widthMhz <= 80 -> {
                 val seg0 = when (primary) {
                     in 36..48 -> 42
@@ -114,13 +115,36 @@ internal object MultiBandHotspotHelper {
         }
     }
 
-    private fun buildSecurityLines(
+    private data class LinkConfSpec(
+        val headerBlock: String,
+        val bodyBlock: String,
+        val passKey: String,
+    )
+
+    private fun buildLinkConfSpec(
+        iface: String,
+        ctrlDir: String,
         band: RadioConfig.Band,
+        channel: Int,
+        widthMhz: Int,
+        generation: WifiGeneration,
+        ssidBroadcast: Boolean,
         security: RadioConfig.Security,
-        isCompanionOfSixGhz: Boolean,
-    ): Pair<String, String> {
-        if (band == RadioConfig.Band.BAND_6G) {
-            return (
+        useLegacyMixedFor24gCompanion: Boolean,
+    ): LinkConfSpec {
+        val effectiveSec = when {
+            band == RadioConfig.Band.BAND_6G -> RadioConfig.Security.WPA3_SAE
+            useLegacyMixedFor24gCompanion -> RadioConfig.Security.WPA2_WPA3_MIXED
+            else -> security
+        }
+        // IEEE 802.11be (hostapd_config_check_bss) rejects WPA-PSK AKM when ieee80211be=1.
+        // Enable 802.11be strictly when pure SAE is active; step down cleanly to 802.11ax on WPA-PSK/Mixed.
+        val axFlag = if (generation != WifiGeneration.WIFI_5) 1 else 0
+        val beFlag = if (generation == WifiGeneration.WIFI_7 && effectiveSec == RadioConfig.Security.WPA3_SAE) 1 else 0
+        val hiddenFlag = if (ssidBroadcast) 0 else 1
+
+        val (secBlock, passKey) = when {
+            band == RadioConfig.Band.BAND_6G -> (
                 """
                 wpa=2
                 wpa_key_mgmt=SAE SAE-EXT-KEY
@@ -130,14 +154,7 @@ internal object MultiBandHotspotHelper {
                 sae_pwe=2
                 """.trimIndent()
             ) to "sae_password"
-        }
-        val effectiveSec = if (isCompanionOfSixGhz) {
-            RadioConfig.Security.WPA2_WPA3_MIXED
-        } else {
-            security
-        }
-        return when (effectiveSec) {
-            RadioConfig.Security.WPA3_SAE -> (
+            effectiveSec == RadioConfig.Security.WPA3_SAE -> (
                 """
                 wpa=2
                 wpa_key_mgmt=SAE SAE-EXT-KEY
@@ -146,7 +163,7 @@ internal object MultiBandHotspotHelper {
                 sae_pwe=2
                 """.trimIndent()
             ) to "wpa_passphrase"
-            RadioConfig.Security.WPA2_WPA3_MIXED -> (
+            effectiveSec == RadioConfig.Security.WPA2_WPA3_MIXED -> (
                 """
                 wpa=2
                 wpa_key_mgmt=WPA-PSK SAE
@@ -155,7 +172,7 @@ internal object MultiBandHotspotHelper {
                 sae_pwe=2
                 """.trimIndent()
             ) to "wpa_passphrase"
-            RadioConfig.Security.WPA2_PSK -> (
+            else -> (
                 """
                 wpa=2
                 wpa_key_mgmt=WPA-PSK
@@ -164,23 +181,7 @@ internal object MultiBandHotspotHelper {
                 """.trimIndent()
             ) to "wpa_passphrase"
         }
-    }
 
-    private fun buildRadioConfPrefix(
-        iface: String,
-        ctrlDir: String,
-        band: RadioConfig.Band,
-        channel: Int,
-        widthMhz: Int,
-        generation: WifiGeneration,
-        ssidBroadcast: Boolean,
-        security: RadioConfig.Security,
-        isCompanionOfSixGhz: Boolean,
-    ): Pair<String, String> {
-        val axFlag = if (generation != WifiGeneration.WIFI_5) 1 else 0
-        val beFlag = if (generation == WifiGeneration.WIFI_7) 1 else 0
-        val hiddenFlag = if (ssidBroadcast) 0 else 1
-        val (secBlock, passKey) = buildSecurityLines(band, security, isCompanionOfSixGhz)
         val rfBody = when (band) {
             RadioConfig.Band.BAND_6G -> {
                 val l = layout6g(channel, widthMhz)
@@ -200,7 +201,11 @@ internal object MultiBandHotspotHelper {
                 ieee80211be=$beFlag
                 he_oper_chwidth=${l.heOperChwidth}
                 he_oper_centr_freq_seg0_idx=${l.heCenterSeg0}
-                $ehtLines
+                ${ehtLines}mld_ap=0
+                $secBlock
+                dtim_period=1
+                beacon_prot=0
+                ocv=0
                 """.trimIndent().trim()
             }
             RadioConfig.Band.BAND_5G -> {
@@ -228,10 +233,12 @@ internal object MultiBandHotspotHelper {
                     append(heLines)
                     append("ieee80211be=$beFlag\n")
                     append(ehtLines)
+                    append("mld_ap=0\n")
+                    append(secBlock)
                 }.trim()
             }
             RadioConfig.Band.BAND_24G -> {
-                val htLine = if (widthMhz >= 40) "ht_capab=[HT40+]\nnoscan=1\n" else ""
+                val htLine = if (widthMhz >= 40) "ht_capab=[HT40+]\n" else ""
                 buildString {
                     append("hw_mode=g\n")
                     append("channel=$channel\n")
@@ -239,27 +246,25 @@ internal object MultiBandHotspotHelper {
                     append(htLine)
                     append("ieee80211ax=$axFlag\n")
                     append("ieee80211be=$beFlag\n")
+                    append("mld_ap=0\n")
+                    append(secBlock)
                 }.trim()
             }
         }
-        val prefix = """
+        val header = """
             interface=$iface
             driver=nl80211
-            bridge=$BRIDGE_IFACE
             ctrl_interface=$ctrlDir
             ignore_broadcast_ssid=$hiddenFlag
-            $rfBody
-            mld_ap=0
-            $secBlock
-            dtim_period=1
-            beacon_prot=0
-            ocv=0
         """.trimIndent()
-        return prefix to passKey
+        return LinkConfSpec(header, rfBody, passKey)
     }
 
     private fun heredocWrite(sentinel: String, targetExpr: String, content: String): String =
         "cat <<'$sentinel' > $targetExpr\n${content.trimEnd()}\n$sentinel"
+
+    private fun heredocAppend(sentinel: String, targetExpr: String, content: String): String =
+        "cat <<'$sentinel' >> $targetExpr\n${content.trimEnd()}\n$sentinel"
 
     private fun bandFreqRangeGuard(band: RadioConfig.Band, varName: String): String = when (band) {
         RadioConfig.Band.BAND_24G -> "[ \"${'$'}$varName\" -ge 2400 ] && [ \"${'$'}$varName\" -le 2500 ]"
@@ -267,11 +272,11 @@ internal object MultiBandHotspotHelper {
         RadioConfig.Band.BAND_6G -> "[ \"${'$'}$varName\" -ge 5935 ] && [ \"${'$'}$varName\" -le 7125 ]"
     }
 
-    /** Idempotent teardown snippet for any active Multi-Band bridged AP session. */
+    /** Idempotent teardown snippet for any active Multi-Band concurrent AP session. */
     fun buildStopSnippet(): String = """
-        if [ -e /sys/class/net/$BRIDGE_IFACE ] || [ -e /sys/class/net/$COMPANION_IFACE ] || [ -f "$ENV_FILE" ]; then
-          /vendor/bin/hostapd_cli -p "$HOSTAPD_DIR" -i global raw REMOVE $COMPANION_IFACE 2>/dev/null || true
-          /vendor/bin/hostapd_cli -p "$HOSTAPD_DIR" -i global raw REMOVE $PRIMARY_IFACE 2>/dev/null || true
+        if [ -e /sys/class/net/$COMPANION_IFACE ] || [ -d "$SESSION_DIR" ] || [ -f "$ENV_FILE" ] || [ -e /sys/class/net/hu_br0 ]; then
+          /vendor/bin/hostapd_cli -p "$SESSION_DIR" -i global raw REMOVE $COMPANION_IFACE 2>/dev/null || true
+          /vendor/bin/hostapd_cli -p "$SESSION_DIR" -i global raw REMOVE $PRIMARY_IFACE 2>/dev/null || true
           pkill -f hu6g_forwarding_daemon.sh 2>/dev/null || true
           pkill -f 'wifi7core dhcp-server' 2>/dev/null || true
           pkill -f 'udhcpd.*192.168.60.1' 2>/dev/null || true
@@ -282,12 +287,13 @@ internal object MultiBandHotspotHelper {
             ip link set "${'$'}_if" down 2>/dev/null || true
             iw dev "${'$'}_if" del 2>/dev/null || true
           done
-          ip link set $BRIDGE_IFACE down 2>/dev/null || true
-          ip link del $BRIDGE_IFACE 2>/dev/null || true
+          ip link set hu_br0 down 2>/dev/null || true
+          ip link del hu_br0 2>/dev/null || true
+          ip rule del to 192.168.60.0/23 2>/dev/null || true
+          ip rule del from 192.168.60.0/23 2>/dev/null || true
           ip rule del to 192.168.60.0/24 2>/dev/null || true
           ip rule del from 192.168.60.0/24 2>/dev/null || true
-          rm -f "$HOSTAPD_DIR/global" "$CONF_A" "$CONF_B" "$CTRL_A/$PRIMARY_IFACE" "$CTRL_B/$COMPANION_IFACE" 2>/dev/null || true
-          rm -rf "$RT_DIR" 2>/dev/null || true
+          rm -rf "$SESSION_DIR" "$RT_DIR" 2>/dev/null || true
           echo hu6g_hotspot > /sys/power/wake_unlock 2>/dev/null || true
           if [ -f /dev/.hu6g_country_forced ] && [ ! -f /dev/.hu6g_reg_client_unlocked ]; then
             cmd wifi force-country-code disabled 2>/dev/null || true
@@ -299,7 +305,7 @@ internal object MultiBandHotspotHelper {
     fun wrapStopCommand(coreStopCommand: String): String =
         "{ ${buildStopSnippet()}; }; $coreStopCommand"
 
-    /** Builds the Root shell script to launch the selected Dual-Band Bridged Hotspot scheme. */
+    /** Builds the Root shell script to launch the selected Dual-Band Concurrent Hotspot scheme. */
     fun buildStartCommand(draft: RadioDraftState, languageCode: String): String {
         val mode = draft.multiBandMode
         require(mode.isDualBand) { "buildStartCommand requires a dual-band MultiBandMode" }
@@ -308,8 +314,8 @@ internal object MultiBandHotspotHelper {
         val primaryFreq = draft.band.frequencyMhz(primaryCh)
         val companionCh = mode.companionChannel
         val companionWidth = mode.companionBandwidthMhz
-        val isCompanionOfSixGhz = draft.band == RadioConfig.Band.BAND_6G
-        val (confAPrefix, passKeyA) = buildRadioConfPrefix(
+        val useLegacyMixed24g = mode == MultiBandMode.DUAL_24G_6G
+        val specA = buildLinkConfSpec(
             iface = PRIMARY_IFACE,
             ctrlDir = CTRL_A,
             band = draft.band,
@@ -318,9 +324,9 @@ internal object MultiBandHotspotHelper {
             generation = draft.wifiGeneration,
             ssidBroadcast = draft.ssidBroadcast,
             security = draft.security,
-            isCompanionOfSixGhz = false,
+            useLegacyMixedFor24gCompanion = false,
         )
-        val (confBPrefix, passKeyB) = buildRadioConfPrefix(
+        val specB = buildLinkConfSpec(
             iface = COMPANION_IFACE,
             ctrlDir = CTRL_B,
             band = companionBand,
@@ -329,11 +335,11 @@ internal object MultiBandHotspotHelper {
             generation = draft.wifiGeneration,
             ssidBroadcast = draft.ssidBroadcast,
             security = draft.security,
-            isCompanionOfSixGhz = isCompanionOfSixGhz,
+            useLegacyMixedFor24gCompanion = useLegacyMixed24g,
         )
         val primaryDfs = draft.band == RadioConfig.Band.BAND_5G &&
             (draft.bandwidthMhz >= 160 || primaryCh in 52..144)
-        val primaryPollTicks = if (primaryDfs) 280 else 40
+        val primaryPollTicks = if (primaryDfs) 220 else 60
         val wifi6Flag = draft.wifiGeneration != WifiGeneration.WIFI_5
         val wifi7Flag = draft.wifiGeneration == WifiGeneration.WIFI_7
         val hiddenFlag = !draft.ssidBroadcast
@@ -358,14 +364,14 @@ internal object MultiBandHotspotHelper {
               cmd wifi force-country-code enabled US 2>/dev/null || true
               iw reg set US 2>/dev/null || true
               touch /dev/.hu6g_country_forced 2>/dev/null || true
-              for _r in 1 2 3 4 5 6 7 8; do
+              for _r in 1 2 3 4 5 6 7 8 9 10; do
                 sleep 0.4
                 B4_OK=${'$'}(iw phy 2>/dev/null | awk '/^\tBand 4:/{b=1;next}/^\tBand [0-9]+:/{b=0}/^Wiphy /{b=0}b&&/ ${primaryFreq}(\.0)? MHz/&&!/disabled|no ir/{c++}END{print c+0}')
                 [ "${'$'}{B4_OK:-0}" -gt 0 ] && break
               done
             fi
             if [ "${'$'}{B4_OK:-0}" -eq 0 ]; then
-              echo "[!] 6 GHz channel $primaryCh ($primaryFreq MHz) is blocked by driver regdom. | 驱动监管域禁用了 6 GHz 信道 $primaryCh（$primaryFreq MHz），建议先解锁监管区或关闭手机 Wi-Fi 重试。"
+              echo "[!] 6 GHz channel $primaryCh ($primaryFreq MHz) is blocked by driver regdom. | 驱动监管域禁用了 6 GHz 信道 $primaryCh（$primaryFreq MHz），建议先解锁监管区或重试。"
               exit 1
             fi
             """.trimIndent()
@@ -377,17 +383,15 @@ internal object MultiBandHotspotHelper {
         val forwardingScript = """
             #!/system/bin/sh
             echo hu6g_hotspot > /sys/power/wake_lock 2>/dev/null
-            S=192.168.60.0/24
+            S=192.168.60.0/23
             LAST_KEY=""
-            DHCP_PID=""
             TICK=0
             ins() { t=${'$'}1; shift; iptables -t "${'$'}t" -C "${'$'}@" 2>/dev/null || iptables -t "${'$'}t" -I "${'$'}@"; }
             while true; do
-              [ -d /sys/class/net/$BRIDGE_IFACE ] || exit 0
+              [ -d /sys/class/net/$PRIMARY_IFACE ] && [ -d /sys/class/net/$COMPANION_IFACE ] || exit 0
               read -r FWD < /proc/sys/net/ipv4/ip_forward 2>/dev/null || FWD=""
               [ "${'$'}FWD" = "1" ] || echo 1 > /proc/sys/net/ipv4/ip_forward
-              echo 0 > /proc/sys/net/bridge/bridge-nf-call-iptables 2>/dev/null || true
-              RT=${'$'}({ ip route get 223.5.5.5; ip route show table all; } 2>/dev/null | awk '!/$PRIMARY_IFACE|$COMPANION_IFACE|$BRIDGE_IFACE| dev lo/&&(/^223\.5\.5\.5 /||/^default via /){d="";t="";for(i=1;i<NF;i++){if(${'$'}i=="dev")d=${'$'}(i+1);if(${'$'}i=="table")t=${'$'}(i+1)}if(d&&t){print d" "t;exit}if(d&&!fd)fd=d}END{if(fd)print fd" main"}')
+              RT=${'$'}({ ip route get 223.5.5.5; ip route show table all; } 2>/dev/null | awk '!/$PRIMARY_IFACE|$COMPANION_IFACE| dev lo/&&(/^223\.5\.5\.5 /||/^default via /){d="";t="";for(i=1;i<NF;i++){if(${'$'}i=="dev")d=${'$'}(i+1);if(${'$'}i=="table")t=${'$'}(i+1)}if(d&&t){print d" "t;exit}if(d&&!fd)fd=d}END{if(fd)print fd" main"}')
               UPSTREAM=${'$'}{RT%% *}; TABLE=${'$'}{RT#* }
               [ "${'$'}TABLE" = "${'$'}RT" ] && TABLE=""
               [ -n "${'$'}UPSTREAM" ] || UPSTREAM="rmnet_data3"
@@ -398,23 +402,25 @@ internal object MultiBandHotspotHelper {
                   while ip rule del from ${'$'}S pref 101 2>/dev/null; do :; done
                 fi
                 ins nat POSTROUTING -s ${'$'}S -o "${'$'}UPSTREAM" -j MASQUERADE
-                ins filter FORWARD -i $BRIDGE_IFACE -o "${'$'}UPSTREAM" -j ACCEPT
-                ins filter FORWARD -i "${'$'}UPSTREAM" -o $BRIDGE_IFACE -m state --state RELATED,ESTABLISHED -j ACCEPT
-                ins filter FORWARD -i $BRIDGE_IFACE -o $BRIDGE_IFACE -j ACCEPT
+                for _lan in $PRIMARY_IFACE $COMPANION_IFACE; do
+                  ins filter FORWARD -i "${'$'}_lan" -o "${'$'}UPSTREAM" -j ACCEPT
+                  ins filter FORWARD -i "${'$'}UPSTREAM" -o "${'$'}_lan" -m state --state RELATED,ESTABLISHED -j ACCEPT
+                  iptables -C INPUT -i "${'$'}_lan" -j ACCEPT 2>/dev/null || iptables -I INPUT 1 -i "${'$'}_lan" -j ACCEPT
+                  iptables -C OUTPUT -o "${'$'}_lan" -j ACCEPT 2>/dev/null || iptables -I OUTPUT 1 -o "${'$'}_lan" -j ACCEPT
+                done
+                ins filter FORWARD -i $PRIMARY_IFACE -o $COMPANION_IFACE -j ACCEPT
+                ins filter FORWARD -i $COMPANION_IFACE -o $PRIMARY_IFACE -j ACCEPT
                 ins mangle FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
-                iptables -C INPUT -i $BRIDGE_IFACE -j ACCEPT 2>/dev/null || iptables -I INPUT 1 -i $BRIDGE_IFACE -j ACCEPT
-                iptables -C OUTPUT -o $BRIDGE_IFACE -j ACCEPT 2>/dev/null || iptables -I OUTPUT 1 -o $BRIDGE_IFACE -j ACCEPT
                 RULES=${'$'}(ip rule show 2>/dev/null)
                 case "${'$'}RULES" in *"from ${'$'}S lookup ${'$'}TABLE"*) ;; *) ip rule add from ${'$'}S lookup "${'$'}TABLE" pref 101 2>/dev/null ;; esac
                 case "${'$'}RULES" in *"to ${'$'}S lookup main"*) ;; *) ip rule add to ${'$'}S lookup main pref 90 2>/dev/null ;; esac
                 LAST_KEY="${'$'}KEY"
               fi
-              if [ -z "${'$'}DHCP_PID" ] || [ ! -d "/proc/${'$'}DHCP_PID" ]; then
-                if ! pgrep -f "wifi7core dhcp-server" >/dev/null 2>&1; then
-                  /data/local/tmp/wifi7core dhcp-server --iface $BRIDGE_IFACE >$RT_DIR/dhcp.log 2>&1 < /dev/null &
-                  DHCP_PID=${'$'}!
+              for _if in $PRIMARY_IFACE $COMPANION_IFACE; do
+                if ! pgrep -f "wifi7core dhcp-server --iface ${'$'}_if" >/dev/null 2>&1; then
+                  setsid /data/local/tmp/wifi7core dhcp-server --iface "${'$'}_if" >"$RT_DIR/dhcp_${'$'}_if.log" 2>&1 < /dev/null &
                 fi
-              fi
+              done
               TICK=${'$'}(( (TICK + 1) % 6 ))
               [ "${'$'}TICK" -eq 0 ] && ping -I "${'$'}UPSTREAM" -c 1 -W 1 223.5.5.5 >/dev/null 2>&1
               sleep 5
@@ -430,16 +436,18 @@ internal object MultiBandHotspotHelper {
             STD=$stdInt
             RATE_MBPS=$combinedRate
         """.trimIndent()
+
+        // Write header -> ssid2 -> RF & security body -> passphrase so ssid2 precedes wpa_passphrase.
         val writeConfBlock = buildString {
             appendLine("(")
             appendLine("umask 0077")
-            appendLine(heredocWrite("HUMB_CONF_A_EOF", "\"\$CONF_A\"", confAPrefix))
-            appendLine(heredocWrite("HUMB_CONF_B_EOF", "\"\$CONF_B\"", confBPrefix))
+            appendLine(heredocWrite("HUMB_HDR_A_EOF", "\"\$CONF_A\"", specA.headerBlock))
+            appendLine(heredocWrite("HUMB_HDR_B_EOF", "\"\$CONF_B\"", specB.headerBlock))
             appendLine(
                 """
                 XML_FILE="/data/misc/apexdata/com.android.wifi/WifiConfigStoreSoftAp.xml"
                 [ -f "${'$'}XML_FILE" ] || XML_FILE="/data/misc/wifi/WifiConfigStoreSoftAp.xml"
-                awk -v ca="$CONF_A" -v cb="$CONF_B" -v pka="$passKeyA" -v pkb="$passKeyB" '
+                awk -v ca="$CONF_A" -v cb="$CONF_B" -v pa="$RT_DIR/.pa" -v pb="$RT_DIR/.pb" -v pka="${specA.passKey}" -v pkb="${specB.passKey}" '
                   function unesc(s) {
                     gsub(/&quot;/, "\"", s); gsub(/&apos;/, "\x27", s)
                     gsub(/&lt;/, "<", s); gsub(/&gt;/, ">", s); gsub(/&amp;/, "\\&", s)
@@ -459,17 +467,26 @@ internal object MultiBandHotspotHelper {
                     if (length(p) >= 8) pass = p
                   }
                   END {
-                    printf "ssid2=\"%s\"\n%s=%s\n", ssid, pka, pass >> ca
-                    printf "ssid2=\"%s\"\n%s=%s\n", ssid, pkb, pass >> cb
+                    printf "ssid2=\"%s\"\n", ssid >> ca
+                    printf "ssid2=\"%s\"\n", ssid >> cb
+                    printf "%s=%s\n", pka, pass > pa
+                    printf "%s=%s\n", pkb, pass > pb
                   }
                 ' "${'$'}XML_FILE" 2>/dev/null || {
-                  printf 'ssid2="OPPO Find X7 Ultra"\n%s=88888888\n' "$passKeyA" >> "$CONF_A"
-                  printf 'ssid2="OPPO Find X7 Ultra"\n%s=88888888\n' "$passKeyB" >> "$CONF_B"
+                  printf 'ssid2="OPPO Find X7 Ultra"\n' >> "$CONF_A"
+                  printf 'ssid2="OPPO Find X7 Ultra"\n' >> "$CONF_B"
+                  printf '%s=88888888\n' "${specA.passKey}" > "$RT_DIR/.pa"
+                  printf '%s=88888888\n' "${specB.passKey}" > "$RT_DIR/.pb"
                 }
-                )
                 """.trimIndent(),
             )
-        }.trimEnd()
+            appendLine(heredocAppend("HUMB_BODY_A_EOF", "\"\$CONF_A\"", specA.bodyBlock))
+            appendLine(heredocAppend("HUMB_BODY_B_EOF", "\"\$CONF_B\"", specB.bodyBlock))
+            appendLine("cat \"$RT_DIR/.pa\" >> \"\$CONF_A\" && cat \"$RT_DIR/.pb\" >> \"\$CONF_B\"")
+            appendLine("rm -f \"$RT_DIR/.pa\" \"$RT_DIR/.pb\"")
+            append(")")
+        }
+
         val writeRuntimeBlock = buildString {
             appendLine("(")
             appendLine("umask 0077")
@@ -518,16 +535,14 @@ internal object MultiBandHotspotHelper {
               exit 1
             fi
 
-            echo "[*] Creating bridged dual-AP interfaces ($PRIMARY_IFACE + $COMPANION_IFACE -> $BRIDGE_IFACE)... | 正在创建双频桥接接口（$PRIMARY_IFACE + $COMPANION_IFACE -> $BRIDGE_IFACE）..."
+            echo "[*] Creating dual-band AP interfaces ($PRIMARY_IFACE + $COMPANION_IFACE)... | 正在创建双频并发热点接口（$PRIMARY_IFACE + $COMPANION_IFACE）..."
             mkdir -m 0700 -p "$RT_DIR" && chown 0:0 "$RT_DIR"
-            ip link add name $BRIDGE_IFACE type bridge
-            ip link set $BRIDGE_IFACE up
+            mkdir -p "$CTRL_A" "$CTRL_B"
+            chmod 0770 "$SESSION_DIR" "$CTRL_A" "$CTRL_B"
+            chown wifi:wifi "$SESSION_DIR" "$CTRL_A" "$CTRL_B"
+            # Leave interfaces DOWN so hostapd can install per-vdev MACs cleanly.
             iw phy "${'$'}PHY" interface add $PRIMARY_IFACE type __ap
             iw phy "${'$'}PHY" interface add $COMPANION_IFACE type __ap
-
-            mkdir -p "$CTRL_A" "$CTRL_B"
-            chmod 0770 "$CTRL_A" "$CTRL_B"
-            chown wifi:wifi "$CTRL_A" "$CTRL_B" 2>/dev/null || true
             CONF_A="$CONF_A"
             CONF_B="$CONF_B"
         """.trimIndent()
@@ -574,32 +589,46 @@ internal object MultiBandHotspotHelper {
 
         val midHostapdScript = """
             $staAlignSnippet
-            chown root:wifi "$CONF_A" "$CONF_B" 2>/dev/null || true
-            chmod 0640 "$CONF_A" "$CONF_B"
-            restorecon -R "$HOSTAPD_DIR" 2>/dev/null || true
+            chown wifi:wifi "$CONF_A" "$CONF_B"
+            chmod 0600 "$CONF_A" "$CONF_B"
+            restorecon -R "$SESSION_DIR" 2>/dev/null || true
 
             echo "[*] Starting ${mode.displayLabel} dual-band hostapd (${draft.band.displayName} ch $primaryCh/${draft.bandwidthMhz}M + ${companionBand.displayName} ch $companionCh/${companionWidth}M)... | 正在启动 ${mode.displayLabel} 双频并发热点（${draft.band.displayName} 信道 $primaryCh/${draft.bandwidthMhz}M + ${companionBand.displayName} 信道 $companionCh/${companionWidth}M）..."
-            rm -f "$HOSTAPD_DIR/global" "$RT_DIR/hostapd.log"
-            /vendor/bin/hw/hostapd -dd -g "$HOSTAPD_DIR/global" > "$RT_DIR/hostapd.log" 2>&1 < /dev/null &
+            rm -f "$SESSION_DIR/global" "$RT_DIR/hostapd.log"
+            setsid /vendor/bin/hw/hostapd -dd -g "$SESSION_DIR/global" > "$RT_DIR/hostapd.log" 2>&1 < /dev/null &
 
             G_OK=0
+            HAPD_PID=""
             for _g in ${'$'}(seq 1 40); do
-              if [ -S "$HOSTAPD_DIR/global" ] && [ "${'$'}(/vendor/bin/hostapd_cli -p "$HOSTAPD_DIR" -i global ping 2>/dev/null)" = "PONG" ]; then
+              HAPD_PID=${'$'}(pidof hostapd 2>/dev/null | awk '{print ${'$'}1}')
+              if [ -S "$SESSION_DIR/global" ] && [ "${'$'}(/vendor/bin/hostapd_cli -p "$SESSION_DIR" -i global ping 2>/dev/null)" = "PONG" ]; then
                 G_OK=1; break
               fi
-              sleep 0.15
+              sleep 0.2
             done
             if [ "${'$'}G_OK" -ne 1 ]; then
               echo "[!] hostapd global socket failed to start. | hostapd 全局控制接口启动失败。"
               exit 1
             fi
 
+            recreate_ap_netdev() {
+              _rif=${'$'}1
+              /vendor/bin/hostapd_cli -p "$SESSION_DIR" -i global raw REMOVE "${'$'}_rif" >/dev/null 2>&1 || true
+              ip link set "${'$'}_rif" down 2>/dev/null || true
+              iw dev "${'$'}_rif" del 2>/dev/null || true
+              sleep 0.2
+              iw phy "${'$'}PHY" interface add "${'$'}_rif" type __ap
+            }
+
             try_add_enable() {
               _if=${'$'}1; _conf=${'$'}2; _ctrl=${'$'}3; _ticks=${'$'}4; _label=${'$'}5
-              _add=${'$'}(/vendor/bin/hostapd_cli -p "$HOSTAPD_DIR" -i global raw ADD "${'$'}_if" "config=${'$'}_conf" 2>&1 || true)
-              [ "${'$'}_add" = "OK" ] || return 1
-              sleep 0.15
-              /vendor/bin/hostapd_cli -p "${'$'}_ctrl" -i "${'$'}_if" enable >/dev/null 2>&1 || true
+              _add=${'$'}(/vendor/bin/hostapd_cli -p "$SESSION_DIR" -i global raw ADD "${'$'}_if" "config=${'$'}_conf" 2>&1 || true)
+              if [ "${'$'}_add" != "OK" ]; then
+                LAST_MB_ERR="ADD=${'$'}_add"
+                return 1
+              fi
+              sleep 0.2
+              _en=${'$'}(/vendor/bin/hostapd_cli -p "${'$'}_ctrl" -i "${'$'}_if" enable 2>&1 || true)
               _dfs_noted=0
               for _t in ${'$'}(seq 1 "${'$'}_ticks"); do
                 _st=${'$'}(/vendor/bin/hostapd_cli -p "${'$'}_ctrl" -i "${'$'}_if" status 2>/dev/null | awk -F= '${'$'}1=="state"{print ${'$'}2; exit}')
@@ -608,57 +637,68 @@ internal object MultiBandHotspotHelper {
                   echo "[*] ${'$'}_label is running DFS radar check (~60s)... | ${'$'}_label 正在进行 DFS 雷达信道检测（约 60 秒）..."
                   _dfs_noted=1
                 fi
-                if [ "${'$'}_t" -ge 4 ] && { [ "${'$'}_st" = "DISABLED" ] || [ "${'$'}_st" = "UNINITIALIZED" ]; }; then
+                if [ "${'$'}_t" -ge 6 ] && { [ "${'$'}_st" = "DISABLED" ] || [ "${'$'}_st" = "UNINITIALIZED" ]; }; then
+                  LAST_MB_ERR="state=${'$'}_st"
                   break
                 fi
-                sleep 0.25
+                sleep 0.35
               done
               iw dev "${'$'}_if" info 2>/dev/null | grep -q 'channel ' && return 0
               return 1
             }
 
             start_mb_link() {
-              _if=${'$'}1; _conf=${'$'}2; _ctrl=${'$'}3; _ticks=${'$'}4; _label=${'$'}5
+              _if=${'$'}1; _conf=${'$'}2; _ctrl=${'$'}3; _ticks=${'$'}4; _label=${'$'}5; _allow_strip_mld=${'$'}6
+              LAST_MB_ERR=""
               if try_add_enable "${'$'}_if" "${'$'}_conf" "${'$'}_ctrl" "${'$'}_ticks" "${'$'}_label"; then
                 return 0
               fi
-              if grep -q '^bridge=' "${'$'}_conf" 2>/dev/null; then
-                /vendor/bin/hostapd_cli -p "$HOSTAPD_DIR" -i global raw REMOVE "${'$'}_if" >/dev/null 2>&1 || true
-                sed -i '/^bridge=/d' "${'$'}_conf"
-                chown root:wifi "${'$'}_conf" 2>/dev/null || true
-                chmod 0640 "${'$'}_conf"
-                sleep 0.2
+              if [ "${'$'}_allow_strip_mld" = "1" ] && grep -q '^mld_ap=0' "${'$'}_conf" 2>/dev/null; then
+                recreate_ap_netdev "${'$'}_if"
+                sed -i '/^mld_ap=/d' "${'$'}_conf"
+                chown wifi:wifi "${'$'}_conf"
+                chmod 0600 "${'$'}_conf"
+                restorecon "${'$'}_conf" 2>/dev/null || true
                 if try_add_enable "${'$'}_if" "${'$'}_conf" "${'$'}_ctrl" "${'$'}_ticks" "${'$'}_label"; then
                   return 0
                 fi
               fi
-              _err=${'$'}(grep -viE 'passphrase|password|ssid' "$RT_DIR/hostapd.log" 2>/dev/null | grep -iE 'could not|failed|invalid|denied|busy|rejected' | tail -n 1 | tr -s ' ' || true)
-              echo "[!] Dual-band link ${'$'}_label (${'$'}_if) failed to start (${'$'}{_err:-not ENABLED}). | 双频链路 ${'$'}_label（${'$'}_if）启动失败（${'$'}{_err:-未就绪}）。"
+              _lc=""
+              if [ -n "${'$'}HAPD_PID" ]; then
+                _lc=${'$'}(logcat -d --pid="${'$'}HAPD_PID" -v brief -t 200 2>/dev/null | grep -viE 'passphrase|password|ssid' | grep -iE 'could not|failed|invalid|denied|busy|rejected|unknown|unsupported|disabled' | tail -n 1 | tr -s ' ' || true)
+              fi
+              [ -n "${'$'}_lc" ] || _lc=${'$'}(dmesg 2>/dev/null | grep -viE 'passphrase|password|ssid' | grep -iE 'start_ap|start_bss|Invalid freq|Invalid channel|mlo|sap_' | tail -n 1 | tr -s ' ' || true)
+              _reason=${'$'}{_lc:-${'$'}{LAST_MB_ERR:-not ENABLED}}
+              echo "[!] Dual-band link ${'$'}_label (${'$'}_if) failed: ${'$'}_reason | 双频链路 ${'$'}_label（${'$'}_if）启动失败：${'$'}_reason"
               return 1
             }
 
-            if ! start_mb_link "$PRIMARY_IFACE" "$CONF_A" "$CTRL_A" $primaryPollTicks "${draft.band.displayName}"; then
+            if ! start_mb_link "$PRIMARY_IFACE" "$CONF_A" "$CTRL_A" $primaryPollTicks "${draft.band.displayName}" "1"; then
               if cmd wifi status 2>/dev/null | grep -qi 'Wifi is connected'; then
                 echo "[*] Retrying dual-band bring-up with STA briefly paused... | 正在短暂避让 STA 连接后重试双频并发启动..."
                 wait_wifi_off
+                ip link set wlan0 up 2>/dev/null || true
+                ${if (draft.usesSixGhz) "cmd wifi force-country-code enabled US >/dev/null 2>&1 || true; iw reg set US >/dev/null 2>&1 || true; sleep 0.4" else "sleep 0.3"}
                 WIFI_WAS_ON=1
-                /vendor/bin/hostapd_cli -p "$HOSTAPD_DIR" -i global raw REMOVE "$PRIMARY_IFACE" >/dev/null 2>&1 || true
-                sleep 0.3
-                start_mb_link "$PRIMARY_IFACE" "$CONF_A" "$CTRL_A" $primaryPollTicks "${draft.band.displayName}"
+                recreate_ap_netdev "$PRIMARY_IFACE"
+                start_mb_link "$PRIMARY_IFACE" "$CONF_A" "$CTRL_A" $primaryPollTicks "${draft.band.displayName}" "1"
               else
                 exit 1
               fi
             fi
 
-            start_mb_link "$COMPANION_IFACE" "$CONF_B" "$CTRL_B" 40 "${companionBand.displayName}"
-
-            ip link set $PRIMARY_IFACE master $BRIDGE_IFACE 2>/dev/null || true
-            ip link set $COMPANION_IFACE master $BRIDGE_IFACE 2>/dev/null || true
-            ip addr flush dev $PRIMARY_IFACE 2>/dev/null || true
-            ip addr flush dev $COMPANION_IFACE 2>/dev/null || true
-            ip link set $PRIMARY_IFACE up
-            ip link set $COMPANION_IFACE up
-            ip link set $BRIDGE_IFACE up
+            if ! start_mb_link "$COMPANION_IFACE" "$CONF_B" "$CTRL_B" 60 "${companionBand.displayName}" "0"; then
+              if cmd wifi status 2>/dev/null | grep -qi 'Wifi is connected'; then
+                echo "[*] Retrying companion link with STA briefly paused... | 正在短暂避让 STA 连接后重试副链路启动..."
+                wait_wifi_off
+                ip link set wlan0 up 2>/dev/null || true
+                WIFI_WAS_ON=1
+                recreate_ap_netdev "$COMPANION_IFACE"
+                start_mb_link "$COMPANION_IFACE" "$CONF_B" "$CTRL_B" 60 "${companionBand.displayName}" "0"
+              else
+                exit 1
+              fi
+            fi
 
             F0=${'$'}(iw dev $PRIMARY_IFACE info 2>/dev/null | awk '/channel /{gsub(/[^0-9]/,"",${'$'}3); print ${'$'}3+0; exit}')
             F1=${'$'}(iw dev $COMPANION_IFACE info 2>/dev/null | awk '/channel /{gsub(/[^0-9]/,"",${'$'}3); print ${'$'}3+0; exit}')
@@ -671,23 +711,30 @@ internal object MultiBandHotspotHelper {
               exit 1
             fi
 
-            ip addr flush dev $BRIDGE_IFACE 2>/dev/null || true
-            ip addr add 192.168.60.1/24 dev $BRIDGE_IFACE
-            echo 0 > /proc/sys/net/bridge/bridge-nf-call-iptables 2>/dev/null || true
+            ip addr flush dev $PRIMARY_IFACE 2>/dev/null || true
+            ip addr add 192.168.60.1/24 dev $PRIMARY_IFACE
+            ip link set $PRIMARY_IFACE up
+            ip addr flush dev $COMPANION_IFACE 2>/dev/null || true
+            ip addr add 192.168.61.1/24 dev $COMPANION_IFACE
+            ip link set $COMPANION_IFACE up
             echo 1 > /proc/sys/net/ipv4/ip_forward
-            ip rule del to 192.168.60.0/24 2>/dev/null || true
-            ip rule add to 192.168.60.0/24 lookup main pref 90 2>/dev/null || true
-            ip rule del from 192.168.60.0/24 lookup main pref 98 2>/dev/null || true
-            ip rule add from 192.168.60.0/24 lookup main pref 98 2>/dev/null || true
-            iptables -I INPUT 1 -i $BRIDGE_IFACE -j ACCEPT 2>/dev/null || true
-            iptables -I OUTPUT 1 -o $BRIDGE_IFACE -j ACCEPT 2>/dev/null || true
-            iptables -I FORWARD 1 -i $BRIDGE_IFACE -o $BRIDGE_IFACE -j ACCEPT 2>/dev/null || true
+            ip rule del to 192.168.60.0/23 2>/dev/null || true
+            ip rule add to 192.168.60.0/23 lookup main pref 90 2>/dev/null || true
+            ip rule del from 192.168.60.0/23 lookup main pref 98 2>/dev/null || true
+            ip rule add from 192.168.60.0/23 lookup main pref 98 2>/dev/null || true
+            for _lan in $PRIMARY_IFACE $COMPANION_IFACE; do
+              iptables -I INPUT 1 -i "${'$'}_lan" -j ACCEPT 2>/dev/null || true
+              iptables -I OUTPUT 1 -o "${'$'}_lan" -j ACCEPT 2>/dev/null || true
+            done
+            iptables -I FORWARD 1 -i $PRIMARY_IFACE -o $COMPANION_IFACE -j ACCEPT 2>/dev/null || true
+            iptables -I FORWARD 1 -i $COMPANION_IFACE -o $PRIMARY_IFACE -j ACCEPT 2>/dev/null || true
         """.trimIndent()
 
         val postRuntimeScript = """
             pkill -f 'wifi7core dhcp-server' 2>/dev/null || true
-            /data/local/tmp/wifi7core dhcp-server --iface $BRIDGE_IFACE >"$RT_DIR/dhcp.log" 2>&1 < /dev/null &
-            nohup sh "$RT_DIR/hu6g_forwarding_daemon.sh" >/dev/null 2>&1 < /dev/null &
+            setsid /data/local/tmp/wifi7core dhcp-server --iface $PRIMARY_IFACE >"$RT_DIR/dhcp_$PRIMARY_IFACE.log" 2>&1 < /dev/null &
+            setsid /data/local/tmp/wifi7core dhcp-server --iface $COMPANION_IFACE >"$RT_DIR/dhcp_$COMPANION_IFACE.log" 2>&1 < /dev/null &
+            setsid sh "$RT_DIR/hu6g_forwarding_daemon.sh" >/dev/null 2>&1 < /dev/null &
             echo hu6g_hotspot > /sys/power/wake_lock 2>/dev/null || true
 
             trap - EXIT HUP INT TERM
@@ -695,7 +742,7 @@ internal object MultiBandHotspotHelper {
               ensure_wifi_on
               ${if (draft.usesSixGhz) "cmd wifi force-country-code enabled US >/dev/null 2>&1 || true; iw reg set US >/dev/null 2>&1 || true" else "true"}
             fi
-            echo "[OK] ${mode.displayLabel} dual-band hotspot active on $BRIDGE_IFACE | ${mode.displayLabel} 双频并发热点已在 $BRIDGE_IFACE 启动就绪"
+            echo "[OK] ${mode.displayLabel} dual-band hotspot active ($PRIMARY_IFACE + $COMPANION_IFACE) | ${mode.displayLabel} 双频并发热点已启动就绪（$PRIMARY_IFACE + $COMPANION_IFACE）"
             )
         """.trimIndent()
 
@@ -703,20 +750,22 @@ internal object MultiBandHotspotHelper {
             .joinToString("\n")
     }
 
-    /** Wraps `wifi7core status --json` so active Dual-Band Bridged AP sessions report full live RF telemetry. */
+    /** Wraps `wifi7core status --json` so active Dual-Band Concurrent AP sessions report full live RF telemetry. */
     fun buildStatusCommand(coreStatusCommand: String): String = """
-        if [ -d /sys/class/net/$BRIDGE_IFACE ] && [ -f "$ENV_FILE" ]; then
+        if [ -d /sys/class/net/$PRIMARY_IFACE ] && [ -d /sys/class/net/$COMPANION_IFACE ] && [ -f "$ENV_FILE" ]; then
           IW0=${'$'}(iw dev $PRIMARY_IFACE info 2>/dev/null || true)
           IW1=${'$'}(iw dev $COMPANION_IFACE info 2>/dev/null || true)
           parse_iw() {
             printf '%s\n' "${'$'}1" | awk '
               /type AP/{ap=1}
               /channel /{
-                ch=${'$'}2+0
-                f=${'$'}3; gsub(/[^0-9]/,"",f); freq=f+0
-                w=20
-                if (match(${'$'}0, /width: [0-9]+/)) {
-                  ws=substr(${'$'}0, RSTART+7, RLENGTH-7); w=ws+0
+                if (!ch) {
+                  ch=${'$'}2+0
+                  f=${'$'}3; gsub(/[^0-9]/,"",f); freq=f+0
+                  w=20
+                  if (match(${'$'}0, /width: [0-9]+/)) {
+                    ws=substr(${'$'}0, RSTART+7, RLENGTH-7); w=ws+0
+                  }
                 }
               }
               END { if (ap && ch>0 && freq>0) printf "%d|%d|%d", ch, freq, w }
@@ -725,7 +774,7 @@ internal object MultiBandHotspotHelper {
           P0=${'$'}(parse_iw "${'$'}IW0")
           P1=${'$'}(parse_iw "${'$'}IW1")
           if [ -n "${'$'}P0" ] && [ -n "${'$'}P1" ]; then
-            CH0=${'$'}{P0%%|*}; R0=${'$'}{P0#*|}
+            CH0=${'$'}{P0%%|*}; R0=${'$'}{R0#*|}
             FR0=${'$'}{R0%%|*}; WD0=${'$'}{R0#*|}
             CH1=${'$'}{P1%%|*}; R1=${'$'}{P1#*|}
             FR1=${'$'}{R1%%|*}; WD1=${'$'}{R1#*|}

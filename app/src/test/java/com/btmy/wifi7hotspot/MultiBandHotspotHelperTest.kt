@@ -50,7 +50,7 @@ class MultiBandHotspotHelperTest {
     }
 
     @Test
-    fun allThreeDualBandSchemesPassPosixSyntaxAndBridgeInvariants() {
+    fun allThreeDualBandSchemesPassPosixSyntaxAndDualSubnetInvariants() {
         val dual24g5g80 = RadioDraftState().selectMultiBandMode(MultiBandMode.DUAL_24G_5G).selectBandwidth(80)
         val dual24g5g160 = RadioDraftState().selectMultiBandMode(MultiBandMode.DUAL_24G_5G).selectBandwidth(160)
         val dual24g6g320 = RadioDraftState().selectMultiBandMode(MultiBandMode.DUAL_24G_6G)
@@ -64,33 +64,34 @@ class MultiBandHotspotHelperTest {
         val statusCmd = MultiBandHotspotHelper.buildStatusCommand("'/data/local/tmp/wifi7core' --lang zh status --json")
 
         for (cmd in listOf(cmd24_5_80, cmd24_5_160, cmd24_6, cmd5_6)) {
-            assertTrue(cmd.contains("ip link add name hu_br0 type bridge"))
-            // Must NOT pre-enslave before hostapd ADD (cfg80211_change_iface returns -EBUSY if rx_handler busy).
-            val addIdx = cmd.indexOf("raw ADD")
-            val masterIdx = cmd.indexOf("ip link set swlan0 master hu_br0")
-            assertTrue("swlan0 must be enslaved after hostapd bring-up", addIdx in 1 until masterIdx)
-            assertTrue(cmd.contains("ip link set swlan1 master hu_br0"))
-            assertTrue(cmd.contains("bridge=hu_br0"))
+            // Must NOT use bridge= or noscan=1 (unsupported/rejected on stock vendor hostapd).
+            assertFalse(cmd.contains("bridge=hu_br0"))
+            assertFalse(cmd.contains("noscan=1"))
             assertTrue(cmd.contains("mld_ap=0"))
-            assertTrue(cmd.contains("ctrl_interface=/data/vendor/wifi/hostapd/ctrl_a"))
-            assertTrue(cmd.contains("ctrl_interface=/data/vendor/wifi/hostapd/ctrl_b"))
-            assertTrue(cmd.contains("/data/local/tmp/wifi7core dhcp-server --iface hu_br0"))
+            assertTrue(cmd.contains("ctrl_interface=/data/vendor/wifi/hostapd/hu_mb/a"))
+            assertTrue(cmd.contains("ctrl_interface=/data/vendor/wifi/hostapd/hu_mb/b"))
+            assertTrue(cmd.contains("ip addr add 192.168.60.1/24 dev swlan0"))
+            assertTrue(cmd.contains("ip addr add 192.168.61.1/24 dev swlan1"))
+            assertTrue(cmd.contains("wifi7core dhcp-server --iface swlan0"))
+            assertTrue(cmd.contains("wifi7core dhcp-server --iface swlan1"))
             assertTrue(cmd.contains("gWlanMccToSccSwitchMode=0"))
             assertTrue(cmd.contains("enable_sbs=1"))
             assertTrue(cmd.contains("ensure_wifi_on"))
         }
 
-        // 2.4G + 6G keeps 320 MHz op_class=137 on swlan0 (SAE) and HT40+ WPA-PSK SAE on swlan1.
+        // 2.4G + 6G runs 320 MHz EHT SAE on swlan0, and WPA-PSK SAE + ieee80211be=0 on swlan1 (no 11be+PSK error).
         assertTrue(cmd24_6.contains("op_class=137"))
         assertTrue(cmd24_6.contains("eht_oper_chwidth=4"))
         assertTrue(cmd24_6.contains("wpa_key_mgmt=SAE SAE-EXT-KEY"))
         assertTrue(cmd24_6.contains("wpa_key_mgmt=WPA-PSK SAE"))
+        assertTrue(cmd24_6.contains("ieee80211be=0"))
         assertTrue(cmd24_6.contains("RATE_MBPS=6452"))
 
-        // 5G + 6G HBS runs 6G 160 MHz (op_class=134) + 5G ch 149 / 80 MHz (seg0=155).
+        // 5G + 6G HBS runs 6G 160 MHz + 5G ch 149 / 80 MHz, both with pure SAE + ieee80211be=1.
         assertTrue(cmd5_6.contains("op_class=134"))
         assertTrue(cmd5_6.contains("channel=149"))
         assertTrue(cmd5_6.contains("he_oper_centr_freq_seg0_idx=155"))
+        assertFalse(cmd5_6.contains("wpa_key_mgmt=WPA-PSK SAE"))
         assertTrue(cmd5_6.contains("RATE_MBPS=4323"))
 
         val shFile = File("/bin/sh")
