@@ -111,9 +111,9 @@ python3 tools/gen_launcher_icons.py --artplus     # 额外生成 ART+ 包（root
 检查 APK 里到底吃的是哪一层：
 
 ```bash
-tools/aapt2 dump badging hotspot-unlock.apk | grep application-icon
+aapt2 dump badging hotspot-unlock.apk | grep application-icon
 # API 33 设备上应指向 res/mipmap-anydpi-v33/ic_launcher.xml
-tools/aapt2 dump resources hotspot-unlock.apk | grep -A2 "mipmap/ic_launcher_monochrome"
+aapt2 dump resources hotspot-unlock.apk | grep -A2 "mipmap/ic_launcher_monochrome"
 ```
 
 ---

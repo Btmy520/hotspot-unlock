@@ -33,11 +33,11 @@ bae22bffe7ab20fa7b350c9472a7a48f128edd54e9f9ada97e19bc39cf817090
 
 ```bash
 python3 build_legacy.py \
-  --source-apk /home/btmy520/RustroverProjects/wifi7hotspot/wifi7hotspot-oppo.apk \
+  --source-apk /path/to/wifi7hotspot-oppo.apk \
   --work-dir /tmp/hotspot-legacy-build-new \
   --output /tmp/hotspot-legacy-1.0.apk \
-  --signer /home/btmy520/RustroverProjects/wifi7hotspot/tools/uber-apk-signer.jar \
-  --java /opt/openjdk/jdk-17.0.2/bin/java
+  --signer /path/to/uber-apk-signer.jar \
+  --java /path/to/jdk/bin/java
 ```
 
 可用 `--apktool` 指定工具绝对路径。构建依次执行 decode、受限补丁、build、签名、签名/对齐验证、对**实际已签名 APK**重新 decode。最终检查 ZIP 成员无重复且 CRC 正确、安装包名、authority、Activity、两种名称、版本、所有资产字节、完整资源及资源 ID，以及全部 smali 是否等于已审计补丁。只有全部验证通过才写出 `--output`。

@@ -77,7 +77,7 @@ flowchart TD
 | `rust/wifi7core/src/` | Rust 2021（`aarch64-unknown-linux-musl` 静态链接），53 个 `.rs` 文件 | 零 ART 启动开销的核心引擎：`domain/`（16 模块）、`orchestrator/`（18 模块）、`vendor/`（6 模块）、`exec/`（7 模块）、`status.rs`、`i18n.rs`、`main.rs` |
 | `binderbridge/src/` | Java，16 个源码文件，产物 `binderbridge.dex`（80,816 B） | 通过 `app_process` 在 UID 2000 或 UID 0 进程内反射调用 `ServiceManager` / `IWifiManager` / `ITetheringConnector`，以及完整 Parcel 往返的 `CheckpointBackend`、`TransactionBackend`、`IdleTimeoutReflectionBackend`、`MloHalReflectionBackend` |
 | `app/src/main/assets/` | 随 APK 打包跟踪资产 | `wifi7core`（879,912 / 880,000 B）、`binderbridge.dex`（80,816 B）、`hu-mlo-kernel-read`（354,056 B）、`mlo-control.sh`、`shizuku_watchdog.sh`、`wifi7.sh`、`test_6g_unlock.sh` |
-| `scripts/` & `tools/` | Bash / Python / Rust 研究工具 | 19 个无设备主机侧回归脚本、`tools/legacy-coexist/` 原版 1.0.0 共存构建器、`tools/research/phy120-mlo/` 隔离研究工具链、免 Android Studio 构建工具（`aapt2` / `r8.jar` / `uber-apk-signer.jar`） |
+| `scripts/` & `tools/` | Bash / Python / Rust 研究工具 | 19 个无设备主机侧回归脚本、`scripts/_resolve-android-sdk.sh` 本机 Android SDK 自动解析器、`tools/legacy-coexist/` 原版 1.0.0 共存构建器、`tools/research/phy120-mlo/` 隔离研究工具链（不含第三方 SDK 二进制） |
 
 ---
 
@@ -226,11 +226,11 @@ orchestrator/verify.rs：要求连续两次状态采样匹配频段/频宽/显�
 ### 9.1 双构建通道
 
 1. **主线构建（Gradle + Compose MD3E + R8 Release）**：
-   - 环境：JDK 21、AGP 9.x、Kotlin Compose、Compile SDK 37 / Target SDK 34 / Min SDK 33；
-   - 命令：`./gradlew :app:testDebugUnitTest :app:assembleRelease`，再使用 `tools/uber-apk-signer.jar --allowResign` 统一对齐与签名，保留既有安装签名与 Root/Shizuku 授权。
+   - 环境：JDK 25、Gradle 9.9.3、AGP 9.5.3、Kotlin 2.4.21、Compose 1.13.0 / Material 3 1.5.0、Compile SDK 37.1 / Target SDK 34 / Min SDK 33；
+   - 命令：`./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease`（自带调试签名；若需保持既有历史签名原地升级，可额外使用本机 `uber-apk-signer --allowResign`）。
    - 另提供零权限 `uiPreview` 变体（包名后缀 `.uipreview`）供界面设计独立验收。
 2. **兼容构建（`./build.sh`）**：
-   - 使用仓内内置 `tools/aapt2`、`tools/r8.jar`、`tools/uber-apk-signer.jar` 与 `cargo`，编译旧版 Java `MainActivity` 并同步重编译 `wifi7core` 与 `binderbridge.dex`。
+   - 通过 `scripts/_resolve-android-sdk.sh` 自动复用本机 `ANDROID_HOME` 中的 `android.jar`、`aapt2`、`d8.jar`、`zipalign` / `apksigner` 及 Gradle 缓存中的 Shizuku AAR 与 `cargo`，编译旧版 Java `MainActivity` 并同步重编译 `wifi7core` 与 `binderbridge.dex`。
 
 ### 9.2 质量与性能基线（2026-11-28 实测）
 

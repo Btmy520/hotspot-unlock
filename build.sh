@@ -29,17 +29,29 @@ if [ -z "$JAVAC_BIN" ] || [ -z "$JAVA_BIN" ]; then
 fi
 echo "-> Using javac: $("$JAVAC_BIN" -version 2>&1)"
 
+# shellcheck source=scripts/_resolve-android-sdk.sh
+source "$PROJECT_DIR/scripts/_resolve-android-sdk.sh"
+ANDROID_JAR="$(resolve_android_jar "$PROJECT_DIR")"
+AAPT2_BIN="$(resolve_aapt2 "$PROJECT_DIR")"
+D8_JAR="$(resolve_d8_jar "$PROJECT_DIR")"
+echo "-> Using android.jar: $ANDROID_JAR"
+echo "-> Using aapt2:       $AAPT2_BIN"
+echo "-> Using d8/r8:       $D8_JAR"
+
 rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR/classes"
 
+mapfile -t SHIZUKU_JARS < <(resolve_shizuku_jars "$PROJECT_DIR" "$BUILD_DIR/shizuku-jars")
+SHIZUKU_CP="$(IFS=:; echo "${SHIZUKU_JARS[*]}")"
+
 echo "-> [1/6] Compiling resources with AAPT2..."
-"$TOOLS_DIR/aapt2" compile \
+"$AAPT2_BIN" compile \
   --dir "$PROJECT_DIR/app/src/main/res" \
   -o "$BUILD_DIR/resources.zip"
 
 echo "-> [2/6] Linking APK with AAPT2..."
-"$TOOLS_DIR/aapt2" link \
-  -I "$TOOLS_DIR/android.jar" \
+"$AAPT2_BIN" link \
+  -I "$ANDROID_JAR" \
   --manifest "$PROJECT_DIR/app/src/main/AndroidManifest.xml" \
   --min-sdk-version 29 \
   --target-sdk-version 34 \
@@ -52,21 +64,18 @@ echo "-> [2/6] Linking APK with AAPT2..."
 
 echo "-> [3/6] Compiling Java sources (--release 17)..."
 "$JAVAC_BIN" --release 17 \
-  -cp "$TOOLS_DIR/android.jar:$TOOLS_DIR/shizuku-api/classes.jar:$TOOLS_DIR/shizuku-provider/classes.jar:$TOOLS_DIR/shizuku-aidl/classes.jar:$TOOLS_DIR/shizuku-shared/classes.jar" \
+  -cp "$ANDROID_JAR:$SHIZUKU_CP" \
   -d "$BUILD_DIR/classes" \
   "$PROJECT_DIR/app/src/main/java/com/btmy/wifi7hotspot"/*.java
 
 echo "-> [4/6] Converting bytecode with D8..."
 find "$BUILD_DIR/classes" -name "*.class" > "$BUILD_DIR/classes.list"
-"$JAVA_BIN" -cp "$TOOLS_DIR/r8.jar" com.android.tools.r8.D8 \
+"$JAVA_BIN" -cp "$D8_JAR" com.android.tools.r8.D8 \
   --min-api 29 \
-  --lib "$TOOLS_DIR/android.jar" \
+  --lib "$ANDROID_JAR" \
   --output "$BUILD_DIR/" \
   @"$BUILD_DIR/classes.list" \
-  "$TOOLS_DIR/shizuku-api/classes.jar" \
-  "$TOOLS_DIR/shizuku-provider/classes.jar" \
-  "$TOOLS_DIR/shizuku-aidl/classes.jar" \
-  "$TOOLS_DIR/shizuku-shared/classes.jar"
+  "${SHIZUKU_JARS[@]}"
 
 echo "-> Compiling wifi7core native ELF (aarch64-unknown-linux-musl)..."
 CARGO_BIN="$HOME/.cargo/bin/cargo"
@@ -87,13 +96,13 @@ chmod 755 "$PROJECT_DIR/app/src/main/assets/wifi7core"
 echo "-> Compiling binderbridge.dex (--release 17)..."
 mkdir -p "$BUILD_DIR/binderbridge_classes" "$BUILD_DIR/binderbridge_out"
 "$JAVAC_BIN" --release 17 \
-  -cp "$TOOLS_DIR/android.jar" \
+  -cp "$ANDROID_JAR" \
   -d "$BUILD_DIR/binderbridge_classes" \
   "$PROJECT_DIR/binderbridge/src/com/btmy/wifi7hotspot/binderbridge/"*.java
 find "$BUILD_DIR/binderbridge_classes" -name "*.class" > "$BUILD_DIR/binderbridge_classes.list"
-"$JAVA_BIN" -cp "$TOOLS_DIR/r8.jar" com.android.tools.r8.D8 \
+"$JAVA_BIN" -cp "$D8_JAR" com.android.tools.r8.D8 \
   --min-api 29 \
-  --lib "$TOOLS_DIR/android.jar" \
+  --lib "$ANDROID_JAR" \
   --output "$BUILD_DIR/binderbridge_out" \
   @"$BUILD_DIR/binderbridge_classes.list"
 cp -f "$BUILD_DIR/binderbridge_out/classes.dex" "$PROJECT_DIR/app/src/main/assets/binderbridge.dex"
@@ -106,17 +115,39 @@ echo "-> [5/6] Packaging dex and assets..."
   zip -r -q "$BUILD_DIR/unaligned.apk" assets/
 )
 
-echo "-> [6/6] Aligning & Signing APK with uber-apk-signer (v1/v2/v3)..."
-SIGN_JAVA_OPTS=()
-if "$JAVA_BIN" -version 2>&1 | grep -Eq '"(2[4-9]|[3-9][0-9])'; then
-    SIGN_JAVA_OPTS+=(--enable-native-access=ALL-UNNAMED)
+SIGNER_JAR="${UBER_APK_SIGNER:-}"
+if [ -z "$SIGNER_JAR" ] && [ -f "$TOOLS_DIR/uber-apk-signer.jar" ]; then
+    SIGNER_JAR="$TOOLS_DIR/uber-apk-signer.jar"
 fi
-"$JAVA_BIN" "${SIGN_JAVA_OPTS[@]}" -jar "$TOOLS_DIR/uber-apk-signer.jar" \
-  --apks "$BUILD_DIR/unaligned.apk" \
-  --out "$BUILD_DIR" \
-  --allowResign > /dev/null
 
-cp "$BUILD_DIR/unaligned-aligned-debugSigned.apk" "$OUTPUT_APK"
+if [ -n "$SIGNER_JAR" ] && [ -f "$SIGNER_JAR" ]; then
+    echo "-> [6/6] Aligning & Signing APK with uber-apk-signer (v1/v2/v3)..."
+    SIGN_JAVA_OPTS=()
+    if "$JAVA_BIN" -version 2>&1 | grep -Eq '"(2[4-9]|[3-9][0-9])'; then
+        SIGN_JAVA_OPTS+=(--enable-native-access=ALL-UNNAMED)
+    fi
+    "$JAVA_BIN" "${SIGN_JAVA_OPTS[@]}" -jar "$SIGNER_JAR" \
+      --apks "$BUILD_DIR/unaligned.apk" \
+      --out "$BUILD_DIR" \
+      --allowResign > /dev/null
+    cp "$BUILD_DIR/unaligned-aligned-debugSigned.apk" "$OUTPUT_APK"
+else
+    echo "-> [6/6] Aligning & Signing APK with Android SDK zipalign + apksigner..."
+    ZIPALIGN_BIN="$(resolve_sdk_build_tool "$PROJECT_DIR" "zipalign")"
+    APKSIGNER_BIN="$(resolve_sdk_build_tool "$PROJECT_DIR" "apksigner")"
+    DEBUG_KS="${ANDROID_DEBUG_KEYSTORE:-$HOME/.android/debug.keystore}"
+    if [ ! -f "$DEBUG_KS" ]; then
+        mkdir -p "$(dirname "$DEBUG_KS")"
+        "$(dirname "$JAVA_BIN")/keytool" -genkeypair -v \
+          -keystore "$DEBUG_KS" -storepass android -alias androiddebugkey \
+          -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
+          -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
+    fi
+    "$ZIPALIGN_BIN" -f -p 4 "$BUILD_DIR/unaligned.apk" "$BUILD_DIR/aligned.apk"
+    "$APKSIGNER_BIN" sign --ks "$DEBUG_KS" --ks-pass pass:android \
+      --ks-key-alias androiddebugkey --key-pass pass:android \
+      --out "$OUTPUT_APK" "$BUILD_DIR/aligned.apk"
+fi
 
 echo "SUCCESS: APK created at: $OUTPUT_APK"
 

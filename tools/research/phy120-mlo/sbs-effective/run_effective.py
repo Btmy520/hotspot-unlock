@@ -13,7 +13,7 @@ import sys
 from observe import parse_phase
 
 BASE = Path(__file__).resolve().parent
-DEFAULT_REPO = Path('/home/btmy520/RustroverProjects/wifi7hotspot')
+DEFAULT_REPO = Path(__file__).resolve().parents[4]
 PHASES = ('baseline-reload', 'candidate-runtime', 'restored')
 TRACE_SUFFIXES = ('trace.txt', 'stats.txt', 'profile.txt', 'capture-state')
 

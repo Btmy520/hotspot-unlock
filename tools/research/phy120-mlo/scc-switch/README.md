@@ -9,7 +9,7 @@
 
 ```sh
 python3 run_trial.py --serial <USB_SERIAL> --trigger reload \
-  --repo /home/btmy520/RustroverProjects/wifi7hotspot --output /tmp/scc-trial-<new>
+  --repo /path/to/wifi7hotspot --output /tmp/scc-trial-<new>
 ```
 
 先决条件：原 INI 哈希 `015879dc...e4d7`、模块哈希 `e600a28e...5185`、

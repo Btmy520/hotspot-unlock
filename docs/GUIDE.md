@@ -164,7 +164,7 @@ wifi7hotspot/
 
 几个容易混淆的点：
 
-- **主线构建使用 Gradle（`./gradlew :app:assembleRelease`）+ `uber-apk-signer`**，编译 Kotlin Compose MD3E 正式入口 `ComposeMainActivity`；旧版 `./build.sh` 仍保留用于兼容 Java `MainActivity` 及一键重编 `wifi7core` / `binderbridge.dex`。
+- **主线构建使用 Gradle（`./gradlew :app:assembleRelease`）**，编译 Kotlin Compose MD3E 正式入口 `ComposeMainActivity`（如需复用历史 `uber-apk-signer` 调试签名可另行调用本机 `uber-apk-signer`）；旧版 `./build.sh` 仍保留用于兼容 Java `MainActivity` 及一键重编 `wifi7core` / `binderbridge.dex`，并自动从本机 `ANDROID_HOME` 解析 SDK 工具，不再随仓库分发 `android.jar` 等第三方二进制。
 - **`app/src/main/assets/wifi7core` 和 `binderbridge.dex` 是随仓库跟踪的原生资产**，体积门禁 `wifi7core ≤ 880,000` 字节（当前 `879,912 B`）；修改 Rust/Bridge 源码后需同步重编并提交。
 - **`scratch/` 是本地忽略的研究残留**，已加入 `.gitignore`，不进入版本库。
 - **`tools/research/phy120-mlo/` 是研究原型**，不是 App 的激活后端；里面的 runner 有严格的操作边界。
@@ -183,12 +183,13 @@ wifi7hotspot/
 ### 6.2 构建 Compose Release APK（主线推荐）
 
 ```bash
-./gradlew :app:testDebugUnitTest :app:assembleRelease
-java -jar tools/uber-apk-signer.jar \
-  --apks app/build/outputs/apk/release/app-release.apk \
-  --out app/build/outputs/apk/release-signed \
-  --allowResign
-adb install -r app/build/outputs/apk/release-signed/*-aligned-debugSigned.apk
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
+adb install -r app/build/outputs/apk/release/app-release.apk
+# 如需使用本机下载的 uber-apk-signer 保持历史调试签名一致：
+# java --enable-native-access=ALL-UNNAMED -jar /path/to/uber-apk-signer.jar \
+#   --apks app/build/outputs/apk/release/app-release.apk \
+#   --out app/build/outputs/apk/release-signed \
+#   --allowResign
 ```
 
 ### 6.3 兼容脚本与核心体积门禁

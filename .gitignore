@@ -9,3 +9,17 @@ local.properties
 app/.idea/
 scratch/
 *.rpm
+__pycache__/
+*.pyc
+
+# Third-party Android SDK, signing, and Shizuku binaries (auto-resolved from ANDROID_HOME / Gradle)
+tools/android.jar
+tools/aapt2
+tools/r8.jar
+tools/uber-apk-signer.jar
+tools/shizuku-api.aar
+tools/shizuku-provider.aar
+tools/shizuku-api/
+tools/shizuku-provider/
+tools/shizuku-aidl/
+tools/shizuku-shared/

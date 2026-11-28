@@ -18,7 +18,7 @@ import sys
 import uuid
 
 
-DEFAULT_REPO = Path("/home/btmy520/RustroverProjects/wifi7hotspot")
+DEFAULT_REPO = Path(__file__).resolve().parents[4]
 BASE = Path(__file__).resolve().parent
 TARGET = "/mnt/vendor/persist/wlan/WCNSS_qcom_cfg.ini"
 MODULE_PATH = "/vendor_dlkm/lib/modules/qca_cld3_kiwi_v2.ko"

@@ -16,7 +16,7 @@
 
 ## 0. 仓库与基线
 
-- 仓库：`/home/btmy520/RustroverProjects/wifi7hotspot`
+- 仓库：`<repo-root>`（`wifi7hotspot`）
 - 当前产品：App `1.9.0` / code12；Rust `wifi7core` 799480 / 800000 字节
 - 现有 UI：Java + 自定义 View；`MainActivity.java` 是当前入口
 - 目标：Kotlin + Jetpack Compose，Android-only，`minSdk 33`

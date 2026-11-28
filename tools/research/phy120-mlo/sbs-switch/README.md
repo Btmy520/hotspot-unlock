@@ -42,7 +42,7 @@ python3 run_trial.py \
   --output /path/to/existing-parent/sbs-reload-new
 ```
 
-省略 `--repo` 时使用 `/home/btmy520/RustroverProjects/wifi7hotspot`。请把示例设备序列号和路径替换为实际值。
+省略 `--repo` 时默认自动定位当前脚本所在的仓库根目录。请把示例设备序列号和路径替换为实际值。
 
 `toggle` 创建独立 trace 实例，记录 `hdd_context_create`、`cfg_parse`、`ucfg_policy_mgr_psoc_open` 的调用次数，然后尝试普通 Wi-Fi 关闭/开启。只有设备采集成功、主机取回完整、每个 CPU 的三类丢失计数齐全且均为零时，才公布次数；缺证据返回 `null`，不会被当成零。
 

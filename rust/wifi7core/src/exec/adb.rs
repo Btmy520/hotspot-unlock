@@ -63,7 +63,7 @@ mod tests {
 
     #[test]
     fn argv_with_serial_inserts_selector() {
-        let exec = AdbExecutor::new(Some("359a1c59".to_string()));
-        assert_eq!(exec.argv("id"), vec!["adb", "-s", "359a1c59", "shell", "id"]);
+        let exec = AdbExecutor::new(Some("DEVICE01".to_string()));
+        assert_eq!(exec.argv("id"), vec!["adb", "-s", "DEVICE01", "shell", "id"]);
     }
 }

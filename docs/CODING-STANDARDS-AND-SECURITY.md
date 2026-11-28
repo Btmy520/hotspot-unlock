@@ -159,7 +159,7 @@
   - 未脱敏的真机研究会话目录（`sessions/`、`checks/`、`private/`）、构建产物（`*.apk`、`build/`、`target/`）与本地临时大文件（`scratch/`、`*.rpm`）。
 
 ### S9. 供应链与可复现构建红线
-- 仓库内跟踪的预编译资产（`app/src/main/assets/wifi7core`、`binderbridge.dex`）必须与当前分支源码一一对应，不得提交来源不明的二进制文件；对外公开开源仓库前应移除受 Android SDK License 约束的 `tools/android.jar` 等第三方二进制并补齐 `LICENSE`。
+- 仓库内跟踪的自研预编译资产（`app/src/main/assets/wifi7core`、`binderbridge.dex`）必须与当前分支源码一一对应，不得提交来源不明的二进制文件；**严禁向仓库提交 Google Android SDK 或第三方工具二进制**（如 `tools/android.jar`、`tools/aapt2`、`tools/r8.jar`、`tools/uber-apk-signer.jar`、`tools/shizuku-*`，均已由 `.gitignore` 拦截并改由 `scripts/_resolve-android-sdk.sh` 从本机 `ANDROID_HOME` / Gradle 自动解析），仓库根目录遵循 [MIT License](../LICENSE)。
 - 发布构建必须开启 R8 压缩（`minifyEnabled true`、`shrinkResources true`）并保留 `proguard-rules.pro` 最小 keep 集；禁止在 Release 构建中关闭签名校验或引入明文 HTTP 远端更新。
 
 ### S10. 无线电合规与真机实验授权红线

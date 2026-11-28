@@ -63,11 +63,12 @@ wifi7hotspot/
 │   └── src/test/java/            # 6 个 Kotlin + 19 个 Java 主机侧单元测试
 ├── rust/wifi7core/               # Rust 静态原生核心（domain / orchestrator / vendor / exec）
 ├── binderbridge/                 # binderbridge.dex 源码与单元测试
-├── scripts/                      # 19 个无设备主机侧回归脚本
-├── tools/                        # 内置构建工具链 + 原版 1.0.0 共存构建器 + phy120-mlo 研究工具
+├── scripts/                      # 19 个无设备主机侧回归脚本 + Android SDK 自动解析器
+├── tools/                        # 图标生成脚本、原版 1.0.0 共存构建器与 phy120-mlo 研究工具（不含第三方 SDK 二进制）
 ├── docs/                         # 完整文档体系（架构、指南、能力矩阵、CLI、全部任务报告）
+├── LICENSE                       # MIT 开源协议
 ├── app/build.gradle              # 主线构建（AGP 9 + Compose + R8 Release）
-└── build.sh                      # 兼容旧版 Java UI / 核心重编译的一键脚本
+└── build.sh                      # 兼容旧版 Java UI / 核心重编译的一键脚本（自动复用本地 ANDROID_HOME）
 ```
 
 ---
@@ -91,23 +92,23 @@ cp target/aarch64-unknown-linux-musl/release/wifi7core ../app/src/main/assets/wi
 
 ### 2. 构建 Android App（Compose MD3E Release）
 
-前置条件：JDK 21、Android SDK（`ANDROID_HOME`）。
+前置条件：JDK 25、Android SDK（`ANDROID_HOME` 或 `local.properties` 中的 `sdk.dir`）。仓库不随源码再分发 `android.jar` / `aapt2` / `r8.jar` 等 Google Android SDK 第三方二进制，Gradle 与主机脚本均自动解析本地 SDK。
 
 ```bash
-# 运行全部主机侧 Kotlin 单元测试并打 R8 Release 包
-./gradlew :app:testDebugUnitTest :app:assembleRelease
+# 运行全部主机侧单元测试、NewApi Lint 并打 R8 Release 包（自带调试签名）
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
 
-# 使用仓库内置签名工具对齐与签名（保持与历史版本签名一致，可直接覆盖安装）
-java -jar tools/uber-apk-signer.jar \
-  --apks app/build/outputs/apk/release/app-release.apk \
-  --out app/build/outputs/apk/release-signed \
-  --allowResign
+# 通过 ADB 直接安装
+adb install -r app/build/outputs/apk/release/app-release.apk
 
-# 通过 ADB 安装到设备
-adb install -r app/build/outputs/apk/release-signed/*-aligned-debugSigned.apk
+# （可选）若需与历史 uber-apk-signer 调试签名保持一致以原地覆盖升级，可使用本机下载的 uber-apk-signer：
+# java --enable-native-access=ALL-UNNAMED -jar /path/to/uber-apk-signer.jar \
+#   --apks app/build/outputs/apk/release/app-release.apk \
+#   --out app/build/outputs/apk/release-signed \
+#   --allowResign
 ```
 
-> 如需构建旧版 Java `MainActivity` 兼容包或一键重编 `wifi7core` + `binderbridge.dex`，仍可执行 `./build.sh`（需 JDK 17）。
+> 如需构建旧版 Java `MainActivity` 兼容包或一键重编 `wifi7core` + `binderbridge.dex`，可执行 `./build.sh`（自动从本地 `ANDROID_HOME` 解析 `android.jar`、`aapt2`、`d8.jar`、`zipalign` 与 `apksigner`）。
 
 ### 3. CLI 直接调用示例
 
@@ -145,8 +146,12 @@ adb shell /data/local/tmp/wifi7core stop
 
 ---
 
-## 兼容性与合规提示
+## 兼容性、合规声明与开源协议
 
 - **目标验证设备**：OPPO Find X7 Ultra（`PHY120`，Snapdragon 8 Gen 3 / FastConnect 7800，Android 16 / ColorOS）。高通 `qcacld-3.0` 驱动动态发现逻辑兼容同家族芯片（如 FastConnect 7900 `peach_v2`），但跨机型仍需实机验证。
-- **6 GHz 合规提示**：6 GHz 频段（5925–7125 MHz）在中国大陆等部分国家/地区尚未开放民用 Wi-Fi 授权，本工具提供合规提示与显式确认流程，请严格遵守所在国家/地区的无线电管理法规。
-- **声明**：本项目所有射频/驱动调优均在内存中运行，**不修改系统或 vendor 持久分区**，重启设备后全部恢复原厂默认状态。
+- **无线电监管合规声明（Radio Regulatory Notice）**：
+  - 6 GHz 频段（5925–7125 MHz）及部分 5 GHz DFS 信道在不同国家/地区受无线电管理法规约束；本应用内置合规风险提示与显式确认弹窗，绝不静默篡改设备监管配置。
+  - **本项目仅供有合法授权地区及个人技术研究使用，使用者自行遵守当地无线电法规。**（*For personal technical research and lawfully authorized jurisdictions only. Users are solely responsible for complying with local radio spectrum regulations.*）
+- **无持久分区修改**：本项目所有射频/驱动调优均在内存中运行，**不修改系统或 vendor 持久分区**，重启设备后全部恢复原厂默认状态。
+- **开源协议与第三方依赖声明**：本项目源码基于 [**MIT License**](LICENSE) 开源；本仓库不随源码再分发 Google Android SDK 二进制（如 `android.jar`、`aapt2`、`d8`），相关工具由开发者本机 Android SDK 自动提供。
+- **商标免责声明（Trademark Disclaimer）**：**本项目为独立开源项目，与 OPPO、一加、高通（Qualcomm）及 Wi-Fi Alliance 无官方关联。**文中提及的厂商、产品与标准名称仅用于兼容性说明，其商标权归各自权利人所有。
