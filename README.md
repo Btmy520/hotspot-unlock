@@ -140,7 +140,8 @@ adb shell /data/local/tmp/wifi7core stop
 | CLI 全部子命令与参数 | [CLI 参考](docs/notes/CLI.md) |
 | 历史旧结论排雷与证据原则 | [阅读须知](docs/notes/READ-FIRST.md) |
 | 文档总索引与维护约定 | [文档导航](docs/README.md) · [任务文档索引](docs/tasks/README.md) |
-| 参与开发与代码规范 | [贡献指南](docs/CONTRIBUTING.md) |
+| 代码规范与安全红线（S1–S10） | [代码规范与安全红线](docs/CODING-STANDARDS-AND-SECURITY.md) |
+| 参与开发与提交流程 | [贡献指南](docs/CONTRIBUTING.md) |
 
 ---
 

@@ -1,7 +1,7 @@
 # 贡献指南（CONTRIBUTING）
 
 感谢提交 PR！本项目核心引擎为 Rust（`rust/wifi7core`），主线 UI 为 Kotlin Jetpack Compose Material 3 Expressive（`app/`，同时保留兼容 Java 层与 `binderbridge/`）。
-合并前请确保通过本文全部质量门禁。
+合并前请确保遵守 [**代码规范与安全红线（S1–S10）**](CODING-STANDARDS-AND-SECURITY.md) 并通过本文全部质量门禁。
 
 ---
 

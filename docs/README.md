@@ -28,6 +28,7 @@
 | 接手项目、查当前基线 | [项目接手说明](PROJECT-STATUS.md) |
 | 作为维护者系统阅读 | [维护开发者阅读路线](MAINTAINER-GUIDE.md) |
 | 刚开始学 Rust / 读 core | [Rust 阅读路线](RUST-READING-GUIDE.md) |
+| 查代码规范、风格体检与安全红线（S1–S10） | [代码规范与安全红线](CODING-STANDARDS-AND-SECURITY.md) |
 | 改代码 / 提 PR | [贡献指南](CONTRIBUTING.md) → [架构映射](ARCHITECTURE.md) |
 | 跑 CLI / 看命令 | [CLI 参考](notes/CLI.md) |
 | 分辨旧文档里的坑 | [阅读须知](notes/READ-FIRST.md) → [常见误解](GUIDE.md#11-常见误解读旧文档前先看) |
@@ -58,8 +59,9 @@ docs/
 │   └── LAUNCHER-ICON.md   ← 桌面图标：自适应图标几何 + ColorOS 四格/双格（ART+）适配
 ├── agents/
 │   └── UI-COMPOSE-AGENT-PROMPT.md ← 给 UI 重构 agent 的合同式提示词
-├── ARCHITECTURE.md        ← 四层架构落地映射、数据流、ADR、性能基线
-├── CONTRIBUTING.md        ← 质量门禁、设计红线、扩展点、提交规范
+├── ARCHITECTURE.md        ← 五层架构落地映射、数据流、安全模型、ADR、性能基线
+├── CODING-STANDARDS-AND-SECURITY.md ← 跨语言代码规范、现状体检与 S1–S10 安全红线
+├── CONTRIBUTING.md        ← 质量门禁、扩展点、提交规范
 ├── PROJECT-STATUS.md      ← 接手时的可信基线 + 各版本状态流水
 ├── REWRITE_ANALYSIS.md    ← 2026-10 的三语言重写选型分析（历史，含已过时结论）
 ├── notes/
