@@ -97,6 +97,7 @@ import com.btmy.wifi7hotspot.ui.theme.AppTheme
 import com.btmy.wifi7hotspot.ui.theme.BrandShapes
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
@@ -669,19 +670,20 @@ private fun HorizontalRailTabItem(
 
 /**
  * Three separate single-layer MD3E polygon buttons arranged on a 90° orbit around the Start button,
- * drawing dynamically from all 35 official Google [MaterialShapes] via a shuffle-bag dispenser.
+ * drawing dynamically from 27 optically-curated official Google [MaterialShapes] via a shuffle-bag
+ * dispenser and rotating around each polygon's exact 2D area centroid for zero eccentric wobble.
  * - Split/retract animation: when [expanded] toggles, the 3 buttons emerge radially out of the
  *   Start button center `(cx, cy)` (or retract back inside it) via M3 MotionScheme springs.
  * - Clean single-layer polygon: each button morphs smoothly between two distinct shapes from the
- *   full 35-shape MD3E catalog (`surfaceContainerHigh` idle -> `secondaryContainer` active).
+ *   27-shape curated catalog (`surfaceContainerHigh` idle -> `secondaryContainer` active).
  * - Ephemeral droplet sparks: dual M3 spatial springs leap discrete droplets across the air-gap
  *   when switching buttons, vanishing completely at rest.
  * - Bottom MD3E floating capsule: borderless `surfaceContainerHigh` pill (`40.dp` min height)
  *   showing the localized module name and auto-hiding after 2.2 s of inactivity.
  *
  * 中文：环绕底部启停按钮 90° 轨道分布的三枚独立单层 MD3E 多边形导航按钮，通过洗牌袋机制
- * 完整接入 Google 官方全部 35 个 [MaterialShapes] 形态并支持平滑变形与选中旋转；底部状态
- * 胶囊严格遵循 MD3E 无硬描边悬浮材质，静止 2.2 秒后自动收起。
+ * 轮换 27 个精选官方 [MaterialShapes] 形态，并基于真实二维面积质心校准旋转圆心，彻底消除
+ * 三角形、五边形、拱门等偏心图形的旋转晃动；底部状态胶囊严格遵循 MD3E 无硬描边悬浮材质。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -988,6 +990,8 @@ internal fun ArcFloatingDock(
                 val buttonMorph = remember(idleShapeIdx, activeShapeIdx) {
                     md3eMorphFor(idleShapeIdx, activeShapeIdx)
                 }
+                val idleMetrics = remember(idleShapeIdx) { md3eShapeMetricsFor(idleShapeIdx) }
+                val activeMetrics = remember(activeShapeIdx) { md3eShapeMetricsFor(activeShapeIdx) }
                 val reusablePath = remember { Path() }
                 val polyMatrix = remember { Matrix() }
 
@@ -1017,8 +1021,8 @@ internal fun ArcFloatingDock(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    // Compact convex CircleShape shadow disc (0.40x) stays inscribed inside all 35
-                    // official MD3E polygons (including Pill, SemiCircle, Arrow, Triangle, Heart)
+                    // Compact convex CircleShape shadow disc (0.46x) stays strictly inscribed
+                    // inside all 27 curated MD3E shapes (all MinR >= 0.325 -> diameter >= 0.65x)
                     // while avoiding concave clipPath shadows that trigger Android 16 Skia ANRs.
                     Box(
                         modifier = Modifier
@@ -1026,21 +1030,34 @@ internal fun ArcFloatingDock(
                             .shadow(elevation = 3.dp, shape = CircleShape)
                             .drawBehind { drawCircle(color = containerColorState.value) },
                     )
-                    // Single clean MD3E polygon layer (rotates while selected; Icon stays upright).
+                    // Single clean MD3E polygon layer centered & rotated around its exact 2D area
+                    // centroid so eccentric shapes (Triangle, Pentagon, Arch, Gem) spin wobble-free.
                     Box(
                         modifier = Modifier
                             .matchParentSize()
                             .drawBehind {
                                 val morphP = activeProgressState.value.coerceIn(0f, 1f)
                                 val splitRot = (1f - splitAnim.value.coerceIn(0f, 1f)) * -28f
+                                val pivotX = idleMetrics.centroidX +
+                                    (activeMetrics.centroidX - idleMetrics.centroidX) * morphP
+                                val pivotY = idleMetrics.centroidY +
+                                    (activeMetrics.centroidY - idleMetrics.centroidY) * morphP
+                                val interpMaxR = idleMetrics.maxRadius +
+                                    (activeMetrics.maxRadius - idleMetrics.maxRadius) * morphP
+                                val envelopeScale = md3eEnvelopeScale(interpMaxR)
+                                val uniformScale = minOf(size.width, size.height) * envelopeScale
 
                                 reusablePath.rewind()
                                 buttonMorph.toPath(progress = morphP, path = reusablePath)
-                                val uniformScale = minOf(size.width, size.height)
                                 polyMatrix.reset()
                                 polyMatrix.scale(uniformScale, uniformScale)
                                 reusablePath.transform(polyMatrix)
-                                reusablePath.translate(size.center - reusablePath.getBounds().center)
+                                reusablePath.translate(
+                                    Offset(
+                                        x = size.center.x - pivotX * uniformScale,
+                                        y = size.center.y - pivotY * uniformScale,
+                                    ),
+                                )
 
                                 withTransform({
                                     rotate(
@@ -1090,33 +1107,26 @@ internal fun ArcFloatingDock(
 }
 
 /**
- * Complete catalog of all 35 official Google Material 3 Expressive [MaterialShapes] polygons
- * (material3 1.5.0) powering the radial Arc Dock satellite buttons.
- * 中文：完整收录 Material 3 Expressive（1.5.0）全部 35 个官方多边形形态，供环绕 Dock 卫星按钮
- * 通过洗牌袋轮换使用。
+ * Curated 27-shape subset of Google Material 3 Expressive [MaterialShapes] (material3 1.5.0)
+ * tailored for spinning 62 dp icon buttons (all verified `minRadius >= 0.325`).
+ * Excludes the 8 deep-concave, flat-cropped, or directional shapes (`Heart`, `Boom`, `SoftBoom`,
+ * `SemiCircle`, `PixelTriangle`, `Arrow`, `Bun`, `Fan`) that clip 25 dp icons or spin awkwardly.
+ * 中文：面向 62 dp 旋转图标按钮精选的 27 个官方 MD3E [MaterialShapes] 形态（全部满足内切半径
+ * `minRadius >= 0.325`）；剔除了 8 个深凹压迫图标或强方向性形态（`Heart`/`Boom`/`SoftBoom`/
+ * `SemiCircle`/`PixelTriangle`/`Arrow`/`Bun`/`Fan`）。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal val Md3eSatelliteShapePool: List<RoundedPolygon> by lazy {
     listOf(
-        // Geometric fundamentals (11) / 基础几何（11）
+        // Group A · Symmetric & near-centered icons-friendly shapes (22) / 核心对称形态（22）
         MaterialShapes.Circle,
         MaterialShapes.Square,
         MaterialShapes.Slanted,
-        MaterialShapes.Arch,
-        MaterialShapes.Fan,
-        MaterialShapes.Arrow,
-        MaterialShapes.SemiCircle,
-        MaterialShapes.Oval,
-        MaterialShapes.Pill,
-        MaterialShapes.Triangle,
         MaterialShapes.Diamond,
-        // Shells, gems & sun (5) / 贝壳、宝石与太阳（5）
-        MaterialShapes.ClamShell,
-        MaterialShapes.Pentagon,
         MaterialShapes.Gem,
+        MaterialShapes.Pentagon,
         MaterialShapes.Sunny,
         MaterialShapes.VerySunny,
-        // Cookies, ghost & clovers (8) / 曲奇、幽灵与幸运草（8）
         MaterialShapes.Cookie4Sided,
         MaterialShapes.Cookie6Sided,
         MaterialShapes.Cookie7Sided,
@@ -1125,20 +1135,118 @@ internal val Md3eSatelliteShapePool: List<RoundedPolygon> by lazy {
         MaterialShapes.Ghostish,
         MaterialShapes.Clover4Leaf,
         MaterialShapes.Clover8Leaf,
-        // Bursts, blossoms, clouds, pixels & playful (11) / 星爆、花朵、像素与趣味（11）
         MaterialShapes.Burst,
         MaterialShapes.SoftBurst,
-        MaterialShapes.Boom,
-        MaterialShapes.SoftBoom,
         MaterialShapes.Flower,
         MaterialShapes.Puffy,
         MaterialShapes.PuffyDiamond,
         MaterialShapes.PixelCircle,
-        MaterialShapes.PixelTriangle,
-        MaterialShapes.Bun,
-        MaterialShapes.Heart,
+        // Group B · Expressive shapes stabilized via exact area-centroid pivot (5) / 质心校准表现形态（5）
+        MaterialShapes.Oval,
+        MaterialShapes.Pill,
+        MaterialShapes.Arch,
+        MaterialShapes.Triangle,
+        MaterialShapes.ClamShell,
     )
 }
+
+/**
+ * Precomputed 2D area centroid and radial envelope for a canonical `[0..1]` [RoundedPolygon].
+ * 中文：预计算的二维面积质心与径向包络参数，用于消除偏心图形旋转晃动并保持视觉尺寸一致。
+ */
+internal data class Md3eShapeMetrics(
+    val centroidX: Float,
+    val centroidY: Float,
+    val maxRadius: Float,
+    val minRadius: Float,
+)
+
+internal val Md3eSatelliteShapeMetrics: List<Md3eShapeMetrics> by lazy {
+    Md3eSatelliteShapePool.map(::computePolygonMetrics)
+}
+
+internal fun md3eShapeMetricsFor(index: Int): Md3eShapeMetrics {
+    val metrics = Md3eSatelliteShapeMetrics
+    return metrics[index.coerceIn(0, metrics.lastIndex)]
+}
+
+/**
+ * Computes the true 2D area centroid (via Green's theorem / Shoelace formula over sampled Bézier
+ * contours) and radial bounds around that centroid so eccentric polygons spin around their real
+ * center of mass rather than their bounding-box midpoint.
+ * 中文：沿三次贝塞尔轮廓采样并通过鞋带公式计算多边形真实二维面积质心及最大/最小半径。
+ */
+internal fun computePolygonMetrics(polygon: RoundedPolygon): Md3eShapeMetrics {
+    val cubics = polygon.cubics
+    val stepsPerCubic = 16
+    val xs = FloatArray(cubics.size * stepsPerCubic)
+    val ys = FloatArray(cubics.size * stepsPerCubic)
+    var count = 0
+    for (cubic in cubics) {
+        val x0 = cubic.anchor0X
+        val y0 = cubic.anchor0Y
+        val cx0 = cubic.control0X
+        val cy0 = cubic.control0Y
+        val cx1 = cubic.control1X
+        val cy1 = cubic.control1Y
+        val x1 = cubic.anchor1X
+        val y1 = cubic.anchor1Y
+        for (step in 0 until stepsPerCubic) {
+            val t = step.toFloat() / stepsPerCubic.toFloat()
+            val mt = 1f - t
+            val mt2 = mt * mt
+            val t2 = t * t
+            val a = mt2 * mt
+            val b = 3f * mt2 * t
+            val c = 3f * mt * t2
+            val d = t2 * t
+            xs[count] = a * x0 + b * cx0 + c * cx1 + d * x1
+            ys[count] = a * y0 + b * cy0 + c * cy1 + d * y1
+            count++
+        }
+    }
+    var area2 = 0.0
+    var cxSum = 0.0
+    var cySum = 0.0
+    for (i in 0 until count) {
+        val next = if (i + 1 == count) 0 else i + 1
+        val px = xs[i].toDouble()
+        val py = ys[i].toDouble()
+        val nx = xs[next].toDouble()
+        val ny = ys[next].toDouble()
+        val cross = px * ny - nx * py
+        area2 += cross
+        cxSum += (px + nx) * cross
+        cySum += (py + ny) * cross
+    }
+    val centroidX: Float
+    val centroidY: Float
+    if (abs(area2) > 1e-6) {
+        centroidX = (cxSum / (3.0 * area2)).toFloat()
+        centroidY = (cySum / (3.0 * area2)).toFloat()
+    } else {
+        val bounds = polygon.calculateBounds()
+        centroidX = (bounds[0] + bounds[2]) * 0.5f
+        centroidY = (bounds[1] + bounds[3]) * 0.5f
+    }
+    var maxR = 0f
+    var minR = Float.MAX_VALUE
+    for (i in 0 until count) {
+        val r = hypot(xs[i] - centroidX, ys[i] - centroidY)
+        if (r > maxR) maxR = r
+        if (r < minR) minR = r
+    }
+    return Md3eShapeMetrics(
+        centroidX = centroidX,
+        centroidY = centroidY,
+        maxRadius = maxR.coerceAtLeast(0.01f),
+        minRadius = if (minR == Float.MAX_VALUE) 0f else minR,
+    )
+}
+
+/** Keeps oversized-diagonal shapes (e.g. Arch/Slanted/Square) optically balanced while spinning. */
+internal fun md3eEnvelopeScale(maxRadius: Float): Float =
+    (SatelliteMaxSpinRadiusEnvelope / maxRadius.coerceAtLeast(0.01f)).coerceAtMost(1f)
 
 internal const val Md3eMorphCacheCapacity = 64
 
@@ -1214,7 +1322,8 @@ internal class Md3eShapeDeck(
     }
 }
 
-private const val SatelliteShadowDiscRatio = 0.40f
+private const val SatelliteShadowDiscRatio = 0.46f
+private const val SatelliteMaxSpinRadiusEnvelope = 0.54f
 private val SatelliteIconSize = 25.dp
 private const val SplitStaggerStepMs = 38L
 private const val CollapseStaggerStepMs = 28L
