@@ -1,4 +1,5 @@
 //! Local Root-gated checkpoint storage and a separate read-only native probe.
+//! 中文：本地 Root 门控的配置检查点存储编排，附带独立的只读原生控制探针。
 
 use serde::Serialize;
 
@@ -12,20 +13,26 @@ use crate::exec::PrivilegeExecutor;
 use crate::vendor::oplus_mlo_control::{ControlStatus, probe_global_control};
 
 /// Checkpoint result plus independent native-control liveness, never activation.
+/// 中文：配置检查点操作结果与独立原生控制通道存活状态，不代表 MLO 激活能力。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MloCheckpointReport {
     /// Strict, sanitized bridge result or a locally produced gate failure.
+    /// 中文：经严格校验与脱敏的桥接响应，或本地门控拦截结果。
     #[serde(flatten)]
     pub response: CheckpointResponse,
     /// PING/PONG observation, only collected for a locally authorized status call.
+    /// 中文：PING/PONG 存活观测，仅在本地授权的 `status` 查询中采集。
     pub control_status: ControlStatus,
     /// Always false: saving a snapshot does not implement restoration.
+    /// 中文：恒为 `false`：保存快照并不实现自动恢复。
     pub restore_supported: bool,
     /// Always false: none of these operations creates an AP MLO link.
+    /// 中文：恒为 `false`：这些操作均不会创建任何 AP MLO 链路。
     pub activation_supported: bool,
 }
 
 /// Save, inspect, compare or discard a Root-private configuration checkpoint.
+/// 中文：保存、查询、比对或丢弃 Root 私有热点配置检查点。
 ///
 /// Effective UID is read locally before any bridge or control-socket access.
 /// Remote executors are rejected because a local socket must never be combined

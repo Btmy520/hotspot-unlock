@@ -7,10 +7,12 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-/** Deep Current fallback. Source: project design spec §3.1.
- * Generated with Google's Material Color Utilities 0.3.0, SchemeTonalSpot,
- * seed #006A6A, contrast level 0. All roles are explicit, including fixed/surface roles.
- * The generator is build-time only; no palette generator ships in the APK.
+/**
+ * Deep Current fallback light color scheme (design spec §3.1).
+ * Generated at build time with Material Color Utilities 0.3.0 (`SchemeTonalSpot`, seed `#006A6A`,
+ * contrast level 0); all roles including fixed and surface tones are explicit.
+ * 中文：深海蓝绿品牌浅色兜底色板（设计规范 §3.1），由 Material Color Utilities 构建期预生成，
+ * 显式涵盖全部固定色与表面层次角色，APK 内不携带运行时调色板生成器。
  */
 val BrandLightColors: ColorScheme = lightColorScheme(
     primary = Color(0xFF006A6A),
@@ -63,6 +65,10 @@ val BrandLightColors: ColorScheme = lightColorScheme(
     onTertiaryFixedVariant = Color(0xFF334863),
 )
 
+/**
+ * Deep Current fallback dark color scheme paired with [BrandLightColors].
+ * 中文：与 [BrandLightColors] 配套的深海蓝绿品牌深色兜底色板。
+ */
 val BrandDarkColors: ColorScheme = darkColorScheme(
     primary = Color(0xFF80D5D4),
     onPrimary = Color(0xFF003737),
@@ -114,7 +120,11 @@ val BrandDarkColors: ColorScheme = darkColorScheme(
     onTertiaryFixedVariant = Color(0xFF334863),
 )
 
-/** Always pair foreground/container roles with their matching on-color and a text label. */
+/**
+ * Semantic status color tokens (success, warning, info, danger).
+ * Always pair each foreground or container role with its matching on-color and a text label.
+ * 中文：语义状态色彩令牌集合（成功、警告、中性信息、危险）；前景与容器必须与对应 on-color 及文字标签成对使用。
+ */
 @Immutable
 data class StatusColors(
     val success: Color,
@@ -135,9 +145,12 @@ data class StatusColors(
     val onDangerContainer: Color,
 )
 
-/** Semantic green/amber remain recognizable under dynamic color.
- * Unknown/info is deliberately neutral. Danger always aliases the active M3 error roles.
- * Contrast for both solid and container pairs is covered by ThemeTokensTest.
+/**
+ * Builds [StatusColors] for the active theme mode and Material [ColorScheme].
+ * Semantic green/amber stay recognizable under dynamic color, info stays neutral, and danger aliases
+ * the active M3 error roles; contrast is verified by `ThemeTokensTest`.
+ * 中文：按当前深浅色模式与 [ColorScheme] 构建语义状态色板；动态取色下仍保持绿/琥珀辨识度，
+ * 信息态保持中性，危险态复用当前 M3 error 角色，对比度由单元测试校验。
  */
 internal fun statusColors(darkTheme: Boolean, scheme: ColorScheme): StatusColors = StatusColors(
     success = if (darkTheme) Color(0xFF8BD7A4) else Color(0xFF176B3A),
@@ -158,6 +171,7 @@ internal fun statusColors(darkTheme: Boolean, scheme: ColorScheme): StatusColors
     onDangerContainer = scheme.onErrorContainer,
 )
 
+/** CompositionLocal providing active [StatusColors] within [AppTheme]. 中文：向主题子树提供当前语义状态色板的 CompositionLocal。 */
 internal val LocalStatusColors = staticCompositionLocalOf {
     statusColors(darkTheme = false, scheme = BrandLightColors)
 }

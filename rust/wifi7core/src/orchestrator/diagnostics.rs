@@ -1,4 +1,5 @@
 //! Shared fail-closed execution for manually requested, read-only diagnostics.
+//! 中文：面向手动触发的只读诊断命令的共享失败关闭（fail-closed）执行封装。
 
 use crate::domain::capabilities::CheckStatus;
 use crate::exec::{ExecError, Output, PrivilegeExecutor, shell_quote};

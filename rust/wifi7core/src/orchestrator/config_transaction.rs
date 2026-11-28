@@ -1,4 +1,5 @@
 //! Root-local guarded saved-configuration transactions; no automatic retries.
+//! 中文：本地 Root 门控的已保存配置事务编排，不执行任何自动重试。
 
 use super::bridge::bridge_command;
 use super::diagnostics::BoundedExecutor;
@@ -9,6 +10,7 @@ use crate::domain::config_transaction::{
 use crate::exec::PrivilegeExecutor;
 
 /// Execute exactly one transaction request after actual local UID and shape checks.
+/// 中文：在校验本地实际 UID 与请求结构后执行单次配置事务请求，不自动重试。
 ///
 /// A failed transport may have interrupted a setter or journal commit. It is
 /// never retried; the user must inspect durable status before any further action.

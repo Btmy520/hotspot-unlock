@@ -12,12 +12,23 @@ import android.widget.Toast;
 import java.text.DateFormat;
 import java.util.Date;
 
-/** Root-owned saved configuration snapshots; no restore or AP lifecycle operations. */
+/**
+ * Root-owned saved configuration snapshots panel; no restore or AP lifecycle operations.
+ * 中文：由 Root 管理的配置检查点面板，仅支持快照创建/查看/比对/丢弃，不执行恢复或热点启停操作。
+ */
 public final class CheckpointPanel {
+    /**
+     * Activity host callbacks coordinating foreground state and operation mutual exclusion.
+     * 中文：宿主页面回调接口，用于协调前台可见性状态与其他操作的互斥锁。
+     */
     public interface Host {
+        /** Returns whether the host Activity is currently in the foreground. 中文：返回宿主页面当前是否处于前台。 */
         boolean isForeground();
+        /** Returns whether another exclusive operation is running. 中文：返回当前是否有其他互斥操作正在进行。 */
         boolean hasOtherOperation();
+        /** Notifies the host that a checkpoint operation has started. 中文：通知宿主检查点操作已开始。 */
         void onCheckpointStarted();
+        /** Notifies the host that the checkpoint operation has finished. 中文：通知宿主检查点操作已结束。 */
         void onCheckpointFinished();
     }
     private static final CheckpointState STATE = new CheckpointState();
@@ -27,6 +38,10 @@ public final class CheckpointPanel {
     private final Button create, inspect, check, discard, copy;
     private final TextView status, result;
     private final ProgressBar progress;
+    /**
+     * Binds checkpoint UI views and button listeners to the given Activity and host callbacks.
+     * 中文：将检查点界面控件及按钮点击事件绑定到指定 Activity 与宿主回调。
+     */
     public CheckpointPanel(Activity activity, Host host) {
         this.activity = activity;
         this.host = host;
@@ -44,8 +59,14 @@ public final class CheckpointPanel {
         discard.setOnClickListener(view -> start("discard"));
         copy.setOnClickListener(view -> copy());
     }
+    /** Returns whether a process-wide checkpoint operation is currently running. 中文：返回当前是否有全局检查点操作正在运行。 */
     public static boolean isBusy() { return STATE.isBusy(); }
+    /**
+     * Updates the observed privilege identity and expires stale snapshots on change.
+     * 中文：同步当前权限身份，若身份发生变化则使已有检查点快照立即失效。
+     */
     public void observeIdentity(PrivilegeState state) { STATE.observeIdentity(state); }
+    /** Invalidates the currently displayed checkpoint snapshot. 中文：使当前展示的检查点快照立即过期。 */
     public void expireSnapshot() { STATE.expire(); }
     private boolean foreground() { return !activity.isDestroyed() && host.isForeground(); }
     private boolean available() { return foreground() && !STATE.isBusy() && !host.hasOtherOperation() && CheckpointState.authorized(ShellUtils.getPrivilegeState()); }
@@ -95,6 +116,10 @@ public final class CheckpointPanel {
         host.onCheckpointFinished();
         render();
     }
+    /**
+     * Refreshes button enabled states, progress indicator, and checkpoint summary text.
+     * 中文：根据最新权限与状态机结果刷新按钮可用状态、进度条及检查点摘要文本。
+     */
     public void render() {
         if (activity.isDestroyed()) return;
         PrivilegeState privilege = ShellUtils.getPrivilegeState();

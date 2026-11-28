@@ -44,8 +44,10 @@ import com.btmy.wifi7hotspot.ui.screens.profiles.WifiGeneration
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 import com.btmy.wifi7hotspot.ui.theme.tabularNumbers
 
-/** Material 3 Expressive primary channel selector built on SplitButtonLayout + DropdownMenuPopup +
- * scrollable DropdownMenuGroup + SelectableDropdownMenuItem, showing each channel's bandwidth cap.
+/**
+ * Material 3 Expressive primary channel selector built on `SplitButtonLayout` + `DropdownMenuPopup` +
+ * scrollable `DropdownMenuGroup` + `SelectableDropdownMenuItem`, showing each channel's bandwidth cap.
+ * 中文：基于 Material 3 Expressive 拆分按钮与可滚动下拉菜单的主信道选择器，每项同时标注支持的频宽上限。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

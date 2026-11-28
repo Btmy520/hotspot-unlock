@@ -1,4 +1,5 @@
-//! 手机端本进程直接执行器。
+//! On-device in-process shell executor.
+//! 中文：手机端本进程直接执行器。
 
 use std::process::Command;
 
@@ -17,7 +18,8 @@ fn resolve_sh() -> &'static str {
         .unwrap_or("sh")
 }
 
-/// 手机端执行器：经系统 `sh -c` 直接执行命令。
+/// On-device executor that runs commands directly via system `sh -c`.
+/// 中文：手机端执行器：经系统 `sh -c` 直接执行命令。
 ///
 /// 运行前提：本进程已被 Shizuku（UID 2000）或 adb shell 拉起，
 /// 天然继承其特权上下文，无需额外提权。

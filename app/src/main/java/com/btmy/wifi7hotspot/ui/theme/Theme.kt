@@ -11,8 +11,10 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 
-/** minSdk 33 guarantees dynamic-color APIs. Defaults follow system appearance and wallpaper.
- * Settings persistence and the launcher migration belong to later UI features.
+/**
+ * Root Material 3 Expressive theme for the app (`minSdk 33` guarantees dynamic color APIs).
+ * Defaults follow system dark theme, wallpaper dynamic colors, and OS animation accessibility settings.
+ * 中文：应用根级 Material 3 Expressive 主题（`minSdk 33` 原生支持动态取色），默认跟随系统深浅色、壁纸动态色彩与无障碍动效设置。
  */
 @Composable
 fun AppTheme(
@@ -41,7 +43,10 @@ fun AppTheme(
     }
 }
 
-/** Lazy dynamic provider keeps fallback independent of Android settings and easy to verify. */
+/**
+ * Selects dynamic or brand fallback [ColorScheme] with a lazy provider for easy JVM verification.
+ * 中文：按开关选择动态壁纸配色或品牌兜底配色，通过延迟提供器便于在 JVM 单元测试中校验。
+ */
 internal fun selectColorScheme(
     darkTheme: Boolean,
     dynamicColor: Boolean,
@@ -52,10 +57,19 @@ internal fun selectColorScheme(
     else -> BrandLightColors
 }
 
+/**
+ * CompositionLocal accessors for app-specific theme extensions ([statusColors], [reducedMotion]).
+ * 中文：应用扩展主题令牌的便捷访问入口（语义状态色板与减弱动效标志）。
+ */
 object AppTheme {
+    /** Active semantic status color tokens for the current composition. 中文：当前组合树生效的语义状态色板。 */
     val statusColors: StatusColors
         @Composable @ReadOnlyComposable get() = LocalStatusColors.current
 
+    /**
+     * Whether spatial motion should be suppressed due to user or OS accessibility settings.
+     * 中文：当前是否处于减弱或关闭空间动效的无障碍模式。
+     */
     val reducedMotion: Boolean
         @Composable @ReadOnlyComposable get() = LocalMotionPolicy.current.let {
             it == MotionPolicy.Reduced || it == MotionPolicy.Disabled

@@ -24,9 +24,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 
-/** M3 Expressive borderless connected pill button group (ToggleButton + ButtonGroupDefaults).
- * Isolates @ExperimentalMaterial3ExpressiveApi in one wrapper, uses tonal surface fills with
- * zero outline border, morphs the selected button into a full pill, and wraps cleanly at >=1.5x font scale.
+/**
+ * Material 3 Expressive borderless connected pill button group (`ToggleButton` + `ButtonGroupDefaults`).
+ * Isolates `@ExperimentalMaterial3ExpressiveApi` in one wrapper, uses tonal fills without hard outlines,
+ * morphs the selected button into a full pill, and wraps cleanly via `FlowRow` at `>= 1.5x` font scale.
+ * 中文：无描边 Material 3 Expressive 联结胶囊单选按钮组，将实验 API 收口在单一封装内，选中态平滑变形为
+ * 完整胶囊，并在 `>= 1.5x` 大字号无障碍模式下自动折行。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

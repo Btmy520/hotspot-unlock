@@ -112,7 +112,11 @@ import com.btmy.wifi7hotspot.ui.theme.UiLayoutMode
 import com.btmy.wifi7hotspot.ui.theme.tabularNumbers
 import kotlin.math.roundToInt
 
-// These states describe presentation samples, never CLI responses or inferred radio capabilities.
+/**
+ * Presentation lifecycle states rendered by `SignalHero` and the dashboard action FAB.
+ * Describes UI status semantics rather than raw CLI responses or inferred radio capabilities.
+ * 中文：控制台主卡与启停按钮呈现的热点生命周期状态枚举，仅表达界面状态语义而非未核验的射频推断。
+ */
 enum class SignalState(val label: Int, val detail: Int, val action: Int) {
     Idle(R.string.ui_home_idle, R.string.ui_home_idle_detail, R.string.ui_home_start),
     Starting(R.string.ui_home_starting, R.string.ui_home_starting_detail, R.string.ui_home_starting),
@@ -122,6 +126,11 @@ enum class SignalState(val label: Int, val detail: Int, val action: Int) {
     Unknown(R.string.ui_home_unknown, R.string.ui_home_unknown_detail, R.string.ui_home_refresh),
 }
 
+/**
+ * Immutable telemetry snapshot rendered by [HomeScreen] and `SignalHero`.
+ * Live bindings set [isPreviewSample] to `false`; isolated previews use synthetic [forState] samples.
+ * 中文：供控制台与射频主卡渲染的不可变遥测快照；真实后台数据将 `isPreviewSample` 置为 `false` 以与预览样本严格隔离。
+ */
 @Immutable
 data class HomeSample(
     val state: SignalState,
@@ -146,6 +155,10 @@ data class HomeSample(
     val isPreviewSample: Boolean = true,
 ) {
     companion object {
+        /**
+         * Builds a preview-only [HomeSample] for [state] derived from [draft] (never real device data).
+         * 中文：依据草稿参数构建仅用于 UI 预览的样本快照（绝不代表真实设备状态）。
+         */
         fun forState(
             state: SignalState,
             draft: RadioDraftState = RadioDraftState(),
@@ -176,8 +189,10 @@ data class HomeSample(
     }
 }
 
-/** Dashboard pairs a tonal device-identity card with the Signal Atlas hero card.
+/**
+ * Dashboard screen pairing the tonal device-identity card with the Signal Atlas hero card and metric grid.
  * Switches to a balanced two-pane bento layout on landscape foldables and tablets.
+ * 中文：主控制台页面，组合设备标识卡片与射频主视觉及指标网格；在折叠屏与平板宽屏下自动切换双栏便当布局。
  */
 @Composable
 fun HomeScreen(
@@ -381,23 +396,31 @@ private fun DeviceHardwareRow(
     }
 }
 
+/** Resolved device marketing name and optional model subtitle for the dashboard header. 中文：控制台顶栏展示的设备名与副标题。 */
 internal data class DeviceHeader(val title: String, val subtitle: String?)
 
+/** Resolved baseband firmware version and Wi-Fi/SoC RF hardware identifier. 中文：设备基带版本与射频芯片/SoC 硬件标识。 */
 internal data class DeviceRadioInfo(
     val baseband: String?,
     val rfHardware: String?,
 )
 
+/** Tap-counter state tracking rapid multi-tap gestures on the device header card. 中文：记录设备卡片连击次数与时间戳的状态。 */
 internal data class HeaderTapTracker(
     val count: Int = 0,
     val lastTapMs: Long = 0L,
 )
 
+/** Outcome of [recordHeaderTap] indicating updated state and whether hardware view toggled. 中文：设备头点击统计结果及是否触发硬件视图切换。 */
 internal data class HeaderTapResult(
     val tracker: HeaderTapTracker,
     val toggled: Boolean,
 )
 
+/**
+ * Advances the multi-tap detector used to reveal baseband and RF hardware info on the device header card.
+ * 中文：推进设备头连击检测状态机，在时间窗内达到阈值（默认 5 连击）时切换基带与射频硬件信息展示。
+ */
 internal fun recordHeaderTap(
     tracker: HeaderTapTracker,
     nowMs: Long,
@@ -422,6 +445,10 @@ private fun cleanHardwareToken(raw: String?): String? = raw?.trim()?.takeIf {
     it.isNotEmpty() && !it.equals(UnknownHardwareToken, ignoreCase = true)
 }
 
+/**
+ * Combines Android `Build` identifiers and optional Root-probed WLAN PCI/driver strings into [DeviceRadioInfo].
+ * 中文：整合 Android `Build` 硬件字段与可选 Root 实测无线网卡标识，生成干净的基带与射频硬件信息。
+ */
 internal fun resolveDeviceRadioInfo(
     radioVersion: String?,
     socManufacturer: String?,
@@ -498,6 +525,10 @@ private const val DeviceHeaderToggleTapCount = 5
 private const val DeviceHeaderTapWindowMs = 2500L
 private const val UnknownHardwareToken = "unknown"
 
+/**
+ * Formats a concise device title and non-redundant model subtitle from system device name and `Build` fields.
+ * 中文：根据系统设备名称与厂商/型号字段生成不重复的控制台设备标题与副标题。
+ */
 internal fun resolveDeviceHeader(
     deviceName: String?,
     manufacturer: String?,
@@ -548,6 +579,11 @@ private fun rememberDeviceHeader(): DeviceHeader {
     }
 }
 
+/**
+ * Radio configuration screen for editing band, primary channel, bandwidth slider, and security mode.
+ * Adapts between single-column and two-pane layouts and gates Root-only 6 GHz options via [canUse6Ghz].
+ * 中文：射频配置页，提供频段、主信道、频宽滑块与加密模式编辑，支持宽屏双栏排布并按权限门禁控制 6 GHz 选项。
+ */
 @Composable
 fun ProfilesScreen(
     draft: RadioDraftState,
@@ -808,6 +844,11 @@ fun ProfilesScreen(
     }
 }
 
+/**
+ * Advanced settings screen covering layout/dock style, app language, privilege backend, Root-only
+ * 6 GHz regulatory & STA+AP concurrency controls, Wi-Fi generation, SSID broadcast, and save behavior.
+ * 中文：高级设置页，涵盖布局与导航样式、语言、特权通道、仅 Root 可见的 6 GHz 监管域与并发绕过开关及射频高级参数。
+ */
 @Composable
 fun SettingsScreen(
     draft: RadioDraftState,
@@ -1115,6 +1156,7 @@ fun SettingsScreen(
     }
 }
 
+/** Maps a [MultiBandMode] to its localized selector label string resource. 中文：返回多频模式对应的选择器文案资源 ID。 */
 internal fun multiBandOptionLabelRes(mode: MultiBandMode): Int = when (mode) {
     MultiBandMode.SINGLE -> R.string.ui_multiband_single
     MultiBandMode.DUAL_24G_5G -> R.string.ui_multiband_24_5
@@ -1122,6 +1164,10 @@ internal fun multiBandOptionLabelRes(mode: MultiBandMode): Int = when (mode) {
     MultiBandMode.DUAL_5G_6G -> R.string.ui_multiband_5_6
 }
 
+/**
+ * Maps a dual-band [MultiBandMode] to its topology explanation resource, or `null` for single-band.
+ * 中文：返回双频模式的拓扑说明资源 ID，单频模式返回 `null`。
+ */
 internal fun multiBandHintRes(mode: MultiBandMode): Int? = when (mode) {
     MultiBandMode.SINGLE -> null
     MultiBandMode.DUAL_24G_5G -> R.string.ui_multiband_hint_24_5
@@ -1129,6 +1175,7 @@ internal fun multiBandHintRes(mode: MultiBandMode): Int? = when (mode) {
     MultiBandMode.DUAL_5G_6G -> R.string.ui_multiband_hint_5_6
 }
 
+/** Maps a [UiLayoutMode] to its localized label string resource. 中文：返回界面布局模式对应的本地化文案资源 ID。 */
 internal fun uiLayoutModeLabelRes(mode: UiLayoutMode): Int = when (mode) {
     UiLayoutMode.AUTO -> R.string.ui_layout_mode_auto
     UiLayoutMode.PHONE -> R.string.ui_layout_mode_phone
@@ -1136,11 +1183,13 @@ internal fun uiLayoutModeLabelRes(mode: UiLayoutMode): Int = when (mode) {
     UiLayoutMode.TABLET -> R.string.ui_layout_mode_tablet
 }
 
+/** Maps a [UiDockStyle] to its localized label string resource. 中文：返回导航栏样式对应的本地化文案资源 ID。 */
 internal fun uiDockStyleLabelRes(style: UiDockStyle): Int = when (style) {
     UiDockStyle.CLASSIC -> R.string.ui_dock_style_classic
     UiDockStyle.ARC -> R.string.ui_dock_style_arc
 }
 
+/** Maps a [PrivilegeState.Availability] to its localized status string resource. 中文：返回特权通道可用性枚举对应的本地化状态文案资源 ID。 */
 internal fun privilegeAvailabilityLabelRes(availability: PrivilegeState.Availability): Int = when (availability) {
     PrivilegeState.Availability.UNCHECKED -> R.string.privilege_unchecked
     PrivilegeState.Availability.CHECKING -> R.string.privilege_checking
@@ -1443,7 +1492,10 @@ private fun SettingsSwitchRow(
     }
 }
 
-/** Preview-only selector kept separate from the reusable HomeScreen. */
+/**
+ * Preview-only interactive state selector kept separate from the production [HomeScreen].
+ * 中文：仅用于界面预览的状态样本切换画廊，与生产 [HomeScreen] 解耦。
+ */
 @Composable
 fun HomeSampleGallery(modifier: Modifier = Modifier) {
     var route by rememberSaveable { mutableStateOf(SignalState.Unknown.name) }
@@ -1460,6 +1512,10 @@ fun HomeSampleGallery(modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * Compose `@PreviewParameterProvider` supplying one [HomeSample] for each [SignalState].
+ * 中文：Compose 预览参数提供器，为每个 [SignalState] 枚举值生成对应的示例快照。
+ */
 class HomePreviewSamples : PreviewParameterProvider<HomeSample> {
     override val values = SignalState.entries.asSequence().map { HomeSample.forState(it) }
 }

@@ -1,7 +1,8 @@
 //! Standalone 6 GHz Wi-Fi 7 (802.11be) AP management on Qualcomm Kiwi v2 hardware.
+//! 中文：高通 Kiwi v2 硬件上的独立 6 GHz Wi-Fi 7（802.11be）热点管理与内核转发编排。
 //!
-//! Direct hostapd and kernel forwarding bypass for platforms where domestic firmware
-//! (e.g. ColorOS) suppresses 6 GHz SoftAP at the Android framework level (`forbidden_6GHz`).
+//! Direct `hostapd` and kernel forwarding bypass for platforms where domestic firmware
+//! (e.g. `ColorOS`) suppresses 6 GHz `SoftAP` at the Android framework level (`forbidden_6GHz`).
 
 #![allow(
     clippy::too_many_lines,
@@ -33,21 +34,28 @@ use std::process::Command;
 use std::time::Instant;
 
 /// 6 GHz RF layout calculation for IEEE 802.11ax/be standard operating classes.
+/// 中文：遵循 IEEE 802.11ax/be 标准操作类的 6 GHz 射频信道布局参数。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Layout6G {
     /// IEEE 802.11 operating class (e.g. 131, 132, 133, 134, 137).
+    /// 中文：IEEE 802.11 操作类编号（如 131、132、133、134、137）。
     pub op_class: u8,
     /// HE operating channel width (0=20MHz, 1=40/80MHz, 2=160/320MHz).
+    /// 中文：HE 工作信道频宽代码（0=20MHz，1=40/80MHz，2=160/320MHz）。
     pub he_oper_chwidth: u8,
     /// HE center frequency segment 0 index.
+    /// 中文：HE 中心频率分段 0 信道索引。
     pub he_oper_centr_freq_seg0_idx: u8,
     /// EHT operating channel width (0=20MHz, 1=40/80MHz, 2=160MHz, 4=320MHz).
+    /// 中文：EHT 工作信道频宽代码（0=20MHz，1=40/80MHz，2=160MHz，4=320MHz）。
     pub eht_oper_chwidth: u8,
     /// EHT center frequency segment 0 index.
+    /// 中文：EHT 中心频率分段 0 信道索引。
     pub eht_oper_centr_freq_seg0_idx: u8,
 }
 
-/// Calculate 6 GHz hostapd op_class, HE and EHT operating channel width and center frequency indices.
+/// Calculate 6 GHz `hostapd` `op_class`, HE and EHT channel width and center indices.
+/// 中文：计算 6 GHz `hostapd` 所需的 `op_class`、HE/EHT 工作频宽与中心频率索引。
 #[must_use]
 pub fn layout_6g(primary: u8, width: Bandwidth) -> Layout6G {
     match width {
@@ -113,7 +121,8 @@ pub fn layout_6g(primary: u8, width: Bandwidth) -> Layout6G {
     }
 }
 
-/// Check if standalone 6 GHz hostapd execution is supported on the target device.
+/// Check if standalone 6 GHz `hostapd` execution is supported on the target device.
+/// 中文：检查目标设备是否支持独立 6 GHz `hostapd` 运行模式。
 #[must_use]
 pub fn is_supported(executor: &dyn PrivilegeExecutor) -> bool {
     let check = executor.exec("test -f /vendor/bin/hw/hostapd");
@@ -121,6 +130,7 @@ pub fn is_supported(executor: &dyn PrivilegeExecutor) -> bool {
 }
 
 /// Check if standalone 6 GHz AP (or its helper daemons/regdom override) is currently active.
+/// 中文：检查独立 6 GHz 热点（或其转发/DHCP 守护进程及监管域覆盖状态）是否处于活跃状态。
 #[must_use]
 pub fn is_active(executor: &dyn PrivilegeExecutor) -> bool {
     if let Ok(out) = executor.exec("iw dev swlan0 info 2>/dev/null") {
@@ -135,7 +145,8 @@ pub fn is_active(executor: &dyn PrivilegeExecutor) -> bool {
     matches!(helper, Ok(out) if !out.stdout.trim().is_empty())
 }
 
-/// Read stored system SoftAP SSID and passphrase without exposing them in unverified logs.
+/// Read stored system `SoftAP` SSID and passphrase without exposing them in unverified logs.
+/// 中文：读取系统已保存的 `SoftAP` SSID 与密码，且不向未核验日志泄露明文凭据。
 pub fn read_system_softap_config(executor: &dyn PrivilegeExecutor) -> (String, String) {
     let mut ssid = String::from("OPPO Find X7 Ultra SatelliteEdit");
     let mut pass = String::from("88888888");
@@ -171,7 +182,8 @@ pub fn read_system_softap_config(executor: &dyn PrivilegeExecutor) -> (String, S
     (ssid, pass)
 }
 
-/// Generate hostapd configuration content for standalone 6 GHz AP.
+/// Generate `hostapd` configuration content for standalone 6 GHz AP.
+/// 中文：生成独立 6 GHz 热点所需的 `hostapd` 配置文件文本内容。
 #[must_use]
 pub fn generate_hostapd_conf(
     ssid: &str,
@@ -535,6 +547,7 @@ fn discover_wiphy_name(executor: &dyn PrivilegeExecutor) -> Result<String, Orche
 }
 
 /// Activate standalone 6 GHz Wi-Fi 7 hotspot on `swlan0` with kernel IP forwarding.
+/// 中文：在 `swlan0` 上启动独立 6 GHz Wi-Fi 7 热点并配置内核 IP 转发与 DHCP 服务。
 pub fn start_standalone_6g(
     profile: &RadioProfile,
     passphrase: Option<String>,
@@ -780,6 +793,7 @@ fn start_standalone_6g_inner(
 }
 
 /// Stop standalone 6 GHz hotspot and clean up all associated interfaces, daemons, and regdom override.
+/// 中文：停止独立 6 GHz 热点并清理 `swlan0` 接口、转发/DHCP 守护进程与监管域覆盖。
 pub fn stop_standalone_6g(executor: &dyn PrivilegeExecutor) -> Result<(), OrchestratorError> {
     executor.exec_quiet(
         "/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd -i global raw REMOVE swlan0 2>/dev/null || true; \
@@ -812,6 +826,7 @@ fn band_from_frequency_mhz(freq: u32) -> Option<Band> {
 /// Query active status of standalone AP on `swlan0`.
 /// Requires real kernel-reported channel & frequency; an idle `type AP` interface
 /// without an active channel (`txpower 0.00 dBm`) returns `None`.
+/// 中文：查询 `swlan0` 独立热点的实时状态；要求内核上报有效信道与频率，空转接口返回 `None`。
 pub fn query_standalone_6g_status(executor: &dyn PrivilegeExecutor) -> Option<HotspotState> {
     let out = executor.exec("iw dev swlan0 info 2>/dev/null").ok()?;
     if !out.success() || !out.stdout.contains("type AP") {
@@ -982,19 +997,25 @@ const SO_BINDTODEVICE: i32 = 25;
 const SO_REUSEPORT: i32 = 15;
 
 /// Parsed DHCP packet header and options.
+/// 中文：解析后的 DHCP 报文头部与关键选项字段。
 #[derive(Debug, PartialEq, Eq)]
 pub struct DhcpPacket {
     /// DHCP Message Type (1=Discover, 3=Request, 4=Decline, 7=Release, 8=Inform).
+    /// 中文：DHCP 报文类型（1=Discover、3=Request、4=Decline、7=Release、8=Inform）。
     pub msg_type: u8,
     /// Transaction ID.
+    /// 中文：DHCP 事务标识符（XID）。
     pub xid: [u8; 4],
     /// Client hardware MAC address (first 6 bytes).
+    /// 中文：客户端硬件 MAC 地址（前 6 字节）。
     pub chaddr: [u8; 6],
     /// Requested IP address from Option 50 (if present).
+    /// 中文：DHCP 选项 50 中客户端请求的 IPv4 地址（若存在）。
     pub requested_ip: Option<[u8; 4]>,
 }
 
 /// Parse a raw incoming DHCP buffer into a structured [`DhcpPacket`].
+/// 中文：将原始入站 DHCP UDP 字节缓冲区解析为结构化 [`DhcpPacket`]。
 #[must_use]
 pub fn parse_dhcp_packet(buf: &[u8]) -> Option<DhcpPacket> {
     if buf.len() < 240 || buf[0] != 1 || buf[236..240] != DHCP_MAGIC {
@@ -1050,6 +1071,7 @@ pub fn parse_dhcp_packet(buf: &[u8]) -> Option<DhcpPacket> {
 }
 
 /// Build a DHCP reply buffer (Offer or Ack) matching RFC 2131.
+/// 中文：按 RFC 2131 构造 DHCP 响应报文（Offer、Ack 或 Nak）。
 #[must_use]
 pub fn build_dhcp_reply(
     msg_type: u8,
@@ -1116,6 +1138,7 @@ pub fn build_dhcp_reply(
 }
 
 /// Compute the `/24` third octet served by `run_dhcp_server` for `iface` (`61` for `*1`, else `60`).
+/// 中文：计算 `run_dhcp_server` 为接口 `iface` 分配的 `/24` 网段第三八位组（`*1` 为 `61`，其余为 `60`）。
 #[must_use]
 pub fn dhcp_subnet_octet(iface: &str) -> u8 {
     if iface.as_bytes().last() == Some(&b'1') {
@@ -1126,6 +1149,7 @@ pub fn dhcp_subnet_octet(iface: &str) -> u8 {
 }
 
 /// Standalone RFC 2131 unicast DHCP server bound to `iface`.
+/// 中文：绑定到接口 `iface` 的独立 RFC 2131 单播 DHCP 服务器。
 ///
 /// Bypasses the 6 GHz Wi-Fi multicast/broadcast frame loss by setting permanent ARP
 /// entries for each connecting station and unicasting DHCPOFFER and DHCPACK packets.

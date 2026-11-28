@@ -9,9 +9,16 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import org.json.JSONTokener;
 
-/** Bounded typed adapter. Reconstructed exports exclude addresses, credentials, and raw errors. */
+/**
+ * Bounded typed JSON adapter for MLO diagnostics. Exports exclude addresses, credentials, and raw errors.
+ * 中文：有界强类型的 MLO 诊断 JSON 适配器，重构导出结果不包含地址、凭据与原始错误文本。
+ */
 public final class MloDiagnosticsJson {
     private MloDiagnosticsJson() {}
+    /**
+     * Parses a bounded diagnostic JSON payload into a validated {@link MloDiagnosticsReport}.
+     * 中文：将有界诊断 JSON 载荷解析并校验为 {@link MloDiagnosticsReport}。
+     */
     public static MloDiagnosticsReport parse(String raw) throws JSONException {
         if (raw == null || raw.length() > 32768) throw new JSONException("Invalid MLO diagnostic response");
         JSONTokener tokens = new JSONTokener(raw);
@@ -44,6 +51,10 @@ public final class MloDiagnosticsJson {
         }
         return values;
     }
+    /**
+     * Reconstructs a bounded, sanitized JSON export with scope metadata and capture timestamp.
+     * 中文：重构并导出有界脱敏的诊断 JSON 字符串，附加范围标识与捕获时间戳。
+     */
     public static String export(MloDiagnosticsReport report, long capturedAtMs) throws JSONException {
         if (capturedAtMs < 0) throw new JSONException("Invalid snapshot time");
         Map<String, Object> values = report.toValues();

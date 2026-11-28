@@ -2,13 +2,20 @@ package com.btmy.wifi7hotspot.binderbridge;
 
 import java.lang.reflect.Method;
 
-/** Reads only stable AIDL version metadata; platform types are injected for host tests. */
+/**
+ * Reflection backend reading only stable AIDL {@code getInterfaceVersion} metadata without starting lazy HALs.
+ * 中文：仅通过反射读取稳定 AIDL 接口版本号的后端实现，且绝不唤醒懒加载 HAL 服务。
+ */
 public final class MloHalReflectionBackend implements MloHalBridge.Backend {
     private static final int GET_INTERFACE_VERSION = 16777215;
     private final Class<?> serviceManagerClass;
     private final Class<?> binderClass;
     private final Class<?> parcelClass;
 
+    /**
+     * Constructs a production backend resolving Android {@code ServiceManager}, {@code IBinder}, and {@code Parcel}.
+     * 中文：构造生产环境后端，动态解析 Android {@code ServiceManager}、{@code IBinder} 与 {@code Parcel} 类型。
+     */
     public MloHalReflectionBackend() throws ClassNotFoundException {
         this(Class.forName("android.os.ServiceManager"), Class.forName("android.os.IBinder"),
                 Class.forName("android.os.Parcel"));
@@ -20,6 +27,10 @@ public final class MloHalReflectionBackend implements MloHalBridge.Backend {
         this.parcelClass = parcelClass;
     }
 
+    /**
+     * Queries the target HAL via {@code checkService} and invokes {@code INTERFACE_TRANSACTION} version lookup.
+     * 中文：通过非唤醒的 {@code checkService} 获取目标 HAL 并执行 AIDL 版本事务查询。
+     */
     @Override public Object readVersion(MloHalBridge.Target target) throws Exception {
         // checkService does not wait for or start a lazy HAL. Never use getService/waitForService here.
         Object binder = serviceManagerClass.getMethod("checkService", String.class).invoke(null, target.service);

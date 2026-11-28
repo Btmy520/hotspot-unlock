@@ -41,6 +41,10 @@ import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftPolicy
 import com.btmy.wifi7hotspot.ui.screens.profiles.WifiGeneration
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 
+/**
+ * Presentation metadata mapping a [WifiGeneration] to localized label, summary, and icon resources.
+ * 中文：将 Wi-Fi 代际枚举 [WifiGeneration] 映射到标题、摘要文案与图标资源的视图元数据。
+ */
 internal data class WifiGenerationUi(
     val generation: WifiGeneration,
     @param:StringRes val labelRes: Int,
@@ -48,6 +52,10 @@ internal data class WifiGenerationUi(
     @param:DrawableRes val iconRes: Int,
 )
 
+/**
+ * Resolves UI metadata (label, summary, icon) for the given [WifiGeneration].
+ * 中文：返回指定 Wi-Fi 代际 [WifiGeneration] 对应的名称、能力摘要与图标资源。
+ */
 internal fun wifiGenerationUi(generation: WifiGeneration): WifiGenerationUi = when (generation) {
     WifiGeneration.WIFI_5 -> WifiGenerationUi(
         generation = WifiGeneration.WIFI_5,
@@ -75,6 +83,10 @@ internal fun wifiGenerationUi(generation: WifiGeneration): WifiGenerationUi = wh
     )
 }
 
+/**
+ * Returns the capability summary string resource for [generation], noting 6 GHz Root gating when needed.
+ * 中文：返回指定代际的能力说明资源 ID；无 Root 权限时对 Wi-Fi 7 展示不含 6 GHz 的降级提示。
+ */
 internal fun wifiGenerationSummaryRes(generation: WifiGeneration, canUse6Ghz: Boolean = true): Int =
     if (generation == WifiGeneration.WIFI_7 && !canUse6Ghz) {
         R.string.ui_wifi_gen_7_summary_no_root
@@ -82,9 +94,11 @@ internal fun wifiGenerationSummaryRes(generation: WifiGeneration, canUse6Ghz: Bo
         wifiGenerationUi(generation).summaryRes
     }
 
-/** Material 3 Expressive Wi-Fi generation selector (Wi-Fi 5 ~ Wi-Fi 7) built on SplitButtonLayout +
- * DropdownMenuPopup + DropdownMenuGroup + SelectableDropdownMenuItem.
- * Hides Root-only Wi-Fi 6E when [canUse6Ghz] is false.
+/**
+ * Material 3 Expressive Wi-Fi generation selector (Wi-Fi 5 ~ Wi-Fi 7) built on `SplitButtonLayout` +
+ * `DropdownMenuPopup` + `DropdownMenuGroup`; hides Root-only Wi-Fi 6E when [canUse6Ghz] is false.
+ * 中文：基于 Material 3 Expressive 拆分按钮的 Wi-Fi 代际选择器（Wi-Fi 5 至 Wi-Fi 7）；
+ * 当无 Root 权限（`canUse6Ghz == false`）时自动隐藏仅限 6 GHz 的 Wi-Fi 6E 选项。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

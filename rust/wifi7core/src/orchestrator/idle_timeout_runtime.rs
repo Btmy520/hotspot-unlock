@@ -1,4 +1,5 @@
 //! Conservative active-manager parsing; saved tracker and graveyard data are ignored.
+//! 中文：保守解析活跃 `SoftApManager` 运行时空闲关闭策略，忽略历史与已销毁记录。
 
 use crate::domain::idle_timeout::{IdleRuntimeSource, IdleRuntimeState, IdleTimeoutRuntime};
 

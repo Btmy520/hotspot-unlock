@@ -3,14 +3,32 @@ package com.btmy.wifi7hotspot.binderbridge;
 import java.util.UUID;
 import java.util.List;
 
-/** Fixed-path storage policy, separated from Android syscalls for fault-injection tests. */
+/**
+ * Fixed-path root-private storage policy, decoupled from Android syscalls for fault-injection tests.
+ * 中文：固定路径的 Root 私有检查点存储策略，与 Android 系统调用解耦以支持主机故障注入测试。
+ */
 public final class CheckpointStorage implements CheckpointBackend.Store {
     static final String DIRECTORY = "/data/adb/hotspot-unlock";
     static final String CHECKPOINT = DIRECTORY + "/checkpoint-v1.bin";
     static final String LOCK = DIRECTORY + "/checkpoint-v1.lock";
 
-    public enum OpenMode { READ, READ_WRITE, EXCLUSIVE }
+    /**
+     * Supported file open modes for private storage handles.
+     * 中文：私有存储句柄支持的文件打开模式。
+     */
+    public enum OpenMode {
+        /** Opens an existing file read-only. 中文：只读模式打开已有文件。 */
+        READ,
+        /** Opens an existing file for reading and writing. 中文：读写模式打开已有文件。 */
+        READ_WRITE,
+        /** Exclusively creates a new file with mode {@code 0600}. 中文：以 {@code 0600} 权限独占创建新文件。 */
+        EXCLUSIVE
+    }
 
+    /**
+     * File status snapshot captured from {@code lstat} or {@code fstat} for TOCTOU verification.
+     * 中文：来自 {@code lstat}/{@code fstat} 的文件元数据快照，用于防 TOCTOU 身份核验。
+     */
     public static final class Metadata {
         final boolean directory;
         final boolean regular;
@@ -21,6 +39,10 @@ public final class CheckpointStorage implements CheckpointBackend.Store {
         final long size;
         final long device;
         final long inode;
+        /**
+         * Creates an immutable file metadata snapshot from POSIX stat attributes.
+         * 中文：基于 POSIX stat 属性构造不可变文件元数据快照。
+         */
         public Metadata(boolean directory, boolean regular, int uid, int gid, int mode,
                 long links, long size, long device, long inode) {
             this.directory = directory;
@@ -38,36 +60,87 @@ public final class CheckpointStorage implements CheckpointBackend.Store {
         }
     }
 
+    /**
+     * Checked exception signaling that an exclusive create or hard-link destination already exists.
+     * 中文：表示独占创建或硬链接目标已存在的受检冲突异常。
+     */
     public static final class Exists extends Exception {
         private static final long serialVersionUID = 1L;
     }
 
-    public interface Lock extends AutoCloseable { @Override void close() throws Exception; }
-    public interface Handle extends AutoCloseable {
-        Metadata metadata() throws Exception;
-        byte[] readBounded(int limit) throws Exception;
-        void writeAll(byte[] bytes) throws Exception;
-        void sync() throws Exception;
-        Lock tryLock() throws Exception;
+    /**
+     * Exclusive advisory file lock handle released on {@link #close()}.
+     * 中文：独占文件锁句柄，调用 {@link #close()} 时释放锁。
+     */
+    public interface Lock extends AutoCloseable {
+        /** Releases the acquired file lock. 中文：释放已持有的文件锁。 */
         @Override void close() throws Exception;
     }
+    /**
+     * Opened private file handle supporting bounded I/O, {@code fstat}, {@code fsync}, and locking.
+     * 中文：私有文件描述符句柄，支持有界读写、元数据核验、刷盘与非阻塞加锁。
+     */
+    public interface Handle extends AutoCloseable {
+        /** Returns {@code fstat} metadata for this descriptor. 中文：返回当前打开描述符的 {@code fstat} 元数据。 */
+        Metadata metadata() throws Exception;
+        /** Reads up to {@code limit} bytes; fails if exceeded. 中文：有界读取最多 {@code limit} 字节，超限报错。 */
+        byte[] readBounded(int limit) throws Exception;
+        /** Writes the full byte array to the file. 中文：将完整字节数组写入文件。 */
+        void writeAll(byte[] bytes) throws Exception;
+        /** Flushes file data and metadata to durable storage. 中文：将文件数据与元数据同步刷盘。 */
+        void sync() throws Exception;
+        /** Attempts a non-blocking exclusive lock; returns {@code null} if busy. 中文：尝试非阻塞独占加锁。 */
+        Lock tryLock() throws Exception;
+        /** Closes the underlying file descriptor and stream. 中文：关闭底层文件描述符与流。 */
+        @Override void close() throws Exception;
+    }
+    /**
+     * Low-level filesystem operations abstracted for Android syscalls and host fault-injection doubles.
+     * 中文：面向 Android 系统调用与主机故障注入测试的底层文件系统抽象接口。
+     */
     public interface FileSystem {
-        /** lstat semantics; missing returns null, never follows a symlink. */
+        /**
+         * Queries path metadata with {@code lstat} semantics; missing returns {@code null}, never follows symlinks.
+         * 中文：按 {@code lstat} 语义读取元数据；不存在返回 {@code null}，绝不跟随符号链接。
+         */
         Metadata metadata(String path) throws Exception;
+        /**
+         * Creates a private directory with mode {@code 0700}; returns {@code false} if already present.
+         * 中文：以 {@code 0700} 权限创建私有目录，已存在时返回 {@code false}。
+         */
         boolean makePrivateDirectory(String path) throws Exception;
-        /** Every open must use NOFOLLOW and CLOEXEC; EXCLUSIVE creates with mode 0600. */
+        /**
+         * Opens a path with {@code NOFOLLOW} and {@code CLOEXEC}; {@code EXCLUSIVE} creates mode {@code 0600}.
+         * 中文：以 {@code NOFOLLOW}/{@code CLOEXEC} 打开路径；{@code EXCLUSIVE} 以 {@code 0600} 权限独占创建。
+         */
         Handle open(String path, OpenMode mode) throws Exception;
-        /** Atomic no-replace publication. Throws Exists if destination already exists. */
+        /**
+         * Performs atomic no-replace hard-link publication; throws {@link Exists} if destination exists.
+         * 中文：通过硬链接执行不可覆盖的原子发布，目标已存在时抛出 {@link Exists}。
+         */
         void linkNew(String from, String to) throws Exception;
+        /** Removes the directory entry at {@code path}. 中文：删除指定路径的目录项。 */
         void unlink(String path) throws Exception;
+        /** Flushes directory metadata via {@code fsync}. 中文：对目录元数据执行 {@code fsync} 刷盘。 */
         void syncDirectory(String path) throws Exception;
-        /** At most 128 directory entry names; fail rather than silently truncate. */
+        /**
+         * Lists at most 128 directory entry names, failing rather than silently truncating.
+         * 中文：列举最多 128 个目录条目名称，超限时直接失败而不静默截断。
+         */
         List<String> entryNames(String path) throws Exception;
     }
 
     private final FileSystem files;
+    /**
+     * Creates a checkpoint storage controller backed by the provided filesystem adapter.
+     * 中文：使用给定文件系统适配器构造检查点存储策略控制器。
+     */
     public CheckpointStorage(FileSystem files) { this.files = files; }
 
+    /**
+     * Validates trusted ancestor directories, optionally creates the private folder, and acquires the lock lease.
+     * 中文：逐级校验受信任父目录、按需创建私有目录并获取独占锁租约。
+     */
     @Override public CheckpointBackend.Lease acquire(boolean create) throws Exception {
         trustedAncestor(files.metadata("/"), false);
         trustedAncestor(files.metadata("/data"), true);

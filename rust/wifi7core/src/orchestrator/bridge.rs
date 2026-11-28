@@ -1,4 +1,5 @@
-//! 【第 3 层 · 编排层】Binder 桥接命令构造与响应校验。
+//! Binder bridge command construction and output verification (Layer 3).
+//! 中文：【第 3 层 · 编排层】Binder 桥接命令构造与响应校验。
 //!
 //! `apply` / `stop` 等所有经 `binderbridge.dex` 的操作共用本模块，
 //! 避免桥接命令模板与输出校验逻辑散落重复。
@@ -13,7 +14,8 @@ const BRIDGE_MAIN_CLASS: &str = "com.btmy.wifi7hotspot.binderbridge.Main";
 /// `app_process` 工作目录（即 dex 部署目录）。
 const BRIDGE_WORK_DIR: &str = "/data/local/tmp";
 
-/// 构造经 `app_process` 调用 `binderbridge.dex` 的完整 shell 命令。
+/// Builds the full shell command invoking `binderbridge.dex` through `app_process`.
+/// 中文：构造经 `app_process` 调用 `binderbridge.dex` 的完整 shell 命令。
 ///
 /// 原始路径和 JSON 载荷统一经 [`shell_quote`] 转义；调用方不要提前转义。
 ///
@@ -28,7 +30,8 @@ pub fn bridge_command(bridge_path: &str, req: &BridgeRequest) -> Result<String, 
     ))
 }
 
-/// 校验桥接进程输出。
+/// Validates bridge process output for embedded Java exceptions or `[ERROR]` markers.
+/// 中文：校验桥接进程输出。
 ///
 /// `app_process` 退出码为 0 不代表业务成功——Java 层反射异常可能仅打印到
 /// stdout/stderr，故做内容级二次校验。

@@ -18,8 +18,11 @@ import androidx.compose.ui.Modifier
 import com.btmy.wifi7hotspot.ui.navigation.HotspotApp
 import com.btmy.wifi7hotspot.ui.theme.AppTheme
 
-/** Production Material 3 Expressive Compose launcher Activity wired to the live ShellUtils /
- * wifi7core hotspot engine, Root/Shizuku privilege channels, and real-time telemetry readback.
+/**
+ * Production Material 3 Expressive Compose launcher Activity wired to the live `ShellUtils` /
+ * `wifi7core` hotspot engine, Root/Shizuku privilege channels, and real-time telemetry readback.
+ * 中文：生产环境 Material 3 Expressive Compose 主入口 Activity，连接 `ShellUtils`/`wifi7core` 热点引擎、
+ * Root/Shizuku 特权通道与实时射频遥测回读。
  */
 class ComposeMainActivity : ComponentActivity() {
 

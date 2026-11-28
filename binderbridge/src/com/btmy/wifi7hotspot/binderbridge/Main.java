@@ -14,7 +14,8 @@ import java.util.Map;
 
 /**
  * Minimal zero-business-logic Java Binder transport bridge.
- * Receives typed JSON commands from wifi7core and invokes Android hidden Binder APIs.
+ * Receives typed JSON commands from {@code wifi7core} and invokes Android hidden Binder APIs.
+ * 中文：极简零业务逻辑 Java Binder 传输桥，接收 {@code wifi7core} 的类型化 JSON 命令并调用 Android 隐藏 Binder API。
  */
 public class Main {
 
@@ -26,6 +27,10 @@ public class Main {
     private static final int TETHERING_WIFI = 0;
     private static final int CONNECTIVITY_SCOPE_GLOBAL = 1;
 
+    /**
+     * Entry point invoked via {@code app_process}; parses one JSON command in {@code args[0]} and dispatches it.
+     * 中文：{@code app_process} 主入口，解析 {@code args[0]} 中的单条 JSON 命令并路由到对应桥接处理器。
+     */
     public static void main(String[] args) {
         if (args.length == 0) {
             System.err.println("[ERROR] No JSON payload provided");

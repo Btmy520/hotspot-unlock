@@ -2,15 +2,25 @@ package com.btmy.wifi7hotspot;
 
 import java.util.Map;
 
-/** Strict flat-JSON codec for the fixed MLO activation report. */
+/**
+ * Strict flat-JSON codec for the fixed MLO activation report.
+ * 中文：用于固定 MLO 激活报告的严格扁平 JSON 编解码器。
+ */
 public final class MloActivationJson {
     private MloActivationJson() {}
 
+    /**
+     * Parses and validates a raw JSON string into a typed {@link MloActivationReport}.
+     * 中文：将原始 JSON 字符串解析并校验为强类型的 {@link MloActivationReport}。
+     */
     public static MloActivationReport parse(String raw) {
         return MloActivationReport.fromValues(FlatReportJson.parse(raw));
     }
 
-    /** Export only the typed whitelist; raw script output is never echoed. */
+    /**
+     * Exports only the typed whitelist with SSID and password redacted; raw script output is never echoed.
+     * 中文：仅导出强类型白名单字段并脱敏 SSID 与密码，绝不回显原始脚本输出。
+     */
     public static String export(MloActivationReport report) {
         Map<String, Object> values = report.toValues();
         // Clipboard reports never carry the generated SSID or credential.

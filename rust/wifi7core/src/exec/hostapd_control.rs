@@ -1,4 +1,5 @@
-//! Bounded, read-only hostapd liveness transport. Only the literal `PING` is sent.
+//! Bounded, read-only `hostapd` liveness transport. Only the literal `PING` is sent.
+//! 中文：有界、只读的 `hostapd` 存活探针传输层，仅发送字面量 `PING`。
 
 use std::io;
 use std::os::fd::AsRawFd;

@@ -1,4 +1,5 @@
 //! Local Root gate around pure MLO planning and independent, read-only preflight.
+//! 中文：本地 Root 门控下的纯 MLO 双链路规划与独立只读预检编排。
 
 use crate::domain::mlo_experiment::{
     MloExperimentError, MloExperimentOperation, MloExperimentPlan, MloExperimentReport, MloExperimentRequest,
@@ -9,6 +10,7 @@ use crate::exec::PrivilegeExecutor;
 use super::mlo_preflight::collect_preflight;
 
 /// Produce a read-only plan or preflight on the device running this process.
+/// 中文：在当前运行设备上生成只读双链路 MLO 规划或预检报告。
 ///
 /// `local_execution` must be false for a remote executor: kernel netlink and Binder
 /// observations must describe the same device. Effective UID zero is mandatory

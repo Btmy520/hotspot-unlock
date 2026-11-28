@@ -1,4 +1,5 @@
-//! 【第 3 层 · 编排层】应用射频配置并拉起热点用例（ApplyRfProfileUseCase）。
+//! Radio-profile application and hotspot startup use case (`ApplyRfProfileUseCase`, Layer 3).
+//! 中文：【第 3 层 · 编排层】应用射频配置并拉起热点用例（`ApplyRfProfileUseCase`）。
 //!
 //! 流水线：设备识别 → 权限/配置校验 → 信道规划与厂商过滤 → 构建负载 →
 //! 厂商前置配置 → 框架覆盖配置 → Binder 提交并重启 → 厂商后置配置 → 实测射频核对。
@@ -11,31 +12,42 @@ use crate::orchestrator::error::OrchestratorError;
 use crate::orchestrator::payload::{ApplyPayload, BridgeRequest};
 use crate::vendor::{DeviceInfo, detect_adapter};
 
-/// 默认 `binderbridge.dex` 在 Android 终端上的部署路径。
+/// Default on-device deployment path for `binderbridge.dex`.
+/// 中文：默认 `binderbridge.dex` 在 Android 终端上的部署路径。
 pub const DEFAULT_BRIDGE_PATH: &str = "/data/local/tmp/binderbridge.dex";
 
-/// 执行成功后的总结摘要（强类型，供 CLI 控制台展示与 `status --json` 消费）。
+/// Strongly typed summary returned after applying a radio profile and verifying the radio.
+/// 中文：执行成功后的总结摘要（强类型，供 CLI 控制台展示与 `status --json` 消费）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApplySummary {
-    /// 设备型号
+    /// Target device model identifier.
+    /// 中文：设备型号。
     pub device_model: String,
-    /// 匹配的厂商适配器标识
+    /// Identifier of the matched vendor adapter.
+    /// 中文：匹配的厂商适配器标识。
     pub adapter_name: &'static str,
     /// Requested ACS candidates; firmware may override them before runtime correction.
+    /// 中文：请求的 ACS 候选信道集；固件可能在运行时修正前将其覆盖。
     pub planned_channels: Vec<u8>,
-    /// 是否保持 ACS 开启
+    /// Whether Automatic Channel Selection (ACS) remains enabled.
+    /// 中文：是否保持 ACS 自动信道选择开启。
     pub uses_acs: bool,
-    /// 手动锁定信道（若有）
+    /// Explicitly requested primary channel, if any.
+    /// 中文：手动锁定信道（若有）。
     pub single_channel: Option<u8>,
-    /// 信道频宽 (MHz)
+    /// Applied channel bandwidth in MHz.
+    /// 中文：信道频宽（MHz）。
     pub bandwidth_mhz: u16,
     /// Radio confirmed by consecutive samples after startup.
+    /// 中文：启动后经连续采样确认的实测射频状态。
     pub verified_radio: crate::status::HotspotState,
-    /// 理论最大 PHY 协商速率 (Mbps)
+    /// Theoretical peak PHY link rate in Mbps.
+    /// 中文：理论最大 PHY 协商速率（Mbps）。
     pub phy_rate_mbps: u16,
 }
 
-/// 应用射频档案并拉起 Wi-Fi 7 热点用例。
+/// Orchestration use case that applies a radio profile and starts the Wi-Fi 7 hotspot.
+/// 中文：应用射频档案并拉起 Wi-Fi 7 热点用例。
 #[derive(Debug, Clone)]
 pub struct ApplyRfProfileUseCase {
     bridge_path: String,
@@ -48,7 +60,8 @@ impl Default for ApplyRfProfileUseCase {
 }
 
 impl ApplyRfProfileUseCase {
-    /// 构造用例。`bridge_path` 为目标设备上 `binderbridge.dex` 的绝对路径。
+    /// Constructs the use case with the absolute on-device path to `binderbridge.dex`.
+    /// 中文：构造用例。`bridge_path` 为目标设备上 `binderbridge.dex` 的绝对路径。
     #[must_use]
     pub fn new(bridge_path: impl Into<String>) -> Self {
         Self {
@@ -56,7 +69,8 @@ impl ApplyRfProfileUseCase {
         }
     }
 
-    /// 执行完整编排流水线。
+    /// Runs the full validation, vendor adaptation, bridge apply, and radio verification pipeline.
+    /// 中文：执行完整编排流水线。
     ///
     /// # Errors
     /// 任何一步校验、厂商解锁或特权执行失败时返回精准的 [`OrchestratorError`]。

@@ -39,12 +39,20 @@ import com.btmy.wifi7hotspot.AppLanguage
 import com.btmy.wifi7hotspot.R
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 
+/**
+ * Presentation metadata mapping an [AppLanguage.Choice] to localized label and summary resources.
+ * 中文：将语言选项 [AppLanguage.Choice] 映射到展示标题与说明字符串资源的视图元数据。
+ */
 internal data class LanguageChoiceUi(
     val choice: AppLanguage.Choice,
     @param:StringRes val labelRes: Int,
     @param:StringRes val summaryRes: Int,
 )
 
+/**
+ * Resolves UI label and summary string resources for the given [AppLanguage.Choice].
+ * 中文：返回指定语言选项 [AppLanguage.Choice] 对应的标题与说明资源元数据。
+ */
 internal fun languageChoiceUi(choice: AppLanguage.Choice): LanguageChoiceUi = when (choice) {
     AppLanguage.Choice.SYSTEM -> LanguageChoiceUi(
         choice = AppLanguage.Choice.SYSTEM,
@@ -63,8 +71,10 @@ internal fun languageChoiceUi(choice: AppLanguage.Choice): LanguageChoiceUi = wh
     )
 }
 
-/** Material 3 Expressive language selector built on SplitButtonLayout + DropdownMenuPopup +
- * DropdownMenuGroup + SelectableDropdownMenuItem, matching privilege and Wi-Fi generation selectors.
+/**
+ * Material 3 Expressive language selector built on `SplitButtonLayout` + `DropdownMenuPopup` +
+ * `DropdownMenuGroup` + `SelectableDropdownMenuItem`, matching privilege and Wi-Fi generation selectors.
+ * 中文：基于 Material 3 Expressive 拆分按钮与下拉菜单的应用语言切换器，交互与权限通道/Wi-Fi 代际选择器一致。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

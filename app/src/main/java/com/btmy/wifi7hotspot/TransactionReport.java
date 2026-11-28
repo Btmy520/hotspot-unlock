@@ -2,12 +2,27 @@ package com.btmy.wifi7hotspot;
 
 import java.util.Map;
 
-/** Saved-idle transaction evidence. Phase, current comparison and this call's write are distinct. */
+/**
+ * Saved-idle configuration transaction evidence. Phase, live comparison, and write attempt are distinct.
+ * 中文：保存的空闲超时配置事务证据模型；事务阶段、当前配置关系与本次写入尝试彼此独立。
+ */
 public final class TransactionReport {
+    /**
+     * Transaction operation, outcome status, optional UUID, journal phase, and configuration relation.
+     * 中文：事务操作名、执行结果状态、可选事务 UUID、日志阶段及当前配置对比关系。
+     */
     public final String operation, status, id, phase, relation;
+    /** Observed executor UID reported by the transaction command. 中文：事务命令上报的执行者 UID。 */
     public final int executorUid;
-    /** Null means dispatch occurred but no trustworthy write outcome returned. */
+    /**
+     * Whether this call attempted a configuration write; null means dispatch occurred with unknown outcome.
+     * 中文：本次调用是否尝试写入配置；为 null 表示已派发但未返回可信的写入结果。
+     */
     public final Boolean writeAttempted;
+    /**
+     * Recorded auto-shutdown flag before the transaction and the candidate target value, or null.
+     * 中文：事务前记录的空闲自动关闭开关值与候选目标值，无记录时为 null。
+     */
     public final Boolean idleBefore, idleCandidate;
     private TransactionReport(Map<String, Object> values) {
         if (values.size() != 12 || number(values.get("schema_version")) != 1
@@ -90,11 +105,23 @@ public final class TransactionReport {
     private void require(String expectedOperation, String expectedPhase, boolean wrote) {
         if (!expectedOperation.equals(operation) || !expectedPhase.equals(phase) || id == null || !Boolean.valueOf(wrote).equals(writeAttempted)) throw invalid();
     }
+    /**
+     * Parses and validates a raw flat JSON string into a {@link TransactionReport}.
+     * 中文：将原始扁平 JSON 字符串解析并校验为 {@link TransactionReport}。
+     */
     public static TransactionReport parse(String raw) { return new TransactionReport(FlatReportJson.parse(raw)); }
+    /**
+     * Returns whether the transaction status represents a successful outcome.
+     * 中文：返回事务结果状态是否代表操作成功。
+     */
     public boolean successful() {
         return "prepared".equals(status) || "observed".equals(status) || "applied".equals(status) || "restored".equals(status)
                 || "already_original".equals(status) || "no_change".equals(status) || "discarded".equals(status) || "absent".equals(status);
     }
+    /**
+     * Returns whether this report matches the requested operation, ID, and prepare policy.
+     * 中文：判断该报告是否与请求的操作类型、事务 ID 及准备策略一致。
+     */
     public boolean matches(TransactionRequest request) {
         if (!operation.equals(request.operation) || request.id != null && id != null && !id.equals(request.id)) return false;
         if ("prepared".equals(status)) {
@@ -104,13 +131,33 @@ public final class TransactionReport {
         return true;
     }
     private boolean original() { return "original".equals(relation) || "both".equals(relation); }
+    /**
+     * Returns whether an active (non-discarded) transaction journal record exists.
+     * 中文：返回当前是否存在有效（未被丢弃）的事务日志记录。
+     */
     public boolean hasRecord() { return id != null && !"discarded".equals(status); }
+    /**
+     * Returns whether the current prepared transaction record is eligible for apply.
+     * 中文：返回当前已准备的事务记录是否满足执行应用（apply）的条件。
+     */
     public boolean canApply() { return successful() && hasRecord() && "prepared".equals(phase) && original(); }
+    /**
+     * Returns whether the current transaction record is eligible for restoration.
+     * 中文：返回当前事务记录是否满足执行恢复（restore）的条件。
+     */
     public boolean canRestore() {
         return successful() && hasRecord() && !"prepared".equals(phase)
                 && (original() || "applied".equals(phase) && "candidate".equals(relation));
     }
+    /**
+     * Returns whether the current transaction record can be safely discarded.
+     * 中文：返回当前事务记录是否可安全丢弃（discard）。
+     */
     public boolean canDiscard() { return successful() && hasRecord() && original(); }
+    /**
+     * Serializes this report into canonical whitelisted JSON for clipboard export.
+     * 中文：将本报告序列化为用于剪贴板导出的规范白名单 JSON 字符串。
+     */
     public String toJson() {
         return "{\"schema_version\":1,\"operation\":\"" + operation + "\",\"executor_uid\":" + executorUid
                 + ",\"status\":\"" + status + "\",\"transaction_id\":" + quoted(id) + ",\"phase\":" + quoted(phase)

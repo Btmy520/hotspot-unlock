@@ -1,4 +1,5 @@
 //! Bounded generic-netlink transport. This module knows no vendor ABI.
+//! 中文：有界通用 Netlink 传输层，不包含任何厂商私有 ABI。
 
 use std::io;
 use std::mem;

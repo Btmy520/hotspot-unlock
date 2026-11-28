@@ -3,29 +3,54 @@ package com.btmy.wifi7hotspot.binderbridge;
 import java.lang.reflect.InvocationTargetException;
 import java.util.Map;
 
-/** One saved auto-shutdown policy operation, without controlling tethering. */
+/**
+ * Single saved auto-shutdown policy bridge operation without starting or stopping tethering.
+ * 中文：单次热点空闲自动关闭策略桥接处理器，仅读写已保存配置且不控制热点启停。
+ */
 public final class IdleTimeoutBridge {
+    /** Sentinel requesting the framework default idle shutdown timeout. 中文：请求系统默认空闲超时的哨兵值。 */
     public static final long DEFAULT_TIMEOUT_MS = -1;
+    /** Minimum explicit idle shutdown timeout (1 minute). 中文：允许的最小显式超时（60000 ms）。 */
     public static final long MIN_TIMEOUT_MS = 60000;
+    /** Maximum explicit idle shutdown timeout (24 hours). 中文：允许的最大显式超时（86400000 ms）。 */
     public static final long MAX_TIMEOUT_MS = 86400000;
     private IdleTimeoutBridge() {}
 
+    /**
+     * Factory creating an idle-timeout {@link Backend} per validated bridge request.
+     * 中文：为每次合法请求创建空闲超时 {@link Backend} 的工厂接口。
+     */
     public interface BackendFactory {
+        /** Creates a backend bound to the framework Wi-Fi service. 中文：创建绑定系统 Wi-Fi 服务的后端实例。 */
         Backend create() throws Exception;
     }
 
-    /** Preparation resolves every mutating API before the handler marks a write dispatched. */
+    /**
+     * Backend resolving all mutating APIs during {@link #prepare} before a write is marked dispatched.
+     * 中文：空闲超时读写后端，须在 {@link #prepare} 阶段完成所有反射解析，避免写调用进入未知态。
+     */
     public interface Backend {
+        /** Reads the current saved configuration and auto-shutdown policy. 中文：读取当前已保存配置与自动关闭策略。 */
         Snapshot read() throws Exception;
+        /** Builds and validates a mutated configuration object before writing. 中文：预构建并校验待写入的配置对象。 */
         Object prepare(Snapshot current, boolean enabled, Long timeoutMs) throws Exception;
+        /** Dispatches the prepared configuration write. 中文：向 Wi-Fi 服务派发已准备的配置写入。 */
         Object write(Object prepared) throws Exception;
     }
 
+    /**
+     * Validated read snapshot pairing the raw framework configuration with its auto-shutdown fields.
+     * 中文：已校验的配置读取快照，封装原始框架配置对象及自动关闭开关与超时值。
+     */
     public static final class Snapshot {
         final Object configuration;
         final boolean enabled;
         final long timeoutMs;
 
+        /**
+         * Creates a snapshot after validating a non-null configuration and non-invalid timeout value.
+         * 中文：校验配置非空且超时值不小于 {@code -1} 后构造快照对象。
+         */
         public Snapshot(Object configuration, boolean enabled, long timeoutMs) throws InvalidResponseException {
             if (configuration == null || timeoutMs < -1) throw new InvalidResponseException();
             this.configuration = configuration;
@@ -34,15 +59,26 @@ public final class IdleTimeoutBridge {
         }
     }
 
+    /**
+     * Checked exception indicating a malformed or unexpected framework API return value.
+     * 中文：表示系统框架 API 返回值格式异常或不符合预期的受检异常。
+     */
     public static final class InvalidResponseException extends Exception {
         private static final long serialVersionUID = 1L;
     }
 
+    /**
+     * Checked exception indicating that the target Android Wi-Fi service is unavailable.
+     * 中文：表示目标 Android Wi-Fi 系统服务不可用的受检异常。
+     */
     public static final class ServiceUnavailableException extends Exception {
         private static final long serialVersionUID = 1L;
     }
 
-    /** Only allowlisted enum literals, booleans and integers can leave this object. */
+    /**
+     * Structured JSON response envelope; only allowlisted enum literals, booleans, and integers can leave it.
+     * 中文：结构化响应封装对象，仅允许白名单枚举字面量、布尔值与整数输出。
+     */
     public static final class Response {
         private final String operation;
         private final Integer executorUid;
@@ -66,6 +102,10 @@ public final class IdleTimeoutBridge {
             readbackState = state;
         }
 
+        /**
+         * Serializes this response envelope as a schema-v2 JSON object string.
+         * 中文：将响应封装序列化为 schema_version=2 的 JSON 对象字符串。
+         */
         public String toJson() {
             // These strings are internal enums, never request text or exception messages.
             return "{\"schema_version\":2,\"operation\":\"" + operation
@@ -80,7 +120,11 @@ public final class IdleTimeoutBridge {
         }
     }
 
-    /** New operations always return a structured result; even failed calls may have changed the service. */
+    /**
+     * Executes an idle-timeout {@code status} or {@code set} request and returns a structured response.
+     * Failed write calls report {@code unconfirmed} without automatic retry or compensating writes.
+     * 中文：执行空闲超时查询或写入并返回结构化响应；写派发失败后标记 {@code unconfirmed} 且不自动重试。
+     */
     public static Response execute(String operation, Map<String, ?> request, Integer executorUid,
             BackendFactory factory) {
         if (!"status".equals(operation) && !"set".equals(operation)) {

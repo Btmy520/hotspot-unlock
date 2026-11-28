@@ -2,11 +2,27 @@ package com.btmy.wifi7hotspot;
 
 import java.util.Map;
 
-/** Flat, strict wire contract. No configuration content or raw error can be exported. */
+/**
+ * Flat, strict wire contract for checkpoint reports. No configuration content or raw error can be exported.
+ * 中文：检查点报告的严格扁平协议模型，绝不导出配置明文内容或原始错误文本。
+ */
 public final class CheckpointReport {
+    /**
+     * Validated checkpoint operation name, outcome status, and control-channel probe status.
+     * 中文：经校验的检查点操作名（{@code operation}）、结果状态（{@code status}）与控制通道状态（{@code controlStatus}）。
+     */
     public final String operation, status, controlStatus;
+    /** Executor UID reported by the core command. 中文：核心命令上报的执行者 UID。 */
     public final int executorUid;
+    /**
+     * Serialized checkpoint parcel size in bytes, or {@code null} when absent.
+     * 中文：检查点序列化数据的字节长度，无检查点时为 {@code null}。
+     */
     public final Integer parcelBytes;
+    /**
+     * Whether the live configuration matches the saved checkpoint, or {@code null} when unchecked.
+     * 中文：当前配置是否与已保存检查点一致，未执行比对时为 {@code null}。
+     */
     public final Boolean configurationMatch;
 
     private CheckpointReport(Map<String, Object> values) {
@@ -42,15 +58,29 @@ public final class CheckpointReport {
                 && !"not_checked".equals(controlStatus)) throw invalid();
     }
 
+    /** Parses and validates a strict flat JSON checkpoint report. 中文：解析并校验严格扁平 JSON 格式的检查点报告。 */
     public static CheckpointReport parse(String raw) {
         return new CheckpointReport(FlatReportJson.parse(raw));
     }
+    /** Validates and returns an allowlisted checkpoint operation name. 中文：校验并返回白名单内的检查点操作名。 */
     public static String operation(Object value) { return choice(value, "create", "status", "check", "discard"); }
+    /**
+     * Builds the {@code wifi7core} subcommand arguments for a checkpoint operation.
+     * 中文：构造指定检查点操作对应的 {@code wifi7core} 子命令参数。
+     */
     public static String command(String operation) { return "mlo-checkpoint " + operation(operation) + " --json"; }
+    /**
+     * Returns whether the report status represents a normal completed checkpoint operation.
+     * 中文：返回该报告状态是否表示检查点操作正常完成。
+     */
     public boolean successful() {
         return "created".equals(status) || "present".equals(status) || "absent".equals(status)
                 || "checked".equals(status) || "discarded".equals(status);
     }
+    /**
+     * Serializes this validated report back into its strict allowlisted JSON representation.
+     * 中文：将当前已校验的检查点报告重新序列化为严格白名单 JSON 字符串。
+     */
     public String toJson() {
         return "{\"schema_version\":1,\"operation\":\"" + operation + "\",\"executor_uid\":" + executorUid
                 + ",\"status\":\"" + status + "\",\"configuration_match\":" + configurationMatch

@@ -5,8 +5,10 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import com.btmy.wifi7hotspot.RadioConfig
 
-/** Supported Wi-Fi protocol generations for local radio capability preview and draft rules.
- * PHY rates match rust/wifi7core/src/domain/bandwidth.rs (2x2 MIMO).
+/**
+ * Supported Wi-Fi protocol generations for radio capability validation and theoretical PHY estimation.
+ * PHY rates align with `rust/wifi7core/src/domain/bandwidth.rs` (2x2 MIMO).
+ * 中文：支持的 Wi-Fi 协议代际枚举，用于射频配置校验与理论 2x2 MIMO 协商速率估算（与 `wifi7core` 对齐）。
  */
 enum class WifiGeneration(
     val key: String,
@@ -19,8 +21,9 @@ enum class WifiGeneration(
     WIFI_7("wifi7", supports6Ghz = true, supports320Mhz = true),
 }
 
-/** Multi-band concurrent hotspot operating schemes.
- * Dual-band modes bridge two simultaneous AP vdevs (`swlan0` + `swlan1`) onto `hu_br0` via Root.
+/**
+ * Multi-band concurrent hotspot operating schemes (single-band or Root-only dual-band links).
+ * 中文：单频或 Root 双频并发热点运行模式枚举，定义主/副链路频段及默认副链路参数。
  */
 enum class MultiBandMode(
     val key: String,
@@ -76,24 +79,35 @@ enum class MultiBandMode(
         }
 
     companion object {
+        /** Resolves a persisted key to [MultiBandMode], defaulting to [SINGLE]. 中文：将持久化键值解析为多频模式，未知时回退至单频。 */
         fun fromKey(key: String?): MultiBandMode =
             entries.firstOrNull { it.key == key } ?: SINGLE
     }
 }
 
-/** Pure RF draft validation rules reusing RadioConfig's IEEE 802.11 channel tables.
- * Keeping the policy free of Android UI types makes it unit-testable on the JVM and
- * ready to accept device-filtered channel lists once wifi7core is wired in.
+/**
+ * Pure JVM RF draft validation and policy rules reusing [RadioConfig]'s IEEE 802.11 channel tables.
+ * Free of Android UI dependencies so all regulatory, bandwidth, and concurrency rules stay unit-testable.
+ * 中文：纯 JVM 射频草稿校验与策略规则集，复用 [RadioConfig] 信道表，覆盖频宽裁剪、加密门禁与并发判定。
  */
 object RadioDraftPolicy {
-    /** Master feature gate: Multi-radio / dual-band concurrent AP is temporarily disabled. */
+    /**
+     * Master fail-closed feature gate: multi-radio / dual-band concurrent AP is currently disabled (`[S5]`).
+     * 中文：多射频/双频并发主功能门禁开关，默认关闭并执行失败闭合拦截（`[S5]`）。
+     */
     const val MULTI_RADIO_FEATURE_ENABLED: Boolean = false
 
-    /** Generations available under current privilege (hides 6 GHz-only Wi-Fi 6E without Root). */
+    /**
+     * Returns generations allowed under current privilege (hides 6 GHz-only Wi-Fi 6E without Root).
+     * 中文：按当前权限返回可选 Wi-Fi 代际列表，无 Root 时隐藏仅支持 6 GHz 的 Wi-Fi 6E。
+     */
     fun allowedGenerations(canUse6Ghz: Boolean = true): List<WifiGeneration> =
         WifiGeneration.entries.filter { canUse6Ghz || it != WifiGeneration.WIFI_6E }
 
-    /** Bands available under the selected Wi-Fi generation and Root availability. */
+    /**
+     * Returns bands permitted for [generation] and Root availability ([canUse6Ghz]).
+     * 中文：结合目标代际与 6 GHz Root 权限门禁返回允许选择的频段列表。
+     */
     fun allowedBands(generation: WifiGeneration, canUse6Ghz: Boolean = true): List<RadioConfig.Band> =
         if (generation.supports6Ghz && canUse6Ghz) {
             listOf(RadioConfig.Band.BAND_24G, RadioConfig.Band.BAND_5G, RadioConfig.Band.BAND_6G)
@@ -101,8 +115,9 @@ object RadioDraftPolicy {
             listOf(RadioConfig.Band.BAND_24G, RadioConfig.Band.BAND_5G)
         }
 
-    /** Multi-band concurrent schemes available under the selected generation and Root privilege.
-     * Always returns `[SINGLE]` while [MULTI_RADIO_FEATURE_ENABLED] is `false`.
+    /**
+     * Returns multi-band schemes allowed for [generation] and Root privilege; always `[SINGLE]` while gated off.
+     * 中文：返回当前代际与权限下允许的多频并发模式；功能门禁关闭或无 Root 时仅返回单频。
      */
     fun allowedMultiBandModes(
         generation: WifiGeneration,
@@ -114,19 +129,24 @@ object RadioDraftPolicy {
         else -> listOf(MultiBandMode.SINGLE, MultiBandMode.DUAL_24G_5G)
     }
 
-    /** Candidate primary channels for a band, starting with 0 (Auto ACS). */
+    /**
+     * Candidate primary channels for [band], prefixed with [AUTO_CHANNEL] (0 = Auto ACS).
+     * 中文：返回指定频段的候选主信道列表，首项固定为 `0`（自动信道选择 ACS）。
+     */
     fun primaryChannels(band: RadioConfig.Band): List<Int> =
         listOf(AUTO_CHANNEL) + RadioConfig.getDefaultChannels(band, MIN_BANDWIDTH_MHZ)
 
-    /** Allowed bandwidths (MHz) for the selected (band, primaryChannel) pair. */
+    /**
+     * Allowed channel widths (MHz) for ([band], [primaryChannel]) assuming Wi-Fi 7 capability.
+     * 中文：返回指定频段与主信道在 Wi-Fi 7 能力下允许的信道频宽（MHz）列表。
+     */
     fun allowedBandwidths(band: RadioConfig.Band, primaryChannel: Int): List<Int> =
         allowedBandwidths(WifiGeneration.WIFI_7, band, primaryChannel)
 
-    /** Allowed bandwidths (MHz) for the selected (generation, band, primaryChannel, multiBandMode) tuple.
-     * - 2.4 GHz: 20, 40
-     * - 5 GHz: Auto / 36..64 / 100..128 -> 20..160; 132..144 / 149..161 -> 20..80; 165 -> 20
-     * - 6 GHz: Wi-Fi 6E caps at 160 MHz; Wi-Fi 7 opens 320 MHz on complete wide blocks (1, 5..221)
-     * - HBS 5G+6G: FastConnect 7800 high-band pool is 320 MHz total, capping primary 6 GHz link at 160 MHz.
+    /**
+     * Allowed channel widths (MHz) for ([generation], [band], [primaryChannel], [multiBandMode]):
+     * 2.4 GHz `20..40`; 5 GHz `20..160` (per-channel block caps); 6 GHz `20..320` (Wi-Fi 6E / HBS cap at 160).
+     * 中文：计算指定代际、频段、主信道与多频组合下合规的频宽档位列表（含 5G/6G 信道边界与 HBS 上限约束）。
      */
     fun allowedBandwidths(
         generation: WifiGeneration,
@@ -144,7 +164,10 @@ object RadioDraftPolicy {
         return supported.ifEmpty { listOf(MIN_BANDWIDTH_MHZ) }
     }
 
-    /** Theoretical 2x2 MIMO negotiated PHY rate (Mbps), aligned with rust/wifi7core Bandwidth::phy_rate_mbps. */
+    /**
+     * Theoretical 2x2 MIMO negotiated PHY rate (Mbps), aligned with `rust/wifi7core` `Bandwidth::phy_rate_mbps`.
+     * 中文：估算理论 2x2 MIMO 单链路物理层协商速率（Mbps），与 Rust 核心表保持一致。
+     */
     fun phyRateMbps(
         generation: WifiGeneration,
         band: RadioConfig.Band,
@@ -175,7 +198,10 @@ object RadioDraftPolicy {
         }
     }
 
-    /** Combined 2x2 MIMO theoretical negotiated PHY rate across active links (single or dual-band). */
+    /**
+     * Combined 2x2 MIMO theoretical negotiated PHY rate across active links (single or dual-band).
+     * 中文：计算单频或双频并发模式下所有活跃链路的理论 2x2 MIMO 协商总速率（Mbps）。
+     */
     fun totalPhyRateMbps(
         generation: WifiGeneration,
         multiBandMode: MultiBandMode,
@@ -188,7 +214,10 @@ object RadioDraftPolicy {
         return primaryRate + companionRate
     }
 
-    /** IEEE 802.11 protocol label for the active generation and band. */
+    /**
+     * Returns the IEEE 802.11 protocol standard label for [generation] on [band].
+     * 中文：返回指定代际与频段对应的 IEEE 802.11 协议标准标签。
+     */
     fun protocolStandard(generation: WifiGeneration, band: RadioConfig.Band): String = when (generation) {
         WifiGeneration.WIFI_7 -> "802.11be"
         WifiGeneration.WIFI_6E -> if (band == RadioConfig.Band.BAND_6G) "802.11ax (6E)" else "802.11ax"
@@ -196,7 +225,10 @@ object RadioDraftPolicy {
         WifiGeneration.WIFI_5 -> if (band == RadioConfig.Band.BAND_24G) "802.11n" else "802.11ac"
     }
 
-    /** Representative preview channel when primaryChannel is Auto (0). */
+    /**
+     * Returns a representative preview channel when [primaryChannel] is [AUTO_CHANNEL] (0).
+     * 中文：当主信道为自动（0）时，返回该频段用于 UI 预览的代表信道编号。
+     */
     fun sampleDisplayChannel(band: RadioConfig.Band, primaryChannel: Int): Int =
         if (primaryChannel != AUTO_CHANNEL) primaryChannel
         else when (band) {
@@ -205,7 +237,10 @@ object RadioDraftPolicy {
             RadioConfig.Band.BAND_6G -> 5
         }
 
-    /** Exact IEEE 802.11 bonded frequency block for the active (band, channel, bandwidthMhz). */
+    /**
+     * Computes the exact IEEE 802.11 bonded frequency block for ([band], [channel], [bandwidthMhz]).
+     * 中文：计算指定频段、主信道与频宽对应的 IEEE 802.11 绑定频谱区间与中心频点。
+     */
     fun spectrumBlock(
         band: RadioConfig.Band,
         channel: Int,
@@ -260,13 +295,19 @@ object RadioDraftPolicy {
         }
     }
 
+    /** Sentinel channel value representing Automatic Channel Selection (ACS). 中文：表示自动信道选择（ACS）的哨兵值 0。 */
     const val AUTO_CHANNEL: Int = 0
+    /** Minimum legal IEEE 802.11 channel bandwidth in MHz. 中文：最小标准信道频宽（20 MHz）。 */
     const val MIN_BANDWIDTH_MHZ: Int = 20
+    /** Maximum channel bandwidth in MHz prior to Wi-Fi 7 (802.11be). 中文：Wi-Fi 7 之前代际的最大信道频宽（160 MHz）。 */
     const val MAX_PRE_WIFI7_BANDWIDTH_MHZ: Int = 160
+    /** High-band simultaneous (5G+6G) primary bandwidth cap in MHz. 中文：5G+6G 高频段并发时主链路频宽上限（160 MHz）。 */
     const val MAX_HBS_BANDWIDTH_MHZ: Int = 160
 
-    /** Whether tapping Start should pause for the 6 GHz regulatory compliance confirmation dialog.
-     * Never blocks stopping a running hotspot, non-6 GHz bands, or missing privilege/Root gates.
+    /**
+     * Returns whether tapping Start should pause for the 6 GHz regulatory confirmation dialog.
+     * Never blocks stopping an active hotspot, non-6 GHz bands, or missing Root gates.
+     * 中文：判断点击启动前是否应弹出 6 GHz 射频合规确认框，绝不阻断停止操作或非 6 GHz 频段。
      */
     fun shouldPromptSixGhzRegulatoryStart(
         band: RadioConfig.Band,
@@ -278,9 +319,10 @@ object RadioDraftPolicy {
         (band == RadioConfig.Band.BAND_6G || multiBandMode.requiresSixGhz) &&
             !isActiveOrBusy && privilegeReady && canUse6Ghz
 
-    /** Resolves visibility and button semantics for the pending radio configuration bar
-     * according to the user's Settings toggle ("restart hotspot after config changes")
-     * and verified STA+AP concurrency state.
+    /**
+     * Resolves visibility and button semantics for the pending radio configuration action bar
+     * according to the "restart on save" preference and verified STA+AP concurrency state.
+     * 中文：根据保存重启策略、草稿差异及实测 STA+AP 并发受限状态，计算底部配置操作条的显隐与按钮语义。
      */
     fun resolveConfigBarPolicy(
         restartOnSave: Boolean,
@@ -318,9 +360,10 @@ object RadioDraftPolicy {
         )
     }
 
-    /** Whether an active phone Wi-Fi (STA) connection is verified to be limiting or blocking
-     * the requested radio profile (5 GHz 160 MHz clamped to < 160 MHz, 6 GHz AP blocked,
-     * or same-band explicit channel forced onto the STA channel via SCC).
+    /**
+     * Returns whether an active phone Wi-Fi (STA) connection is verified to be limiting or blocking
+     * the requested profile (5 GHz 160 MHz clamped, 6 GHz AP blocked, or same-band SCC channel lock).
+     * 中文：判断当前已连接的手机 Wi-Fi（STA）是否确实导致 5G 160MHz 降频宽、6G 启动受阻或同频 SCC 锁信道。
      */
     fun isStaConcurrencyBlock(
         draft: RadioDraftState,
@@ -354,10 +397,10 @@ object RadioDraftPolicy {
         return fiveGhz160Downgraded || sixGhzStaBlocked || staSccChannelLocked
     }
 
-    /** Whether a security mode is permitted under the selected (generation, band) pair.
-     * - 6 GHz mandates pure WPA3-SAE.
-     * - Android SoftApManager (ApConfigUtil.is11beDisabledForSecurityType) strips 802.11be on pure WPA2-PSK,
-     *   so Wi-Fi 7 requires WPA2/WPA3 Mixed or WPA3-SAE.
+    /**
+     * Returns whether [mode] is allowed under ([generation], [band]): 6 GHz mandates pure WPA3-SAE (`[S5]`),
+     * and Android `SoftApManager` strips 802.11be on pure WPA2-PSK so Wi-Fi 7 requires WPA3 or Mixed.
+     * 中文：校验加密模式在目标代际与频段下是否合规：6 GHz 强制纯 WPA3-SAE（`[S5]`），Wi-Fi 7 禁止纯 WPA2-PSK。
      */
     fun isSecurityAllowed(
         generation: WifiGeneration,
@@ -366,7 +409,10 @@ object RadioDraftPolicy {
     ): Boolean = mode.allowedOn(band) &&
         (generation != WifiGeneration.WIFI_7 || mode != RadioConfig.Security.WPA2_PSK)
 
-    /** Resolves a valid security mode when restoring or switching generation/band. */
+    /**
+     * Coerces [requested] into a compliant security mode when restoring drafts or switching generation/band.
+     * 中文：在读取草稿或切换代际/频段时将不兼容加密模式自动收敛至合法安全选项。
+     */
     fun coerceSecurity(
         generation: WifiGeneration,
         band: RadioConfig.Band,
@@ -381,15 +427,25 @@ object RadioDraftPolicy {
         }
     }
 
-    /** Whether tapping the primary action button while busy should cancel an in-flight startup. */
+    /**
+     * Returns whether tapping the primary action FAB during startup should cancel the in-flight launch.
+     * 中文：判断热点处于启动中且未在取消态时，点击主操作按钮是否应触发中止启动。
+     */
     fun canCancelStartup(isStarting: Boolean, isCancelling: Boolean): Boolean =
         isStarting && !isCancelling
 
-    /** Keeps the Dashboard action FAB interactive during Starting so users can abort at any time. */
+    /**
+     * Keeps the Dashboard action FAB enabled during startup so users can abort an in-flight apply anytime.
+     * 中文：在热点启动过程中保持主操作 FAB 可点击，便于用户随时中断阻塞的启动流程。
+     */
     fun isActionFabEnabled(isBusy: Boolean, isStarting: Boolean, isCancelling: Boolean): Boolean =
         !isBusy || canCancelStartup(isStarting = isStarting, isCancelling = isCancelling)
 }
 
+/**
+ * Primary action semantics displayed on the floating pending-configuration bar.
+ * 中文：底部待生效射频配置浮条的主按钮行为语义枚举。
+ */
 enum class ConfigBarPrimaryAction {
     SAVE_ONLY,
     SAVE_AND_START,
@@ -398,6 +454,10 @@ enum class ConfigBarPrimaryAction {
     DISABLE_WIFI_AND_RETRY,
 }
 
+/**
+ * Computed visibility and button layout policy for the pending-configuration action bar.
+ * 中文：底部配置操作浮条的显隐状态、主按钮行为及辅助按钮展示策略。
+ */
 @Immutable
 data class ConfigBarPolicy(
     val visible: Boolean,
@@ -405,7 +465,10 @@ data class ConfigBarPolicy(
     val showSaveOnlyTonal: Boolean,
 )
 
-/** Normalized IEEE 802.11 channel occupancy geometry on the active band's spectrum ruler. */
+/**
+ * Normalized IEEE 802.11 channel occupancy geometry for rendering on the active band's spectrum ruler.
+ * 中文：用于在控制台频谱标尺上绘制信道占用区间的归一化 IEEE 802.11 频段几何参数。
+ */
 @Immutable
 data class SpectrumBlock(
     val bandMinMhz: Int,
@@ -424,6 +487,10 @@ data class SpectrumBlock(
         get() = ((primaryCenterMhz - bandMinMhz).toFloat() / (bandMaxMhz - bandMinMhz).toFloat()).coerceIn(0f, 1f)
 }
 
+/**
+ * Transient notice describing why the user's selected bandwidth was automatically clamped.
+ * 中文：记录频宽被自动向下裁剪原因的瞬态提示密封接口（受频段、信道、代际或双频约束）。
+ */
 sealed interface BandwidthAdjustment {
     val fromMhz: Int
     val toMhz: Int
@@ -457,11 +524,13 @@ sealed interface BandwidthAdjustment {
     ) : BandwidthAdjustment
 }
 
+/** Reason why a draft's security mode was automatically upgraded or coerced. 中文：草稿加密模式被自动调整的原因枚举。 */
 enum class SecurityAdjustmentReason {
     SIX_GHZ_REQUIRES_WPA3,
     WIFI_7_REQUIRES_WPA3_OR_MIXED,
 }
 
+/** Transient notice recording an automatic security-mode coercion on draft edit. 中文：记录草稿加密模式自动合规升级的瞬态提示。 */
 @Immutable
 data class SecurityAdjustment(
     val band: RadioConfig.Band,
@@ -470,6 +539,7 @@ data class SecurityAdjustment(
     val reason: SecurityAdjustmentReason = SecurityAdjustmentReason.SIX_GHZ_REQUIRES_WPA3,
 )
 
+/** Transient notice recording a band fallback triggered by switching Wi-Fi generation. 中文：切换代际触发频段自动回退时的瞬态提示。 */
 @Immutable
 data class BandFallbackAdjustment(
     val generation: WifiGeneration,
@@ -477,7 +547,11 @@ data class BandFallbackAdjustment(
     val toBand: RadioConfig.Band,
 )
 
-/** Immutable draft state shared across Dashboard, Profiles, and Settings (Unidirectional Data Flow). */
+/**
+ * Immutable user radio configuration draft shared across Dashboard, Profiles, and Settings (UDF).
+ * Represents desired intent only and is kept strictly separate from live observed `RuntimeHotspotStatus`.
+ * 中文：跨控制台、配置与设置页共享的不可变射频配置草稿（单向数据流），仅代表用户意图，不与实测运行态混用。
+ */
 @Immutable
 data class RadioDraftState(
     val wifiGeneration: WifiGeneration = WifiGeneration.WIFI_7,
@@ -525,9 +599,14 @@ data class RadioDraftState(
     val displayChannel: Int
         get() = RadioDraftPolicy.sampleDisplayChannel(band, primaryChannel)
 
+    /** Returns whether [mode] is legal under this draft's generation and band. 中文：判断指定加密模式在当前草稿下是否合规。 */
     fun isSecurityAllowed(mode: RadioConfig.Security): Boolean =
         RadioDraftPolicy.isSecurityAllowed(wifiGeneration, band, mode)
 
+    /**
+     * Returns a normalized draft after switching to [newGeneration], clamping band, width, and security.
+     * 中文：切换目标 Wi-Fi 代际并自动联动裁剪不兼容的频段、频宽与加密方式，生成对应瞬态提示。
+     */
     fun selectWifiGeneration(newGeneration: WifiGeneration): RadioDraftState {
         if (newGeneration == wifiGeneration) return this
         val validModes = RadioDraftPolicy.allowedMultiBandModes(newGeneration, canUse6Ghz = true)
@@ -572,6 +651,10 @@ data class RadioDraftState(
         )
     }
 
+    /**
+     * Switches to [newMode] when permitted by generation, privilege, and feature gate, normalizing band/width.
+     * 中文：在代际、权限与门禁允许时切换多频并发模式，并自动归一化主频段、频宽与加密配置。
+     */
     fun selectMultiBandMode(
         newMode: MultiBandMode,
         canUse6Ghz: Boolean = true,
@@ -622,6 +705,10 @@ data class RadioDraftState(
         )
     }
 
+    /**
+     * Switches single-band operating frequency to [newBand], resetting channel to Auto and clamping width/security.
+     * 中文：切换单频工作频段，将主信道重置为自动并按新频段规则裁剪频宽与加密模式。
+     */
     fun selectBand(newBand: RadioConfig.Band): RadioDraftState {
         if (multiBandMode.isDualBand) return this
         if (newBand !in allowedBands || newBand == band) return this
@@ -653,6 +740,10 @@ data class RadioDraftState(
         )
     }
 
+    /**
+     * Selects primary channel [newChannel] and clamps [bandwidthMhz] if the channel's RF block is narrower.
+     * 中文：更新主信道编号；若新信道支持的最大频宽更窄，则自动向下裁剪频宽并记录提示。
+     */
     fun selectChannel(newChannel: Int): RadioDraftState {
         if (newChannel == primaryChannel) return this
         val allowed = RadioDraftPolicy.allowedBandwidths(wifiGeneration, band, newChannel, multiBandMode)
@@ -668,6 +759,7 @@ data class RadioDraftState(
         )
     }
 
+    /** Updates target bandwidth to [newWidthMhz] (clamped into [allowedBandwidths]). 中文：更新目标频宽并确保落在允许档位内。 */
     fun selectBandwidth(newWidthMhz: Int): RadioDraftState {
         val allowed = allowedBandwidths
         val resolved = if (newWidthMhz in allowed) newWidthMhz else clampBandwidth(newWidthMhz, allowed)
@@ -678,15 +770,20 @@ data class RadioDraftState(
         )
     }
 
+    /** Updates security mode to [newSecurity] if allowed on this band/generation. 中文：在合规前提下切换热点加密模式。 */
     fun selectSecurity(newSecurity: RadioConfig.Security): RadioDraftState {
         if (!isSecurityAllowed(newSecurity) || newSecurity == security) return this
         return copy(security = newSecurity, securityNotice = null)
     }
 
+    /** Toggles whether the hotspot broadcasts its SSID (`false` = hidden SSID). 中文：切换热点 SSID 广播开关（关闭即隐藏热点）。 */
     fun selectSsidBroadcast(broadcast: Boolean): RadioDraftState =
         if (broadcast == ssidBroadcast) this else copy(ssidBroadcast = broadcast)
 
-    /** Compares only persisted radio configuration fields, ignoring transient UI adjustment notices. */
+    /**
+     * Compares only persisted radio configuration fields, ignoring transient UI adjustment notices.
+     * 中文：仅比较可持久化的射频配置字段是否一致，忽略界面瞬态裁剪提示。
+     */
     fun hasSameConfigAs(other: RadioDraftState): Boolean =
         wifiGeneration == other.wifiGeneration &&
             band == other.band &&
@@ -696,7 +793,10 @@ data class RadioDraftState(
             ssidBroadcast == other.ssidBroadcast &&
             multiBandMode == other.multiBandMode
 
-    /** Clears transient validation/clamp notices once a draft is saved or restored. */
+    /**
+     * Clears transient validation and clamp notices once a draft is saved or restored.
+     * 中文：在保存或重置草稿后清空瞬态频宽、加密与频段回退提示。
+     */
     fun clearNotices(): RadioDraftState =
         if (adjustmentNotice == null && securityNotice == null && bandFallbackNotice == null) {
             this
@@ -704,7 +804,10 @@ data class RadioDraftState(
             copy(adjustmentNotice = null, securityNotice = null, bandFallbackNotice = null)
         }
 
-    /** Falls back from disabled Multi-Radio or Root-only modes (6 GHz, Wi-Fi 6E) when unavailable. */
+    /**
+     * Normalizes away gated multi-radio or Root-only modes (6 GHz, Wi-Fi 6E) when [canUse6Ghz] is false.
+     * 中文：当多射频门禁关闭或失去 Root 权限时，将草稿自动回落至 5 GHz 单频合规配置。
+     */
     fun fallbackFromSixGhzIfNeeded(canUse6Ghz: Boolean): RadioDraftState {
         var current = this
         if ((!RadioDraftPolicy.MULTI_RADIO_FEATURE_ENABLED || !canUse6Ghz) &&
@@ -722,7 +825,10 @@ data class RadioDraftState(
         return current
     }
 
-    /** Builds the apply shell invocation (single-band wifi7core; multi-radio disabled behind feature gate). */
+    /**
+     * Builds the `wifi7core apply` shell command (single-band; multi-radio fail-closed behind gate).
+     * 中文：构建对应的 `wifi7core apply` 执行命令（单频走核心 CLI，多射频受功能门禁硬阻断）。
+     */
     fun buildApplyCommand(languageCode: String): String {
         check(security.allowedOn(band)) { "Security mode is not allowed on the selected band" }
         val lang = if (languageCode == "zh") "zh" else "en"
@@ -740,9 +846,10 @@ data class RadioDraftState(
             "--lang $lang --hidden-ssid $hiddenSsid"
     }
 
-    /** Builds the radio restart command when saving configuration changes.
-     * Crossing between standalone 6 GHz / dual-band (`swlan0`/`swlan1`) and Android framework SoftAP
-     * explicitly stops the previous engine before applying the new radio profile.
+    /**
+     * Builds the radio restart command when applying edits; stops the active engine first whenever
+     * switching between standalone 6 GHz / dual-band (`swlan0`/`swlan1`) and Android framework SoftAP.
+     * 中文：构建配置变更后的重启命令；跨独立 6 GHz/双频与系统框架 SoftAP 引擎时先执行停止再应用。
      */
     fun buildRestartRadioCommand(
         languageCode: String,
@@ -761,8 +868,10 @@ data class RadioDraftState(
         return if (switchesEngine) "$stopCommand && $applyCmd" else applyCmd
     }
 
-    /** Turns off phone Wi-Fi (STA), waits briefly for STA teardown so driver concurrency releases
-     * 160 MHz / 6 GHz, then applies the radio profile. Invoked only on explicit user action.
+    /**
+     * Turns off phone Wi-Fi (STA), waits briefly for driver concurrency to release 160 MHz / 6 GHz,
+     * then applies the profile; invoked only after explicit user confirmation.
+     * 中文：仅在用户显式点击确认后关闭手机 Wi-Fi（STA）并短暂等待驱动释放并发约束，随后重试启动热点。
      */
     fun buildDisableWifiAndRetryCommand(
         languageCode: String,
@@ -788,6 +897,11 @@ data class RadioDraftState(
         allowed.lastOrNull { it <= requested } ?: allowed.first()
 
     companion object {
+        /**
+         * Compose `rememberSaveable` [Saver] preserving draft state across configuration changes
+         * and re-validating restored values through [RadioDraftPolicy].
+         * 中文：Compose `rememberSaveable` 序列化器，跨配置变更保留草稿并在恢复时经 [RadioDraftPolicy] 归一化。
+         */
         val Saver: Saver<RadioDraftState, Any> = listSaver(
             save = {
                 listOf(

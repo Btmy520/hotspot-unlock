@@ -2,10 +2,10 @@ package com.btmy.wifi7hotspot
 
 import androidx.compose.runtime.Immutable
 
-/** Real kernel/framework Wi-Fi regulatory domain & concurrency-bypass snapshot, plus Root scripts.
- * Allows Rooted Android devices to silently unlock 6 GHz Band 4 scanning and optionally bypass
- * Qualcomm driver Force-SCC (`gWlanMccToSccSwitchMode=0` + `enable_sbs=1` + `g11dSupportEnabled=0`)
- * in memory without modifying persistent system/vendor flash partitions.
+/**
+ * Real kernel/framework Wi-Fi regulatory domain and STA+AP concurrency-bypass readback snapshot.
+ * Reflects in-memory state only without touching persistent system/vendor flash partitions (`[S4]`, `[S6]`).
+ * 中文：内核与框架实测 Wi-Fi 监管域及并发绕过状态快照；所有高通驱动调优仅驻留内存，绝不写入持久分区（`[S4]`、`[S6]`）。
  */
 @Immutable
 data class RegulatoryDomainState(
@@ -15,10 +15,17 @@ data class RegulatoryDomainState(
     val busy: Boolean = false,
     val concurrencyBypassActive: Boolean = false,
 ) {
+    /** Whether at least one 6 GHz Band 4 channel is enabled in `iw phy`. 中文：当前是否有可用 6 GHz Band 4 信道。 */
     val isSixGhzUnlocked: Boolean
         get() = sixGhzReadyChannels > 0
 }
 
+/**
+ * Root-only POSIX shell command builder for in-memory 6 GHz regulatory unlock and Qualcomm Force-SCC bypass.
+ * Enforces UID 0 check (`[S1]`), `dm-verity` `.ko`/`.ini` whitelist + read-only `tmpfs` bind-mount (`[S4]`),
+ * and symmetric `wait_wifi_off` / `ensure_wifi_on` / `trap cleanup_mount` recovery (`[S7]`).
+ * 中文：Root 专属的 6 GHz 监管域解锁与高通 Force-SCC 绕过命令生成器，严格遵循 `[S1]`、`[S4]`、`[S7]` 安全红线。
+ */
 internal object RegulatoryUnlockHelper {
     private const val CLIENT_UNLOCK_MARKER = "/dev/.hu6g_reg_client_unlocked"
     private const val KIWI_DRIVER_READY_MARKER = "/dev/.hu6g_kiwi_driver_ready"
@@ -44,8 +51,10 @@ internal object RegulatoryUnlockHelper {
         echo "${RESULT_PREFIX}${'$'}CC|${'$'}READY6G|${'$'}FORCED|${'$'}BYPASS"
     """.trimIndent()
 
-    /** Reliably brings Android Wi-Fi (STA) back to `enabled`, guarding against ActiveModeWarden
-     * async disable/HAL rebind races by re-sampling after 1 second and retrying if dropped.
+    /**
+     * Reusable POSIX shell functions (`ensure_wifi_on`, `wait_wifi_off`) guarding against Android
+     * `ActiveModeWarden` async disable/HAL rebind races via 1-second stability re-sampling (`[S7]`).
+     * 中文：可复用的 Wi-Fi 启停保护函数片段，通过 1 秒二次复检避免 `ActiveModeWarden` 异步竞态假死（`[S7]`）。
      */
     internal val ENSURE_WIFI_ON_SNIPPET: String
         get() = ENSURE_WIFI_ON_FN
@@ -119,10 +128,17 @@ internal object RegulatoryUnlockHelper {
         printf '%s\n' "${'$'}INI" | grep -Eq '^/(mnt/vendor/persist|vendor|odm)/[A-Za-z0-9_./-]+\.ini${'$'}' || INI=''
     """.trimIndent()
 
-    /** Read-only Root probe for current country code, usable 6 GHz scan channels, and bypass state. */
+    /**
+     * Read-only Root probe for current country code, usable 6 GHz scan channels, and bypass markers (`[S6]`).
+     * 中文：只读 Root 探测脚本，采集真实监管国家码、可用 6 GHz Band 4 信道数及内存绕过标记（`[S6]`）。
+     */
     fun buildProbeCommand(): String = READBACK_SNIPPET
 
-    /** Root command that silently unlocks 6 GHz Band 4 scanning & STA association in memory. */
+    /**
+     * Root command unlocking 6 GHz Band 4 scanning and STA association strictly in memory (`[S1]`, `[S4]`, `[S7]`).
+     * Uses `tmpfs` read-only bind-mount for `WCNSS_qcom_cfg.ini`, reloads verified `.ko`, and cleans mounts on exit.
+     * 中文：仅在内存中解锁 6 GHz Band 4 扫描与关联的 Root 命令；经路径白名单校验并以只读 `tmpfs` 覆盖重载驱动（`[S1]`/`[S4]`/`[S7]`）。
+     */
     fun buildUnlockClientCommand(): String = """
         set -e
         if [ "${'$'}(id -u)" != "0" ]; then echo "ERR_ROOT_REQUIRED" >&2; exit 1; fi
@@ -187,7 +203,10 @@ internal object RegulatoryUnlockHelper {
         $READBACK_SNIPPET
     """.trimIndent()
 
-    /** Restores Android framework's automatic Wi-Fi regulatory country code. */
+    /**
+     * Restores Android framework's automatic Wi-Fi regulatory country code and clears unlock markers (`[S7]`).
+     * 中文：取消强制国家码并清理客户端解锁标记，恢复 Android 框架自动监管域判定（`[S7]`）。
+     */
     fun buildRestoreDefaultCommand(): String = """
         cmd wifi force-country-code disabled >/dev/null 2>&1 || true
         rm -f "$CLIENT_UNLOCK_MARKER" /dev/.hu6g_country_forced 2>/dev/null || true
@@ -321,8 +340,10 @@ internal object RegulatoryUnlockHelper {
         """.trimIndent()
     }
 
-    /** Ensures `SCC=0 · SBS=1 · 11d=0 · BandCapability=7` is loaded in memory for Dual-Band AP
-     * without mutating the user's persistent STA+AP bypass toggle marker.
+    /**
+     * Ensures `SCC=0 · SBS=1 · 11d=0 · BandCapability=7` is loaded in memory for dual-band AP without
+     * mutating the user's persistent STA+AP concurrency-bypass preference marker (`[S4]`, `[S7]`).
+     * 中文：为双频并发热点在内存中加载并发驱动参数（`tmpfs` 只读挂载），不改动用户持久绕过开关标记（`[S4]`、`[S7]`）。
      */
     fun buildEnsureMultiBandDriverBody(): String = """
         if [ ! -f "$CONCURRENCY_BYPASS_READY_MARKER" ]; then
@@ -370,17 +391,22 @@ internal object RegulatoryUnlockHelper {
         fi
     """.trimIndent()
 
-    /** Interactive Settings toggle command that applies or reverts STA+AP concurrency bypass and reads back state. */
+    /**
+     * Interactive Settings toggle command applying or reverting STA+AP concurrency bypass in memory
+     * (`[S1]`, `[S4]`, `[S7]`).
+     * 中文：设置页交互开关命令，在内存中启用或恢复高通 STA+AP 并发绕过参数并回读真实状态（`[S1]`/`[S4]`/`[S7]`）。
+     */
     fun buildSetConcurrencyBypassCommand(enable: Boolean): String = """
         set -e
         ${buildConcurrencyBypassCoreBody(enable = enable, turnWifiOnAfter = true)}
         $READBACK_SNIPPET
     """.trimIndent()
 
-    /** Wraps a Hotspot RF `apply` command when STA+AP concurrency bypass is enabled:
-     * 1. Ensures `SCC=0 · SBS=1 · 11d=0` is loaded in memory (without extra Wi-Fi toggle before AP starts).
-     * 2. Runs [applyCommand] (falling back once with STA briefly paused if active STA blocked initial BSS bring-up).
-     * 3. Automatically turns phone Wi-Fi ON (`ensure_wifi_on`) right after Hotspot RF is verified UP.
+    /**
+     * Wraps a hotspot RF [applyCommand] when STA+AP concurrency bypass is armed (`[S4]`, `[S7]`):
+     * ensures in-memory `SCC=0 · SBS=1 · 11d=0`, runs [applyCommand] with a brief STA-pause fallback,
+     * and restores phone Wi-Fi (`ensure_wifi_on`) after the AP comes up.
+     * 中文：启用 STA+AP 并发绕过时包装热点启动流水线：加载内存驱动参数、必要时短暂避让 STA 后重连手机 Wi-Fi（`[S4]`、`[S7]`）。
      */
     fun buildConcurrencyBypassApplyPipeline(applyCommand: String, isSixGhz: Boolean): String {
         val reassertSixGhz = if (isSixGhz) {
@@ -409,7 +435,10 @@ internal object RegulatoryUnlockHelper {
         """.trimIndent()
     }
 
-    /** Extracts the last `REGDOM|<cc>|<ready_count>|<forced>[|<bypass>]` line from command stdout. */
+    /**
+     * Extracts the last `REGDOM|<cc>|<ready_count>|<forced>[|<bypass>]` record from command stdout.
+     * 中文：从命令标准输出中解析末条 `REGDOM|...` 回读行，构造 [RegulatoryDomainState] 快照。
+     */
     fun parseOutput(raw: String?): RegulatoryDomainState? {
         if (raw.isNullOrBlank()) return null
         val line = raw.lineSequence()

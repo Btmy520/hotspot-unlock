@@ -10,9 +10,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** JSON boundary for AP observations; unknown fields and raw output never reach the clipboard. */
+/**
+ * JSON boundary for AP interface observations; unknown fields and raw output never reach the clipboard.
+ * 中文：AP 接口观测数据的 JSON 边界适配层，未知字段与原始命令输出绝不会被复制到剪贴板。
+ */
 public final class LinkJson {
     private LinkJson() {}
+    /**
+     * Parses and validates a bounded {@code iw dev} AP-interface JSON payload into a {@link LinkReport}.
+     * 中文：解析并校验有界的 AP 接口观测 JSON 响应，生成 {@link LinkReport}。
+     */
     public static LinkReport parse(String raw) throws JSONException {
         if (raw == null || raw.length() > 32768) throw new JSONException("Invalid link response");
         JSONTokener tokens = new JSONTokener(raw);
@@ -46,7 +53,10 @@ public final class LinkJson {
         return values;
     }
 
-    /** Export only observation fields; draft settings and private Wi-Fi identity are excluded. */
+    /**
+     * Exports only allowlisted observation fields; draft settings and private Wi-Fi identity are excluded.
+     * 中文：仅按白名单导出观测字段，排除草稿设置及 SSID、密码、MAC 等隐私 Wi-Fi 身份信息。
+     */
     public static String export(LinkReport report, long capturedAtMs) throws JSONException {
         JSONObject json = new JSONObject();
         json.put("schema_version", 1);

@@ -15,12 +15,35 @@ import android.widget.Toast;
 import java.text.DateFormat;
 import java.util.Date;
 
-/** Explicit saved-idle transactions. Restoration never starts or stops an AP. */
+/**
+ * Explicit saved-idle configuration transaction panel. Restoration never starts or stops an AP.
+ * 中文：显式保存的空闲超时配置事务控制面板，恢复操作绝不会启动或停止热点。
+ */
 public final class TransactionPanel {
+    /**
+     * Activity lifecycle and concurrency callbacks required by {@link TransactionPanel}.
+     * 中文：{@link TransactionPanel} 所需的 Activity 生命周期与并发互斥回调接口。
+     */
     public interface Host {
+        /**
+         * Returns whether the hosting Activity is currently in the foreground.
+         * 中文：返回宿主 Activity 当前是否处于前台。
+         */
         boolean isForeground();
+        /**
+         * Returns whether another privileged operation is currently running.
+         * 中文：返回当前是否存在其他正在执行的特权操作。
+         */
         boolean hasOtherOperation();
+        /**
+         * Notifies the host that a configuration transaction operation has started.
+         * 中文：通知宿主一次配置事务操作已开始。
+         */
         void onTransactionStarted();
+        /**
+         * Notifies the host that the active configuration transaction operation has finished.
+         * 中文：通知宿主当前配置事务操作已结束。
+         */
         void onTransactionFinished();
     }
     private static final TransactionState STATE = new TransactionState();
@@ -32,6 +55,10 @@ public final class TransactionPanel {
     private static final String[] POLICIES = {"keep", "enabled", "disabled"};
     private final TextView status, result;
     private final ProgressBar progress;
+    /**
+     * Binds transaction UI controls, restores any saved policy selection, and registers listeners.
+     * 中文：绑定事务控制界面组件、恢复已保存的策略选项并注册按钮监听器。
+     */
     public TransactionPanel(Activity activity, Host host, Bundle saved) {
         this.activity = activity;
         this.host = host;
@@ -56,9 +83,25 @@ public final class TransactionPanel {
         discard.setOnClickListener(view -> start("discard"));
         copy.setOnClickListener(view -> copy());
     }
+    /**
+     * Persists the selected transaction policy spinner index into the instance state bundle.
+     * 中文：将当前选中的事务策略下拉项索引保存到实例状态 Bundle 中。
+     */
     public void saveDraft(Bundle saved) { saved.putInt("transaction_policy_draft", policy.getSelectedItemPosition()); }
+    /**
+     * Returns whether a configuration transaction command is currently in progress.
+     * 中文：返回当前是否有配置事务命令正在执行。
+     */
     public static boolean isBusy() { return STATE.isBusy(); }
+    /**
+     * Updates the observed privilege identity and expires stale evidence on change.
+     * 中文：更新观察到的权限身份，身份变更时使旧快照失效。
+     */
     public void observeIdentity(PrivilegeState state) { STATE.observeIdentity(state); }
+    /**
+     * Invalidates the cached transaction snapshot and clears displayed evidence.
+     * 中文：使缓存的事务快照失效并清除已展示的证据。
+     */
     public void expireSnapshot() { STATE.expire(); }
     private boolean foreground() { return !activity.isDestroyed() && host.isForeground(); }
     private boolean available() { return foreground() && !STATE.isBusy() && !host.hasOtherOperation() && TransactionState.authorized(ShellUtils.getPrivilegeState()); }
@@ -115,6 +158,10 @@ public final class TransactionPanel {
         host.onTransactionFinished();
         render();
     }
+    /**
+     * Refreshes transaction action buttons, policy spinner, progress indicator, and report text.
+     * 中文：刷新事务操作按钮、策略下拉框、进度条及事务报告展示内容。
+     */
     public void render() {
         if (activity.isDestroyed()) return;
         PrivilegeState privilege = ShellUtils.getPrivilegeState();

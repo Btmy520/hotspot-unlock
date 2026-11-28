@@ -1,19 +1,23 @@
-//! 【第 4 层扩展点】OPPO / `OnePlus` / realme（`ColorOS`）专属射频适配器。
+//! OPPO / `OnePlus` / realme (`ColorOS`) RF adapter (Layer 4 extension point).
+//! 中文：【第 4 层扩展点】OPPO / `OnePlus` / realme（`ColorOS`）专属射频适配器。
 //!
-//! 负责接管 `ColorOS` 底层 `wifi_cap_center` 的 160MHz 射频功率放大器放行例程
+//! 负责接管 `ColorOS` 底层 `wifi_cap_center` 的 160MHz 射频功率放大器放行例程；
 //! 自动关闭策略由用户明确设置，本适配器不覆写该策略。
 
 use crate::domain::{Band, Bandwidth, RadioProfile};
 use crate::exec::PrivilegeExecutor;
 use crate::vendor::{DeviceInfo, VendorAdapter, VendorError};
 
-/// `ColorOS` 160MHz 射频功率放大器开启例程代码。
+/// `ColorOS` debug routine code enabling 160 MHz RF power-amplifier allowance.
+/// 中文：`ColorOS` 160MHz 射频功率放大器开启例程代码。
 pub const ROUTINE_ENABLE_160M: u32 = 101;
 
-/// `ColorOS` 160MHz 射频功率放大器关闭例程代码。
+/// `ColorOS` debug routine code disabling 160 MHz RF power-amplifier allowance.
+/// 中文：`ColorOS` 160MHz 射频功率放大器关闭例程代码。
 pub const ROUTINE_DISABLE_160M: u32 = 102;
 
-/// OPPO / `OnePlus` / realme 体系（`ColorOS`）适配器。
+/// Vendor adapter for OPPO, `OnePlus`, and realme (`ColorOS`) devices.
+/// 中文：OPPO / `OnePlus` / realme 体系（`ColorOS`）适配器。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct OplusAdapter;
 

@@ -109,8 +109,10 @@ private data class HeroBadgesSnapshot(
     val companionSummary: String?,
 )
 
-/** Signal Atlas Dashboard Hero Card + decoupled 2×2 RF telemetry detail grid.
- * Static UI contract: sample values never claim to be real device observations.
+/**
+ * Signal Atlas dashboard hero card paired with the decoupled 2×2 RF telemetry detail grid.
+ * Static UI contract: preview sample values never masquerade as live device observations.
+ * 中文：主控制台射频状态大卡与解耦的 2×2 射频遥测网格组合；预览样本绝不冒充真实设备实测数据。
  */
 @Composable
 fun SignalHero(sample: HomeSample, modifier: Modifier = Modifier) {
@@ -123,8 +125,10 @@ fun SignalHero(sample: HomeSample, modifier: Modifier = Modifier) {
     }
 }
 
-/** Standalone Signal Atlas Hero Card so wide foldable/tablet layouts can pair it side-by-side
- * with the Device Header and 2×2 RF telemetry grid.
+/**
+ * Standalone Signal Atlas hero card so foldable and tablet two-pane layouts can place it beside
+ * the device identity header and 2×2 RF telemetry grid.
+ * 中文：独立拆出的射频主视觉卡片，便于折叠屏与平板双栏布局将其与设备信息头及 2×2 指标网格并排排布。
  */
 @Composable
 internal fun SignalHeroCard(sample: HomeSample, modifier: Modifier = Modifier) {
@@ -353,7 +357,11 @@ internal fun SignalHeroCard(sample: HomeSample, modifier: Modifier = Modifier) {
     }
 }
 
-/** Decoupled 2×2 RF telemetry detail grid (single column at >=1.5× accessibility font). */
+/**
+ * Decoupled 2×2 RF telemetry detail grid (Channel, Width, Protocol, Security), collapsing to a
+ * single column at `>= 1.5x` accessibility font scale.
+ * 中文：解耦的 2×2 射频遥测指标网格（信道、频宽、协议、加密），在 `>= 1.5x` 无障碍大字号下自动转为单列。
+ */
 @Composable
 internal fun SignalMetricGrid(sample: HomeSample, modifier: Modifier = Modifier) {
     val isRunning = sample.state == SignalState.Running

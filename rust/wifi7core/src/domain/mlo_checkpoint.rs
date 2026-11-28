@@ -2,63 +2,89 @@
 //!
 //! This describes storage and comparison only. It cannot restore a hotspot or
 //! prove that any native MLO link has been created or removed.
+//!
+//! 中文：Root 私有已保存配置检查点的严格脱敏协议；仅描述存储与字节比对，
+//! 不能恢复热点，也不证明任何原生 MLO 链路已创建或移除。
 
 use serde::{Deserialize, Deserializer, Serialize};
 
 /// Fixed checkpoint operation; none changes the framework configuration.
+/// 中文：固定的检查点操作枚举（均不修改框架配置）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CheckpointOperation {
     /// Persist the current complete configuration without replacing a checkpoint.
+    /// 中文：持久化保存当前完整配置，且不覆盖已有检查点。
     Create,
     /// Validate existing storage without reading live configuration.
+    /// 中文：仅校验已有存储状态，不读取当前实时配置。
     Status,
     /// Compare the saved bytes with a fresh complete configuration snapshot.
+    /// 中文：将已保存字节与最新完整配置快照逐字节比对。
     Check,
     /// Remove only a structurally valid checkpoint owned by this implementation.
+    /// 中文：仅移除属于本实现且结构合法的检查点文件。
     Discard,
 }
 
 /// Sanitized outcomes; file contents and Android exception details stay private.
+/// 中文：脱敏后的检查点结果状态码（文件内容与 Android 异常详情保持私有）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CheckpointStatus {
     /// A complete configuration checkpoint was saved and verified.
+    /// 中文：完整配置检查点已保存并核验通过。
     Created,
     /// A compatible, valid checkpoint exists; live configuration was not read.
+    /// 中文：存在兼容且合法的检查点（未读取实时配置）。
     Present,
     /// No checkpoint exists.
+    /// 中文：当前不存在检查点。
     Absent,
     /// A valid checkpoint was compared with current configuration bytes.
+    /// 中文：已将合法检查点与当前配置字节完成比对。
     Checked,
     /// An owned checkpoint was removed.
+    /// 中文：归属本实现的检查点已移除。
     Discarded,
     /// Creation refused to replace an existing checkpoint.
+    /// 中文：创建操作拒绝覆盖既有的检查点。
     AlreadyExists,
     /// Effective UID zero is required before any checkpoint or socket access.
+    /// 中文：访问检查点或套接字前必须具备有效 UID 0 (Root)。
     RootRequired,
     /// A remote executor cannot be combined with local identity or sockets.
+    /// 中文：远程执行器不可与本地身份或本地套接字混用。
     LocalExecutionRequired,
     /// The request did not match the supported protocol.
+    /// 中文：请求不符合受支持的协议规范。
     InvalidRequest,
     /// The checkpoint belongs to a different build or boot.
+    /// 中文：检查点属于不同的系统构建版本或启动周期。
     IncompatibleCheckpoint,
     /// The file did not pass complete format validation.
+    /// 中文：文件未通过完整格式校验。
     InvalidCheckpoint,
     /// Ownership, permissions, file type or trusted ancestry was unsafe.
+    /// 中文：属主、权限、文件类型或路径祖先不安全。
     UnsafeStorage,
     /// Another checkpoint operation owns the lock.
+    /// 中文：另一检查点操作正持有存储锁。
     Busy,
     /// The required framework snapshot facility is unavailable.
+    /// 中文：所需的框架快照能力不可用。
     Unavailable,
     /// Storage or bridge transport failed; no raw error is exposed.
+    /// 中文：存储或桥接传输失败（不暴露原始错误）。
     IoError,
     /// The bridge response was malformed, contradictory or from another UID.
+    /// 中文：桥接响应格式错误、自相矛盾或来自其他 UID。
     InvalidResponse,
 }
 
 impl CheckpointStatus {
     /// Whether the requested checkpoint operation completed successfully.
+    /// 中文：所请求的检查点操作是否成功完成。
     #[must_use]
     pub const fn is_success(self) -> bool {
         matches!(
@@ -78,28 +104,36 @@ where
 }
 
 /// Complete bridge response; contains no configuration, identity token or hash.
+/// 中文：完整桥接响应结构（不含配置内容、身份令牌或哈希）。
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct CheckpointResponse {
     /// Protocol version, exactly one.
+    /// 中文：协议版本号（固定为 1）。
     pub schema_version: u8,
     /// Echoed operation, nullable only for a rejected request.
+    /// 中文：回显的操作类型（仅请求被拒时可为 null）。
     #[serde(deserialize_with = "required_nullable")]
     pub operation: Option<CheckpointOperation>,
     /// Independently observed effective UID, never a caller-supplied claim.
+    /// 中文：独立观测的有效 UID（绝不采信调用方自报）。
     pub executor_uid: u32,
     /// Storage/comparison outcome.
+    /// 中文：存储或比对操作结果状态。
     pub status: CheckpointStatus,
     /// Exact configuration-byte comparison, or null when not performed.
+    /// 中文：完整配置字节比对结果；未执行比对时为 null。
     #[serde(deserialize_with = "required_nullable")]
     pub configuration_match: Option<bool>,
     /// Valid saved Parcel size, or null when no valid snapshot was established.
+    /// 中文：已保存合法 Parcel 的字节长度；未建立有效快照时为 null。
     #[serde(deserialize_with = "required_nullable")]
     pub parcel_bytes: Option<u32>,
 }
 
 impl CheckpointResponse {
     /// Construct a redacted failure or an empty-storage outcome.
+    /// 中文：构造脱敏失败结果或空存储状态响应。
     #[must_use]
     pub const fn empty(operation: CheckpointOperation, uid: u32, status: CheckpointStatus) -> Self {
         Self {
@@ -156,10 +190,12 @@ impl CheckpointResponse {
 }
 
 /// Decode a bounded response, requiring exact keys, integer types and consistency.
+/// 中文：解码受限长度的检查点响应，强制校验精确字段名、整数类型与一致性。
 ///
 /// # Errors
 /// Returns only `InvalidResponse`; raw responses and deserializer errors must not
 /// enter logs because a compromised or mismatched bridge may expose secrets.
+/// 中文：仅返回 `InvalidResponse`，绝不记录原始响应或反序列化错误，防止桥接泄漏敏感信息。
 pub fn decode_checkpoint_response(
     text: &str,
     operation: CheckpointOperation,

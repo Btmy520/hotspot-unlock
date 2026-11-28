@@ -1,7 +1,10 @@
-//! # `wifi7core` CLI — hotspot unlock 特权控制终端
+//! # `wifi7core` CLI — Privileged Hotspot Control Terminal
 //!
-//! 采用 `clap` 声明式解析器替代旧 Java 版手工 `getArg` 循环；
-//! 零 ART 开销原生 ELF 执行，支持本机 Shizuku/UID 2000 执行与 PC 端 ADB 远程驱动。
+//! Declarative `clap` CLI replacing the legacy manual `getArg` loop, running as a zero-ART
+//! native ELF via on-device Shizuku/UID 2000 or host ADB.
+//!
+//! 中文：`wifi7core` 热点解锁特权控制终端。采用 `clap` 声明式解析器替代旧 Java 版手工 `getArg`
+//! 循环；零 ART 开销原生 ELF 执行，支持本机 Shizuku/UID 2000 与 PC 端 ADB 远程驱动。
 
 use std::error::Error;
 use std::io::Write;

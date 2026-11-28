@@ -1,4 +1,5 @@
 //! Verify the running radio after the framework accepts a start request.
+//! 中文：在系统框架受理热点启动请求后，经连续采样核对实测运行射频状态。
 
 use std::time::{Duration, Instant};
 

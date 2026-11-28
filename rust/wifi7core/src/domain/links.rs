@@ -1,4 +1,5 @@
 //! Observed AP interfaces from a single `iw dev` snapshot, not MLO link evidence.
+//! 中文：来自单次 `iw dev` 快照的 AP 接口观测模型（不作为 MLO 链路证据）。
 
 use serde::Serialize;
 
@@ -6,106 +7,143 @@ use super::Band;
 use super::capabilities::CheckStatus;
 
 /// Result of the current AP-interface observation.
+/// 中文：当前 AP 接口快照观测结果状态。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LinksState {
     /// At least one AP-role interface was observed, with any available radio fields.
+    /// 中文：至少观测到一个 AP 角色接口（附带可用射频字段）。
     Observed,
     /// This snapshot contains no AP-role interface; not proof that tethering is off.
+    /// 中文：本次快照中未发现 AP 角色接口（不证明共享已关闭）。
     NoAp,
     /// Identity, command execution or response parsing did not provide usable evidence.
+    /// 中文：身份校验、命令执行或响应解析未能提供可用证据。
     Unknown,
     /// The executor is not verified UID 0 and the driver query was skipped.
+    /// 中文：执行器非已验证 UID 0，已跳过驱动查询。
     RootRequired,
 }
 
 /// Runtime MLO/HBS state cannot be inferred from AP interface counts or frequencies.
+/// 中文：运行时 MLO/HBS 状态（无法仅凭 AP 接口数量或频率推断）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MultiLinkRuntime {
     /// No associated MLD/link or simultaneous-transmission evidence was collected.
+    /// 中文：未采集到关联的 MLD/链路或并发发射直接证据。
     Unknown,
 }
 
 /// An observed channel width. Noncontiguous 80+80 stays distinct from 160 MHz.
+/// 中文：实测信道频宽；非连续 80+80 MHz 与连续 160 MHz 保持区分。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum ObservedWidth {
     /// One 20 MHz channel, including non-HT reports.
+    /// 中文：单个 20 MHz 信道（含 non-HT 报告）。
     #[serde(rename = "20")]
     W20,
     /// One contiguous 40 MHz channel.
+    /// 中文：单个连续 40 MHz 信道。
     #[serde(rename = "40")]
     W40,
     /// One contiguous 80 MHz channel.
+    /// 中文：单个连续 80 MHz 信道。
     #[serde(rename = "80")]
     W80,
     /// Two noncontiguous 80 MHz segments; does not indicate MLO.
+    /// 中文：两段非连续 80 MHz 分段（不代表 MLO）。
     #[serde(rename = "80+80")]
     W80P80,
     /// One contiguous 160 MHz channel.
+    /// 中文：单个连续 160 MHz 信道。
     #[serde(rename = "160")]
     W160,
     /// One contiguous 320 MHz channel.
+    /// 中文：单个连续 320 MHz 信道。
     #[serde(rename = "320")]
     W320,
 }
 
 /// Whitelisted AP-interface fields, without MAC addresses, SSIDs or raw logs.
+/// 中文：白名单化的 AP 接口观测字段（不含 MAC、SSID 或原始日志）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ObservedApInterface {
     /// Validated kernel interface name, at most 15 ASCII bytes.
+    /// 中文：经校验的内核接口名称（最多 15 个 ASCII 字节）。
     pub name: String,
     /// Observed primary frequency in MHz, or null when no channel line was reported.
+    /// 中文：实测主频率 (MHz)；未上报信道行时为 null。
     pub frequency_mhz: Option<u32>,
     /// Band derived from the observed frequency, never from the requested profile.
+    /// 中文：由实测频率推导的频段（绝不取自请求配置）。
     pub band: Option<Band>,
     /// Observed primary channel, validated against its frequency.
+    /// 中文：经频率一致性校验的实测主信道号。
     pub channel: Option<u8>,
     /// Observed channel width; 80+80 is not flattened into 160.
+    /// 中文：实测信道频宽（80+80 不会被拍平为 160）。
     pub width: Option<ObservedWidth>,
     /// First center frequency reported by the driver, in MHz.
+    /// 中文：驱动上报的第一中心频率 (MHz)。
     pub center1_mhz: Option<u32>,
     /// Second center frequency for an 80+80 report, in MHz; zero is normalized to null.
+    /// 中文：80+80 报告的第二中心频率 (MHz)，0 值归一化为 null。
     pub center2_mhz: Option<u32>,
 }
 
 /// Source for a sanitized runtime observation check.
+/// 中文：脱敏运行时观测检查的数据源。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LinksSource {
     /// Bounded executor identity query.
+    /// 中文：受限的执行器身份查询。
     Identity,
     /// One bounded `iw dev` query.
+    /// 中文：单次受限的 `iw dev` 查询。
     IwDev,
 }
 
 /// Sanitized diagnostic check; no command output is included.
+/// 中文：脱敏后的链路观测检查记录（不含原始命令输出）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LinksCheck {
     /// Query source.
+    /// 中文：查询数据源。
     pub source: LinksSource,
     /// Query/parse result.
+    /// 中文：查询与解析结果状态。
     pub status: CheckStatus,
 }
 
 /// Versioned snapshot of AP-role interfaces, separate from capability diagnostics.
+/// 中文：版本化的 AP 角色接口快照报告，与能力诊断报告独立。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LinksReport {
     /// Wire schema version, currently 1.
+    /// 中文：协议版本号，当前为 1。
     pub schema_version: u8,
     /// Verified UID or null when identity was unavailable.
+    /// 中文：已核验的执行器 UID；无法确认时为 null。
     pub executor_uid: Option<u32>,
     /// Overall observation state.
+    /// 中文：整体观测状态。
     pub state: LinksState,
     /// AP-role interface count, not MLO links. Null when the observation failed.
+    /// 中文：AP 角色接口计数（非 MLO 链路数）；观测失败时为 null。
     pub ap_interface_count: Option<usize>,
     /// Independent interface observations from this one snapshot.
+    /// 中文：本次快照中各独立接口的观测记录。
     pub interfaces: Vec<ObservedApInterface>,
     /// AP MLO requires evidence beyond this snapshot and remains unknown.
+    /// 中文：AP MLO 需要超出本快照的直接证据，因此保持未知。
     pub ap_mlo_runtime: MultiLinkRuntime,
     /// HBS requires evidence beyond this snapshot and remains unknown.
+    /// 中文：HBS 需要超出本快照的直接证据，因此保持未知。
     pub hbs_runtime: MultiLinkRuntime,
     /// Identity and driver-query diagnostics.
+    /// 中文：身份与驱动查询诊断明细。
     pub checks: Vec<LinksCheck>,
 }
 

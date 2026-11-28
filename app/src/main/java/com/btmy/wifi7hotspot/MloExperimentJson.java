@@ -10,9 +10,16 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import org.json.JSONTokener;
 
-/** Bounded Android JSON adapter; semantic validation is also exercised by host tests. */
+/**
+ * Bounded Android JSON adapter for MLO experiment reports; semantic validation is shared with host tests.
+ * 中文：用于 MLO 实验报告的有界 Android JSON 适配器，其语义校验同时受主机端测试覆盖。
+ */
 public final class MloExperimentJson {
     private MloExperimentJson() {}
+    /**
+     * Validates strict JSON syntax/nesting and parses a raw payload into {@link MloExperimentReport}.
+     * 中文：校验严格的 JSON 语法与嵌套深度，并将原始载荷解析为 {@link MloExperimentReport}。
+     */
     public static MloExperimentReport parse(String raw) throws JSONException {
         if (raw == null || raw.length() > 32768) throw new JSONException("Invalid experiment response");
         validateNesting(raw);
@@ -76,6 +83,10 @@ public final class MloExperimentJson {
         }
         return value;
     }
+    /**
+     * Reconstructs a bounded, whitelisted JSON export with read-only scope and capture timestamp.
+     * 中文：重构并导出有界白名单的实验报告 JSON 字符串，附加只读范围标识与捕获时间戳。
+     */
     public static String export(MloExperimentReport report, long capturedAtMs) throws JSONException {
         if (capturedAtMs < 0) throw new JSONException("Invalid snapshot time");
         Map<String, Object> values = report.toValues();

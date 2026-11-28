@@ -19,13 +19,22 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 
-/** System always respects disabled OS animations; Reduced removes spatial movement. */
+/**
+ * Accessibility motion preference: [System] respects OS animation scaling; [Reduced] removes spatial motion.
+ * 中文：无障碍动效偏好：[System] 遵循系统动画缩放，[Reduced] 关闭位移/缩放等空间动效。
+ */
 enum class MotionPreference { System, Reduced }
 
+/** Material 3 motion physics preset (`Expressive` springy vs `Standard` utilitarian). 中文：Material 3 动效风格（表现型或标准型）。 */
 enum class MotionStyle { Expressive, Standard }
 
+/** Resolved runtime motion policy combining preference, style, and OS animator scale. 中文：综合偏好、风格与系统动画缩放后的生效动效策略。 */
 internal enum class MotionPolicy { Expressive, Standard, Reduced, Disabled }
 
+/**
+ * Resolves the effective [MotionPolicy] from user preference, style, and OS animation duration scale.
+ * 中文：结合用户偏好、动效风格与系统动画时长倍率解析最终生效的 [MotionPolicy]。
+ */
 internal fun motionPolicy(
     preference: MotionPreference,
     style: MotionStyle,
@@ -53,6 +62,10 @@ private object DisabledScheme : MotionScheme by ReducedScheme {
     override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = snap()
 }
 
+/**
+ * Maps a [MotionPolicy] to its backing Material 3 [MotionScheme].
+ * 中文：将 [MotionPolicy] 映射为对应的 Material 3 [MotionScheme]。
+ */
 internal fun MotionPolicy.scheme(): MotionScheme = when (this) {
     MotionPolicy.Expressive -> MotionScheme.expressive()
     MotionPolicy.Standard -> StandardScheme
@@ -60,9 +73,13 @@ internal fun MotionPolicy.scheme(): MotionScheme = when (this) {
     MotionPolicy.Disabled -> DisabledScheme
 }
 
+/** CompositionLocal carrying the active [MotionPolicy] down the UI tree. 中文：向界面子树传递当前生效动效策略的 CompositionLocal。 */
 internal val LocalMotionPolicy = staticCompositionLocalOf { MotionPolicy.Expressive }
 
-/** Scope dense forms/lists to the official standard scheme without losing accessibility policy. */
+/**
+ * Scopes dense forms or lists to the official standard motion scheme without weakening accessibility policy.
+ * 中文：为表单或列表子树限定使用标准动效方案，同时保留减弱/关闭动效的无障碍约束。
+ */
 @Composable
 fun StandardMotion(content: @Composable () -> Unit) {
     val parent = LocalMotionPolicy.current
@@ -72,8 +89,10 @@ fun StandardMotion(content: @Composable () -> Unit) {
     }
 }
 
-/** Observe only while composed; re-read after registration to avoid a missed-change race.
- * Compose itself honors nonzero OS duration scaling. Preview never queries Android settings.
+/**
+ * Observes `Settings.Global.ANIMATOR_DURATION_SCALE` while composed (re-reads after registration to avoid
+ * races; returns `1f` in IDE preview without querying Android settings).
+ * 中文：在组合期间监听系统全局动画时长倍率（注册后立即复读避免竞态，IDE 预览直接返回 `1f`）。
  */
 @Composable
 internal fun rememberSystemAnimationScale(): Float {

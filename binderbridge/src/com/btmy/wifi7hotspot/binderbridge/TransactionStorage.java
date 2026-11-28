@@ -3,25 +3,43 @@ package com.btmy.wifi7hotspot.binderbridge;
 import java.util.Arrays;
 import java.util.UUID;
 
-/** Root-private journal storage; every operation holds the existing checkpoint lock. */
+/**
+ * Root-private transaction journal storage; every operation holds the shared checkpoint lock.
+ * 中文：Root 私有事务日志存储策略，所有读写与替换操作均受共享检查点独占锁保护。
+ */
 public final class TransactionStorage implements TransactionBackend.Store {
     static final String JOURNAL = CheckpointStorage.DIRECTORY + "/transaction-v1.bin";
     private static final String PENDING_PREFIX = "transaction-v1-";
     private static final String PENDING_PATTERN = PENDING_PREFIX
             + "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.pending";
 
+    /**
+     * Extended private filesystem interface adding same-directory atomic replace for journal updates.
+     * 中文：扩展自 {@link CheckpointStorage.FileSystem}，增加同目录原子替换能力以更新事务日志。
+     */
     public interface FileSystem extends CheckpointStorage.FileSystem {
-        /** Atomic rename within the private directory; the caller holds the shared lock. */
+        /**
+         * Atomically renames {@code from} over {@code to} within the private directory under the shared lock.
+         * 中文：在持有共享锁时于私有目录内将 {@code from} 原子重命名覆盖 {@code to}。
+         */
         void atomicReplace(String from, String to) throws Exception;
     }
 
     private final FileSystem files;
 
+    /**
+     * Creates a transaction journal storage controller backed by the given filesystem adapter.
+     * 中文：使用给定文件系统适配器构造事务日志存储控制器。
+     */
     public TransactionStorage(FileSystem files) {
         if (files == null) throw new IllegalArgumentException("Missing transaction storage");
         this.files = files;
     }
 
+    /**
+     * Acquires the shared checkpoint directory lock and opens a validated journal lease.
+     * 中文：获取共享检查点目录独占锁并返回经目录与锁节点核验的事务日志租约。
+     */
     @Override public TransactionBackend.Lease acquire(boolean create) throws Exception {
         return translate(() -> {
             // Acquire only: the standalone checkpoint's read/publish/discard are never invoked.

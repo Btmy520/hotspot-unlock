@@ -1,4 +1,5 @@
 //! Bounded, read-only framework/driver capability diagnostics.
+//! 中文：有界、只读的 Android 框架与无线驱动能力诊断。
 //!
 //! Every command runs through the privilege executor and `timeout`. Missing
 //! timeout support fails closed. No fallback collects a full `dumpsys` or writes
@@ -22,6 +23,7 @@ const SOFTAP_COMMAND: &str = "cmd wifi get-softap-supported-features";
 const WIFI_COMMAND: &str = "cmd wifi get-wifi-supported-features";
 
 /// Collect capability evidence without changing hotspot/radio configuration.
+/// 中文：在不修改热点与射频配置的前提下采集框架与驱动能力证据。
 ///
 /// Identity is queried first. A failure stops all other queries. Non-root
 /// executors only query public framework features. Commands have a 4-second

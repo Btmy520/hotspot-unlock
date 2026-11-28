@@ -1,10 +1,12 @@
-//! PC 桌面端执行器：经 `adb shell` 远程驱动手机。
+//! Desktop remote executor that drives the Android device over `adb shell`.
+//! 中文：PC 桌面端执行器：经 `adb shell` 远程驱动手机。
 
 use std::process::Command;
 
 use super::{ExecError, Output, PrivilegeExecutor};
 
-/// PC 端 ADB 执行器。
+/// Desktop ADB executor for controlling an Android device remotely via `adb shell`.
+/// 中文：PC 端 ADB 执行器。
 ///
 /// 用途：同一套 `wifi7core` 源码交叉编译为 Windows/Linux 桌面 CLI 后，
 /// 经 USB 或无线 ADB（`手机IP:5555`）驱动手机端操作，
@@ -17,7 +19,8 @@ pub struct AdbExecutor {
 }
 
 impl AdbExecutor {
-    /// 构造执行器。`serial` 为多设备场景下的 `adb -s` 目标。
+    /// Creates an ADB executor targeting an optional `adb -s` device `serial`.
+    /// 中文：构造执行器。`serial` 为多设备场景下的 `adb -s` 目标。
     #[must_use]
     pub fn new(serial: Option<String>) -> Self {
         Self { serial }

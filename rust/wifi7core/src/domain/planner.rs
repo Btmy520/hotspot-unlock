@@ -1,25 +1,28 @@
-//! 【第 2 层 · 领域模型】信道基础规划器（ChannelPlanner 纯函数）。
+//! Pure base channel planner (`ChannelPlanner`) for the domain layer.
 //!
-//! 负责根据 [`RadioProfile`] 计算出基础候选信道集合。
+//! Computes standard candidate channel tables from a [`RadioProfile`], leaving vendor-specific
+//! compliance and hardware filtering to
+//! [`VendorAdapter::refine_channels`](crate::vendor::VendorAdapter::refine_channels).
 //!
-//! # 架构边界（消灭硬伤 3）
-//!
-//! - **规划器职责**：根据物理频段与频宽规范产出**标准基础信道集**（纯函数，零平台依赖）；
-//! - **厂商适配器职责**：调用 [`VendorAdapter::refine_channels`](crate::vendor::VendorAdapter::refine_channels)
-//!   对基础集做合规/硬件过滤（装饰器语义）；
-//! - 厂商 PR 只需关注本厂特定差异，无需重写规划逻辑。
+//! 中文：【第 2 层 · 领域模型】信道基础规划器（`ChannelPlanner` 纯函数）。
+//! 依据 [`RadioProfile`] 输出零平台依赖的标准基础信道集；厂商适配器通过
+//! [`VendorAdapter::refine_channels`](crate::vendor::VendorAdapter::refine_channels)
+//! 做装饰器式过滤，无需重写规划逻辑。
 
 use crate::domain::{Band, RadioProfile, channel};
 
-/// 基础信道规划器。
+/// Pure base channel planner.
+/// 中文：基础信道规划器。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ChannelPlanner;
 
 impl ChannelPlanner {
-    /// 根据配置档案计算基础推荐/合法信道集。
+    /// Computes the standard candidate channel table for the given profile.
     ///
     /// Tables depend on band and width, independently of auto/exact selection.
     /// Platform SAP capabilities narrow this standard plan in the orchestration layer.
+    ///
+    /// 中文：根据配置档案计算基础推荐/合法信道集（按频段与频宽查表，编排层再按设备 SAP 能力收窄）。
     #[must_use]
     pub const fn plan(profile: &RadioProfile) -> &'static [u8] {
         match profile.band {

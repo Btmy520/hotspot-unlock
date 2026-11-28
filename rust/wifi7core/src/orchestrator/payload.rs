@@ -1,4 +1,5 @@
-//! 【第 3 层 · 编排层】与 `binderbridge.dex` 通信的强类型 JSON 协议载荷。
+//! Strongly typed JSON protocol payloads exchanged with `binderbridge.dex` (Layer 3).
+//! 中文：【第 3 层 · 编排层】与 `binderbridge.dex` 通信的强类型 JSON 协议载荷。
 //!
 //! 替代旧 Java 散落的字符串参数与反射调用；
 //! 所有参数由 Rust 侧根据类型系统计算并序列化为单一 JSON 载荷，
@@ -9,49 +10,66 @@ use serde::{Deserialize, Serialize};
 use super::OrchestratorError;
 use crate::domain::{ChannelStrategy, RadioProfile};
 
-/// 传递给 `binderbridge.dex` 的强类型操作请求。
+/// Strongly typed operation request dispatched to `binderbridge.dex`.
+/// 中文：传递给 `binderbridge.dex` 的强类型操作请求。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum BridgeRequest {
-    /// 应用射频配置并拉起全局网络共享热点
+    /// Applies a radio profile and starts tethered hotspot sharing.
+    /// 中文：应用射频配置并拉起全局网络共享热点。
     Apply(ApplyPayload),
-    /// 停止热点服务并释放射频资源
+    /// Stops the hotspot service and releases RF resources.
+    /// 中文：停止热点服务并释放射频资源。
     Stop,
     /// Read the saved auto-shutdown flag without changing configuration.
+    /// 中文：只读查询已保存的热点自动关闭开关，不修改配置。
     IdleTimeoutStatus,
     /// Change the saved flag and optional duration, then independently read both back.
+    /// 中文：修改已保存的自动关闭开关及可选超时时长，并独立回读核验。
     IdleTimeoutSet {
         /// Whether a hotspot with no clients may shut down automatically.
+        /// 中文：无客户端连接时是否允许热点自动关闭。
         enabled: bool,
         /// Optional validated duration; omission preserves the stored value.
+        /// 中文：可选的已校验超时时长（毫秒）；省略时保留原有保存值。
         #[serde(skip_serializing_if = "Option::is_none")]
         timeout_ms: Option<i64>,
     },
     /// Read only one fixed standard HAL stable interface version.
+    /// 中文：仅读取单个固定标准 HAL 稳定接口版本号。
     MloHalStatus {
-        /// Fixed Wi-Fi or hostapd target; no arbitrary service or transaction.
+        /// Fixed Wi-Fi or `hostapd` target; no arbitrary service or transaction.
+        /// 中文：固定的 Wi-Fi 或 `hostapd` HAL 查询目标，不接受任意服务名。
         target: crate::domain::mlo_diagnostics::HalTarget,
     },
     /// Guarded transaction for only the saved idle auto-shutdown flag.
+    /// 中文：仅针对已保存空闲自动关闭开关的受控配置事务。
     ConfigTransaction {
         /// Validated operation.
+        /// 中文：已校验的事务操作类型。
         operation: crate::domain::config_transaction::TransactionOperation,
         /// Present only during preparation.
+        /// 中文：仅在 `prepare` 准备阶段携带的目标自动关闭策略。
         #[serde(skip_serializing_if = "Option::is_none")]
         auto_shutdown: Option<crate::domain::config_transaction::AutoShutdown>,
         /// Present only for apply, restore and discard.
+        /// 中文：仅在 `apply`、`restore` 与 `discard` 阶段携带的事务 ID。
         #[serde(skip_serializing_if = "Option::is_none")]
         transaction_id: Option<crate::domain::config_transaction::TransactionId>,
     },
     /// Save, inspect, compare or discard a private configuration checkpoint.
+    /// 中文：保存、查看、比对或丢弃私有配置检查点。
     MloCheckpoint {
         /// Fixed operation; no file path or configuration is accepted.
+        /// 中文：固定检查点操作类型，不接受外部文件路径或配置内容。
         operation: crate::domain::mlo_checkpoint::CheckpointOperation,
     },
     /// Query usable SAP frequencies with the caller identity. The bridge returns
     /// a frequency array, or `{"unsupported":true}` only for an unavailable API.
+    /// 中文：以调用方身份查询可用 SAP 频点；返回频点数组，仅接口不可用时返回 `{"unsupported":true}`。
     Channels {
         /// `WifiScanner` band mask, including DFS when applicable.
+        /// 中文：`WifiScanner` 频段掩码（适用时包含 DFS 信道）。
         scanner_band: u8,
     },
 }
@@ -60,33 +78,44 @@ const fn default_true() -> bool {
     true
 }
 
-/// 热点启动参数负载。
+/// Serialized hotspot startup configuration payload.
+/// 中文：热点启动参数负载。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApplyPayload {
-    /// 频段代号（AOSP `SoftApConfiguration.BAND_*` 常量，如 2.4G=1, 5G=2, 6G=4）
+    /// Band identifier (AOSP `SoftApConfiguration.BAND_*`: 2.4G=1, 5G=2, 6G=4).
+    /// 中文：频段代号（AOSP `SoftApConfiguration.BAND_*` 常量，如 2.4G=1, 5G=2, 6G=4）。
     pub band: u8,
-    /// 频宽代号（AOSP `SoftApInfo.CHANNEL_BANDWIDTH_*` 常量，如 160M=6, 80M=4）
+    /// Bandwidth identifier (AOSP `SoftApInfo.CHANNEL_BANDWIDTH_*`: 160M=6, 80M=4).
+    /// 中文：频宽代号（AOSP `SoftApInfo.CHANNEL_BANDWIDTH_*` 常量，如 160M=6, 80M=4）。
     pub bandwidth: u8,
-    /// ACS 允许信道集合（空切片表示清除复制配置中残留的 ACS 限制）
+    /// Allowed ACS channel list (empty clears residual ACS limits in copied configs).
+    /// 中文：ACS 允许信道集合（空切片表示清除复制配置中残留的 ACS 限制）。
     pub allowed_acs_channels: Vec<u8>,
-    /// 手动指定信道（`0` 表示 ACS 自动，非 0 则调用 `setChannel`）
+    /// Explicit primary channel (`0` enables ACS; non-zero calls `setChannel`).
+    /// 中文：手动指定信道（`0` 表示 ACS 自动，非 0 则调用 `setChannel`）。
     pub channel: u8,
-    /// 安全加密类型代号（AOSP `SoftApConfiguration.SECURITY_TYPE_*` 常量）
+    /// Security mode identifier (AOSP `SoftApConfiguration.SECURITY_TYPE_*`).
+    /// 中文：安全加密类型代号（AOSP `SoftApConfiguration.SECURITY_TYPE_*` 常量）。
     pub security: u8,
-    /// 是否开启 802.11ax（Wi-Fi 6）
+    /// Whether IEEE 802.11ax (Wi-Fi 6) is enabled.
+    /// 中文：是否开启 802.11ax（Wi-Fi 6）。
     #[serde(default = "default_true")]
     pub wifi6: bool,
-    /// 是否开启 802.11be（Wi-Fi 7）
+    /// Whether IEEE 802.11be (Wi-Fi 7) is enabled.
+    /// 中文：是否开启 802.11be（Wi-Fi 7）。
     pub wifi7: bool,
-    /// 是否隐藏广播 SSID
+    /// Whether SSID broadcast is hidden.
+    /// 中文：是否隐藏广播 SSID。
     #[serde(default)]
     pub hidden_ssid: bool,
-    /// 热点密码；`None` 表示由 Java 侧沿用系统现有密码或默认密码
+    /// Hotspot passphrase; `None` keeps the existing system passphrase or default.
+    /// 中文：热点密码；`None` 表示由 Java 侧沿用系统现有密码或默认密码。
     pub passphrase: Option<String>,
 }
 
 impl ApplyPayload {
-    /// 由经过规划与厂商细化的射频配置档案构建负载。
+    /// Builds a bridge payload from a validated radio profile and refined channel list.
+    /// 中文：由经过规划与厂商细化的射频配置档案构建负载。
     ///
     /// # Errors
     /// 明确主信道被厂商过滤掉时拒绝请求，不能重新扩展为自动选择。

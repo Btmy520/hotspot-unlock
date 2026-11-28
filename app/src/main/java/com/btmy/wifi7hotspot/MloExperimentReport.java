@@ -9,18 +9,40 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Typed, bounded experimental plan. A complete preflight is not activation approval. */
+/**
+ * Typed, bounded experimental MLO plan and preflight report. A complete preflight is not activation approval.
+ * 中文：强类型、有界的实验性 MLO 规划与预检报告；完成预检并不代表已获激活许可。
+ */
 public final class MloExperimentReport {
     private static final String[] STARTUP = {"snapshot_current_hotspot", "create_shared_mld", "add_link_a", "add_link_b",
             "verify_shared_mld_links", "verify_client_negotiation"};
     private static final String[] RECOVERY = {"remove_created_links", "remove_created_mld", "restore_saved_hotspot", "verify_restored_hotspot"};
+    /**
+     * Operation type (plan or preflight), outcome status, and optional error token.
+     * 中文：操作类型（plan 或 preflight）、结果状态及可选的错误标识。
+     */
     public final String operation, status, error;
+    /** Unmodifiable list of the two validated planned 5 GHz links. 中文：两条经过校验的 5 GHz 规划链路的不可变列表。 */
     public final List<Link> links;
+    /**
+     * Read-only preflight probe summary when operation is preflight, else null.
+     * 中文：预检操作对应的只读探测摘要，规划模式下为 null。
+     */
     public final Preflight preflight;
 
+    /**
+     * Validated geometry of one planned 5 GHz link entry.
+     * 中文：单条规划 5 GHz 链路的已校验频谱几何参数。
+     */
     public static final class Link {
+        /** Request link identifier (link_a or link_b). 中文：请求链路标识（link_a 或 link_b）。 */
         public final String requestId;
+        /**
+         * Primary channel number, bandwidth in MHz, and center frequency in MHz.
+         * 中文：主信道号、带宽（MHz）与中心频率（MHz）。
+         */
         public final int channel, width, centerFrequency;
+        /** Ordered 20 MHz subchannels covered by this link. 中文：该链路覆盖的有序 20 MHz 子信道列表。 */
         public final List<Integer> subchannels;
         private Link(Map<?, ?> values, String expectedId) {
             requestId = choice(required(values, "request_id"), expectedId);
@@ -49,8 +71,17 @@ public final class MloExperimentReport {
                     "center_frequency_mhz", centerFrequency, "subchannels", subchannels);
         }
     }
+    /**
+     * Observed nl80211 wiphy MLO capability flags for one wireless PHY.
+     * 中文：单个无线 PHY 的 nl80211 wiphy MLO 能力观测标志。
+     */
     public static final class Phy {
+        /** Unsigned kernel wiphy index. 中文：无符号内核 wiphy 索引。 */
         public final long index;
+        /**
+         * Whether the PHY advertises MLO support, add-link command, and remove-link command.
+         * 中文：指示该 PHY 是否声明支持 MLO、添加链路命令及移除链路命令。
+         */
         public final boolean mloSupport, addLinkCommand, removeLinkCommand;
         private Phy(Map<?, ?> values) {
             index = unsignedIndex(required(values, "index"));
@@ -62,9 +93,19 @@ public final class MloExperimentReport {
             return fields("index", index, "mlo_support", mloSupport, "add_link_command", addLinkCommand, "remove_link_command", removeLinkCommand);
         }
     }
+    /**
+     * Read-only preflight probe results covering wiphy MLO flags and SAP channel availability.
+     * 中文：涵盖 wiphy MLO 能力与 SoftAP 信道可用性的只读预检探测结果。
+     */
     public static final class Preflight {
+        /**
+         * Wiphy query status, SAP query status, and requested-channel membership summary.
+         * 中文：wiphy 查询状态、SAP 查询状态以及请求信道的列表命中摘要。
+         */
         public final String wiphyStatus, sapStatus, requestedChannels;
+        /** Unmodifiable list of observed wireless PHYs. 中文：观测到的无线 PHY 不可变列表。 */
         public final List<Phy> phys;
+        /** Unmodifiable list of 5 GHz channels reported as SAP-capable. 中文：报告支持 SoftAP 的 5 GHz 信道不可变列表。 */
         public final List<Integer> sapChannels;
         private Preflight(Map<?, ?> values, List<Link> links) {
             wiphyStatus = source(required(values, "wiphy_status"));
@@ -132,13 +173,28 @@ public final class MloExperimentReport {
         preflight = "preflight".equals(operation) ? new Preflight(map(rawPreflight), links) : null;
         if ("plan".equals(operation) && rawPreflight != null) throw invalid();
     }
+    /**
+     * Constructs and validates an experiment report from a parsed JSON map.
+     * 中文：从解析后的 JSON 键值映射构建并校验 MLO 实验报告。
+     */
     public static MloExperimentReport fromValues(Map<String, Object> values) { return new MloExperimentReport(values); }
+    /**
+     * Returns whether the operation produced a valid plan or completed preflight.
+     * 中文：返回本次实验操作是否生成有效规划或完成了预检。
+     */
     public boolean successful() { return "planned".equals(status) || "preflight_complete".equals(status); }
+    /**
+     * Returns whether this report matches the requested operation and link parameters.
+     * 中文：判断该报告是否与请求的操作类型及双链路信道/带宽参数匹配。
+     */
     public boolean matches(String expectedOperation, MloExperimentRequest request) {
         return operation.equals(expectedOperation) && (!successful() || (links.get(0).channel == request.channelA
                 && links.get(0).width == request.widthA && links.get(1).channel == request.channelB && links.get(1).width == request.widthB));
     }
-    /** Export a fresh whitelist; raw fields and unknown properties never reach the clipboard. */
+    /**
+     * Exports a fresh whitelisted map so raw fields and unknown properties never reach the clipboard.
+     * 中文：导出全新的白名单字段映射，确保原始字段与未知属性不会流入剪贴板。
+     */
     public Map<String, Object> toValues() {
         Map<String, Object> plan = null;
         if (successful()) {

@@ -1,17 +1,25 @@
-//! # 【蓝图第 1/2 层交互】零 ART 状态查询与强类型解析器（status）
+//! Zero-ART hotspot status query and strongly typed `dumpsys wifi` parser.
 //!
-//! 替代旧 Java 端的裸正则匹配与四条并行 if-else 链（消灭硬伤）；
-//! 直接经由特权执行器查询 `dumpsys wifi` 输出，在原生空间以纯文本扫描完成解析，
-//! 交付零 ART 启动开销（< 5ms）、强类型的 [`HotspotState`]。
+//! Queries `dumpsys wifi` through a privileged executor and parses it via pure text scanning
+//! into a typed [`HotspotState`] with minimal startup overhead (< 5 ms).
+//!
+//! 中文：【蓝图第 1/2 层交互】零 ART 状态查询与强类型解析器（status）。
+//! 替代旧 Java 端的裸正则匹配与四条并行 if-else 链，直接经由特权执行器查询 `dumpsys wifi`，
+//! 在原生空间以纯文本扫描完成解析，交付零 ART 启动开销（< 5ms）的强类型 [`HotspotState`]。
 
 use serde::{Deserialize, Serialize};
 
 use crate::domain::{Band, Bandwidth, Security};
 use crate::exec::{ExecError, PrivilegeExecutor};
 
-/// `dumpsys wifi` 中热点状态与客户端 STA 并发状态查询的组合 shell 命令。
-/// 抓齐 `SoftAP` 配置、实例映射与主 STA 状态（或到达 `HalDeviceManager`/`WifiMetrics` 边界）后立即提前退出，
-/// 避免遍历后续上万行历史日志（实测约 750ms -> 40ms），并安全兼容提前关闭管道产生的 `SIGPIPE` (141)。
+/// Combined shell command that queries `dumpsys wifi` for hotspot and concurrent STA state.
+///
+/// Exits as soon as `SoftAP` configuration, instance map, and primary STA state (or the
+/// `HalDeviceManager`/`WifiMetrics` boundary) are collected, tolerating `SIGPIPE` (141).
+///
+/// 中文：`dumpsys wifi` 中热点状态与客户端 STA 并发状态查询的组合 shell 命令。
+/// 抓齐 `SoftAP` 配置、实例映射与主 STA 状态（或到达 `HalDeviceManager`/`WifiMetrics` 边界）
+/// 后立即提前退出，避免遍历后续上万行历史日志（实测约 750ms -> 40ms），并安全兼容 `SIGPIPE` (141)。
 pub const DUMPSYS_STATUS_CMD: &str = r#"set -o pipefail; { dumpsys wifi | awk '
 /mCurrentSoftApConfiguration/ && !config_seen { config_seen=1; config=1 }
 config && /mCurrentSoftApCapability/ { config=0; config_done=1 }
@@ -22,57 +30,79 @@ config_done && map_seen && sta_seen { exit }
 map_seen && /^(Dump of HalDeviceManager:|WifiMetrics:)/ { exit }
 '; rc=$?; [ "$rc" -eq 0 ] || [ "$rc" -eq 141 ]; }"#;
 
-/// 当前热点运行状态强类型数据载体。
+/// Strongly typed runtime snapshot of the current hotspot state.
+/// 中文：当前热点运行状态强类型数据载体。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 // Preserve existing JSON boolean fields while separating request intent and report evidence.
 #[allow(clippy::struct_excessive_bools)]
 pub struct HotspotState {
-    /// 热点是否处于运行中
+    /// Whether the hotspot is currently running.
+    /// 中文：热点是否处于运行中。
     pub is_running: bool,
-    /// 热点广播 SSID
+    /// Broadcast hotspot SSID.
+    /// 中文：热点广播 SSID。
     pub ssid: String,
-    /// 是否隐藏广播 SSID (Hidden SSID)
+    /// Whether SSID broadcast is hidden.
+    /// 中文：是否隐藏广播 SSID (Hidden SSID)。
     #[serde(default)]
     pub is_hidden: bool,
-    /// 当前工作频段（`"2.4g" / "5g" / "6g"`）
+    /// Active operating band (`"2.4g"`, `"5g"`, or `"6g"`).
+    /// 中文：当前工作频段（`"2.4g" / "5g" / "6g"`）。
     pub band: Option<Band>,
-    /// 信道频宽档位 (MHz，如 160, 80, 40, 20)
+    /// Channel bandwidth in MHz (for example 160, 80, 40, or 20).
+    /// 中文：信道频宽档位 (MHz，如 160、80、40、20)。
     pub bandwidth_mhz: Option<u16>,
-    /// AOSP 内部频宽常量 ID（如 160M=6, 80M=4）
+    /// AOSP internal bandwidth constant ID (for example 160 MHz = 6, 80 MHz = 4).
+    /// 中文：AOSP 内部频宽常量 ID（如 160M=6, 80M=4）。
     pub bandwidth_id: Option<u8>,
-    /// 射频工作频率 (MHz)
+    /// Operating RF frequency in MHz.
+    /// 中文：射频工作频率 (MHz)。
     pub frequency: u32,
-    /// 当前主信道号
+    /// Active primary channel number.
+    /// 中文：当前主信道号。
     pub channel: u8,
-    /// 安全加密模式
+    /// Security authentication mode.
+    /// 中文：安全加密模式。
     pub security: Option<Security>,
     /// Framework `SoftApInfo` protocol report; not client negotiation or air capture.
+    /// 中文：框架 `SoftApInfo` 上报的协议标准，非客户端实际协商或空口抓包结果。
     pub reported_standard: Option<u8>,
     /// Configuration intent for 802.11ax, kept separate from the runtime protocol report.
+    /// 中文：802.11ax 配置请求意图，与运行时协议报告分离保存。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wifi6_requested: Option<bool>,
-    /// Configuration intent, kept separate from the runtime protocol report.
+    /// Configuration intent for 802.11be, kept separate from the runtime protocol report.
+    /// 中文：802.11be 配置请求意图，与运行时协议报告分离保存。
     pub wifi7_requested: bool,
     /// Number of AP instances observed in the current runtime snapshot.
+    /// 中文：当前运行时快照中观测到的 AP 实例数量。
     pub ap_instance_count: usize,
     /// Whether `phy_rate_mbps` is a theoretical 2x2 estimate (never measured throughput).
+    /// 中文：标识 `phy_rate_mbps` 为理论 2x2 估算值（而非实测吞吐量）。
     pub phy_rate_is_estimate: bool,
-    /// 是否由 `SoftApInfo` 报告 Wi-Fi 7 (802.11be)
+    /// Whether `SoftApInfo` reports Wi-Fi 7 (802.11be).
+    /// 中文：是否由 `SoftApInfo` 报告 Wi-Fi 7 (802.11be)。
     pub wifi7: bool,
-    /// 是否开启 Wi-Fi 6 (802.11ax)
+    /// Whether `SoftApInfo` reports Wi-Fi 6 (802.11ax) or newer.
+    /// 中文：是否开启 Wi-Fi 6 (802.11ax)。
     pub wifi6: bool,
-    /// 理论最大物理层协商速率 (Mbps)
+    /// Theoretical maximum 2x2 PHY rate estimate in Mbps.
+    /// 中文：理论最大物理层协商速率 (Mbps)。
     pub phy_rate_mbps: u16,
-    /// 手机 Wi-Fi 客户端 (`wlan0` STA) 当前是否已连接路由器（用于识别 STA+AP 并发限宽）
+    /// Whether the phone Wi-Fi client (`wlan0` STA) is connected to an upstream router.
+    /// 中文：手机 Wi-Fi 客户端（`wlan0` STA）是否已连接路由器（用于识别 STA+AP 并发限宽）。
     #[serde(default)]
     pub sta_connected: bool,
-    /// 已连接 STA 的工作频率 (MHz)，未连接时省略（不采集/暴露 STA SSID）
+    /// Connected STA operating frequency in MHz, omitted when disconnected (never exposes STA SSID).
+    /// 中文：已连接 STA 的工作频率 (MHz)，未连接时省略（不采集/暴露 STA SSID）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sta_frequency: Option<u32>,
-    /// Root 下从活跃 `hostapd_<iface>.conf` 直接读回的 `ieee80211be` 开关（ADB/不可读时省略）
+    /// `ieee80211be` flag read from active `hostapd_<iface>.conf` under Root (omitted if unreadable).
+    /// 中文：Root 下从活跃 `hostapd_<iface>.conf` 读回的 `ieee80211be` 开关（不可读时省略）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hostapd_11be_enabled: Option<bool>,
-    /// 内部标记：`mCurrentSoftApConfiguration` 明确打印了 `Ieee80211beEnabled = false`
+    /// Marker set when `mCurrentSoftApConfiguration` explicitly prints `Ieee80211beEnabled = false`.
+    /// 中文：内部标记：`mCurrentSoftApConfiguration` 明确打印了 `Ieee80211beEnabled = false`。
     #[serde(skip)]
     pub wifi7_explicitly_disabled: bool,
 }
@@ -177,10 +207,12 @@ fn probe_hostapd_11be(iface: &str, executor: &dyn PrivilegeExecutor) -> Option<b
 }
 
 impl HotspotState {
-    /// 经由特权执行器执行 `dumpsys wifi` 并解析出强类型热点状态。
+    /// Executes `dumpsys wifi` via the privileged executor and parses a typed hotspot state.
+    /// 中文：经由特权执行器执行 `dumpsys wifi` 并解析出强类型热点状态。
     ///
     /// # Errors
-    /// 进程无法启动或 IO 异常时抛出 [`ExecError`]。
+    /// Returns [`ExecError`] if the command fails to launch, exits non-zero, or encounters I/O errors.
+    /// 中文：进程无法启动、返回非零状态或发生 I/O 异常时抛出 [`ExecError`]。
     pub fn query(executor: &dyn PrivilegeExecutor) -> Result<Self, ExecError> {
         let out = executor.exec_checked(DUMPSYS_STATUS_CMD)?;
         let mut state = Self::parse(&out.stdout);
@@ -192,7 +224,8 @@ impl HotspotState {
         Ok(state)
     }
 
-    /// 纯函数：扫描 `dumpsys wifi` 文本构建状态对象。
+    /// Pure parser that scans `dumpsys wifi` output into a [`HotspotState`].
+    /// 中文：纯函数：扫描 `dumpsys wifi` 文本构建状态对象。
     #[must_use]
     pub fn parse(raw: &str) -> Self {
         let is_running = raw.contains("SoftApInfo{") && (raw.contains("frequency=") || raw.contains("wlan"));
@@ -298,10 +331,12 @@ impl HotspotState {
         }
     }
 
-    /// 转换为格式化 JSON 字符串。
+    /// Serializes this hotspot state as pretty-printed JSON.
+    /// 中文：转换为格式化 JSON 字符串。
     ///
     /// # Errors
-    /// 当 JSON 序列化失败时返回 [`serde_json::Error`]。
+    /// Returns [`serde_json::Error`] if JSON serialization fails.
+    /// 中文：当 JSON 序列化失败时返回 [`serde_json::Error`]。
     pub fn to_json(&self) -> Result<String, serde_json::Error> {
         serde_json::to_string_pretty(self)
     }

@@ -50,9 +50,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
-/** Circular start/stop action button beside FloatingDock.
- * Morphs from MaterialShapes.Circle (stopped) into Google Clock's rotating 12-scallop
- * MaterialShapes.Cookie12Sided (running) in Draw phase (0 recompositions/frame, 0 concave clipPath).
+/**
+ * Circular hotspot start/stop action button paired with `FloatingDock` or `ArcFloatingDock`.
+ * Morphs from `MaterialShapes.Circle` (stopped) into a rotating 12-scallop `MaterialShapes.Cookie12Sided`
+ * (active) strictly in the Draw phase (0 recompositions/frame, 0 concave `clipPath`).
+ * 中文：与导航栏配套的圆形热点启停主按钮，在绘制阶段将圆形平滑变形为持续旋转的 12 瓣曲奇形（零重组、无凹多边形裁剪）。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

@@ -1,4 +1,5 @@
-//! 【第 3 层 · 编排层】停止热点并释放射频资源用例（StopHotspotUseCase）。
+//! Hotspot shutdown and RF resource release use case (`StopHotspotUseCase`, Layer 3).
+//! 中文：【第 3 层 · 编排层】停止热点并释放射频资源用例（`StopHotspotUseCase`）。
 
 use crate::exec::PrivilegeExecutor;
 use crate::orchestrator::apply::DEFAULT_BRIDGE_PATH;
@@ -6,7 +7,8 @@ use crate::orchestrator::bridge::{bridge_command, check_bridge_output};
 use crate::orchestrator::error::OrchestratorError;
 use crate::orchestrator::payload::BridgeRequest;
 
-/// 停止热点用例。
+/// Use case that stops the active Android hotspot via `binderbridge.dex`.
+/// 中文：停止热点用例。
 #[derive(Debug, Clone)]
 pub struct StopHotspotUseCase {
     bridge_path: String,
@@ -19,7 +21,8 @@ impl Default for StopHotspotUseCase {
 }
 
 impl StopHotspotUseCase {
-    /// 构造用例。`bridge_path` 为目标设备上 `binderbridge.dex` 的绝对路径。
+    /// Constructs the use case with the absolute on-device path to `binderbridge.dex`.
+    /// 中文：构造用例。`bridge_path` 为目标设备上 `binderbridge.dex` 的绝对路径。
     #[must_use]
     pub fn new(bridge_path: impl Into<String>) -> Self {
         Self {
@@ -27,7 +30,8 @@ impl StopHotspotUseCase {
         }
     }
 
-    /// 执行停止热点流程。
+    /// Executes the hotspot stop flow and verifies the bridge response.
+    /// 中文：执行停止热点流程。
     ///
     /// # Errors
     /// 当执行特权命令抛出 IO 错误时返回 [`OrchestratorError`]。

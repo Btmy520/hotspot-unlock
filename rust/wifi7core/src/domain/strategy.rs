@@ -1,6 +1,10 @@
-//! 【第 2 层 · 领域模型】ACS 信道策略纯函数推导（规划器模式）。
+//! Pure ACS channel strategy derivation for the domain layer.
 //!
-//! 取代旧 `HotspotEngine.applyAndStartHotspot` 中约 40 行的策略选择分支链：
+//! Replaces the legacy 40-line branching chain in `HotspotEngine.applyAndStartHotspot` with
+//! an exhaustive, deterministic truth table.
+//!
+//! 中文：【第 2 层 · 领域模型】ACS 信道策略纯函数推导（规划器模式），取代旧
+//! `HotspotEngine.applyAndStartHotspot` 中约 40 行策略分支链，使真值表可完整单测穷举。
 //!
 //! ```java
 //! // 旧代码（已消灭）:
@@ -9,40 +13,41 @@
 //! else if (channel > 0) { ... }
 //! else { ... }
 //! ```
-//!
-//! 推导为**纯函数**：相同输入永远得到相同策略，真值表可完整单测穷举。
 
 use crate::domain::{Band, Bandwidth, channel};
 
-/// ACS 信道约束策略。
-///
-/// 每个变体显式命名一种射频行为语义，调用方（编排层）按变体分发执行，
-/// 不再散落隐式分支。
+/// ACS channel-constraint strategy dispatched by the orchestration layer.
+/// 中文：ACS 信道约束策略；每个变体显式命名射频行为语义，供编排层按变体分发执行。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChannelStrategy {
     /// ACS across complete standard 160 MHz blocks.
+    /// 中文：在完整标准 160 MHz 信道块内执行自动选频 (ACS)。
     Acs160M,
-    /// 保持 ACS 与 160 MHz，要求一个明确主信道；下发前需经过候选集校验。
+    /// Keep ACS and 160 MHz with an explicit primary validated against candidates before apply.
+    /// 中文：保持 ACS 与 160 MHz，要求一个明确主信道；下发前需经过候选集校验。
     Acs160MPrimary(u8),
     /// An explicit primary in an 80 MHz block.
+    /// 中文：在 80 MHz 信道块内指定明确主信道。
     Acs80MPrimary(u8),
     /// Automatic selection across all supported 80 MHz blocks.
+    /// 中文：在所有受支持的 80 MHz 信道块内自动选频。
     Acs80M,
-    /// 手动锁定信道。
-    ///
-    /// 某些固件会在手动路径降低频宽，因此启动后必须核对实际结果。
+    /// Manual channel lock; verify actual bandwidth after startup as some firmware narrows it.
+    /// 中文：手动锁定信道（部分固件在手动路径可能降低频宽，启动后须核对实际结果）。
     Manual(u8),
-    /// 不施加任何约束，hostapd 全自适应选频。
+    /// Unconstrained automatic channel selection by hostapd.
+    /// 中文：不施加任何约束，由 hostapd 全自适应选频。
     Auto,
 }
 
 impl ChannelStrategy {
-    /// 由 `(频段, 频宽, 偏好信道)` 唯一推导策略。
+    /// Deterministically derives a strategy from `(band, bw, preferred)`.
     ///
-    /// 明确主信道与自动选择分开表示，防止后续组装时丢弃用户选择；
-    /// 非法组合（如 2.4G + 160M）由
-    /// [`RadioProfile::validate`](crate::domain::RadioProfile::validate)
-    /// 在上游拦截，不会到达本函数。
+    /// Invalid combinations (such as 2.4 GHz + 160 MHz) are rejected upstream by
+    /// [`RadioProfile::validate`](crate::domain::RadioProfile::validate).
+    ///
+    /// 中文：由 `(频段, 频宽, 偏好信道)` 唯一推导策略，显式区分指定主信道与自动选择；
+    /// 非法组合由 [`RadioProfile::validate`](crate::domain::RadioProfile::validate) 拦截。
     #[must_use]
     pub const fn resolve(band: Band, bw: Bandwidth, preferred: Option<u8>) -> Self {
         match (band, bw) {
@@ -64,10 +69,13 @@ impl ChannelStrategy {
         }
     }
 
-    /// 该策略的基础 ACS 候选集；明确主信道在厂商过滤后收窄为单元素。
+    /// Returns the static base ACS candidate list from [`channel`] (empty for `Manual` / `Auto`).
     ///
-    /// `Manual` / `Auto` 返回空切片（不添加候选限制；桥接层会清除旧限制）。
-    /// 返回值零堆分配，直接引用 [`channel`] 模块的静态表。
+    /// Explicit primary strategies narrow to a single channel after vendor filtering; `Manual`
+    /// and `Auto` return `&[]` so the bridge clears prior constraints.
+    ///
+    /// 中文：返回该策略的基础 ACS 候选集（零堆分配，引用 [`channel`] 静态表）；
+    /// 明确主信道在厂商过滤后收窄为单元素，`Manual` / `Auto` 返回空切片。
     #[must_use]
     pub const fn acs_channels(self) -> &'static [u8] {
         match self {
@@ -77,9 +85,8 @@ impl ChannelStrategy {
         }
     }
 
-    /// 是否需要保持 ACS 开启（`enableAcs = true`）。
-    ///
-    /// 编排层据此决定调用 `setBand` 还是 `setChannel`。
+    /// Reports whether ACS must remain enabled (`enableAcs = true`), guiding `setBand` vs `setChannel`.
+    /// 中文：是否需要保持 ACS 开启（`enableAcs = true`），编排层据此决定 `setBand` 或 `setChannel`。
     #[must_use]
     pub const fn uses_acs(self) -> bool {
         !matches!(self, Self::Manual(_) | Self::Auto)

@@ -23,8 +23,16 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Android syscall adapter. Fixed storage policy is enforced by CheckpointStorage. */
+/**
+ * Android syscall adapter for private checkpoint and transaction storage.
+ * Fixed storage policies are enforced by {@link CheckpointStorage} and {@link TransactionStorage}.
+ * 中文：私有检查点与事务存储的 Android 系统调用适配器，路径与权限策略由上层存储类强制执行。
+ */
 public final class CheckpointAndroidFiles implements TransactionStorage.FileSystem {
+    /**
+     * Queries file metadata using {@code lstat} without following symlinks; returns {@code null} if missing.
+     * 中文：按 {@code lstat} 语义获取路径元数据且不跟随符号链接，路径不存在时返回 {@code null}。
+     */
     @Override public CheckpointStorage.Metadata metadata(String path) throws Exception {
         try { return metadata(Os.lstat(path)); }
         catch (ErrnoException failure) {
@@ -33,6 +41,10 @@ public final class CheckpointAndroidFiles implements TransactionStorage.FileSyst
         }
     }
 
+    /**
+     * Creates a root-private directory with mode {@code 0700}; returns {@code false} if it already exists.
+     * 中文：以 {@code 0700} 权限创建私有目录，目录已存在时返回 {@code false}。
+     */
     @Override public boolean makePrivateDirectory(String path) throws Exception {
         try { Os.mkdir(path, 0700); return true; }
         catch (ErrnoException failure) {
@@ -41,6 +53,10 @@ public final class CheckpointAndroidFiles implements TransactionStorage.FileSyst
         }
     }
 
+    /**
+     * Opens a file with {@code O_NOFOLLOW}, {@code O_CLOEXEC}, and {@code O_NONBLOCK} using mode {@code 0600}.
+     * 中文：使用 {@code O_NOFOLLOW}、{@code O_CLOEXEC} 与 {@code O_NONBLOCK} 按 {@code 0600} 权限打开文件。
+     */
     @Override public CheckpointStorage.Handle open(String path, CheckpointStorage.OpenMode mode) throws Exception {
         int flags = OsConstants.O_NOFOLLOW | OsConstants.O_CLOEXEC | OsConstants.O_NONBLOCK;
         if (mode == CheckpointStorage.OpenMode.READ) flags |= OsConstants.O_RDONLY;
@@ -59,6 +75,10 @@ public final class CheckpointAndroidFiles implements TransactionStorage.FileSyst
         }
     }
 
+    /**
+     * Creates a hard link to publish a new file without replacing an existing destination.
+     * 中文：通过硬链接原子发布新文件，目标路径已存在时抛出冲突异常且绝不覆盖。
+     */
     @Override public void linkNew(String from, String to) throws Exception {
         try { Os.link(from, to); }
         catch (ErrnoException failure) {
@@ -67,16 +87,27 @@ public final class CheckpointAndroidFiles implements TransactionStorage.FileSyst
         }
     }
 
-    /** Transaction updates use same-directory atomic rename while the shared lock is held. */
+    /**
+     * Atomically replaces the target file via same-directory {@code rename} while holding the shared lock.
+     * 中文：在持有共享锁的前提下通过同目录 {@code rename} 原子替换事务文件。
+     */
     @Override public void atomicReplace(String from, String to) throws Exception {
         try { Os.rename(from, to); }
         catch (ErrnoException failure) { throw translate(failure); }
     }
 
+    /**
+     * Removes the directory entry at the given path.
+     * 中文：删除指定路径对应的目录项。
+     */
     @Override public void unlink(String path) throws Exception {
         try { Os.remove(path); } catch (ErrnoException failure) { throw translate(failure); }
     }
 
+    /**
+     * Verifies directory identity against {@code lstat} and flushes directory metadata with {@code fsync}.
+     * 中文：核对打开描述符与 {@code lstat} 指向同一目录后执行 {@code fsync} 刷盘。
+     */
     @Override public void syncDirectory(String path) throws Exception {
         FileDescriptor descriptor = null;
         try {
@@ -93,6 +124,10 @@ public final class CheckpointAndroidFiles implements TransactionStorage.FileSyst
         }
     }
 
+    /**
+     * Lists up to 128 entry names in a directory, failing closed instead of silently truncating.
+     * 中文：列举目录内最多 128 个条目名称，超出上限时直接报错而不静默截断。
+     */
     @Override public List<String> entryNames(String path) throws Exception {
         List<String> names = new ArrayList<>();
         try (DirectoryStream<Path> entries = Files.newDirectoryStream(Paths.get(path))) {
@@ -104,7 +139,10 @@ public final class CheckpointAndroidFiles implements TransactionStorage.FileSyst
         return names;
     }
 
-    /** Kernel boot identifier is bounded and validated before it enters the private format. */
+    /**
+     * Reads and validates the kernel boot UUID before it enters the private record format.
+     * 中文：有界读取并校验内核启动 UUID，确保其合法后再写入私有持久化格式。
+     */
     public static String bootId() throws Exception {
         byte[] bytes = new byte[38];
         try (FileInputStream stream = new FileInputStream("/proc/sys/kernel/random/boot_id")) {

@@ -5,16 +5,19 @@ import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftPolicy
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftState
 import com.btmy.wifi7hotspot.ui.screens.profiles.WifiGeneration
 
-/** Root-only Multi-Band Concurrent AP orchestrator (`2.4G+5G`, `2.4G+6G`, `5G+6G`).
- *
- * Brings up two simultaneous independent AP vdevs (`swlan0` `192.168.60.1/24` + `swlan1`
- * `192.168.61.1/24`, `mld_ap=0`) inside a dedicated `/data/vendor/wifi/hostapd/hu_mb` session,
- * without touching Linux L2 bridge `rx_handler` (`cfg80211_change_iface -EBUSY` / EAPOL hijack).
- * Both links share the exact same SSID & passphrase, run unicast DHCP + permanent ARP via
- * `wifi7core dhcp-server`, and forward LAN-to-LAN + NAT (`192.168.60.0/23`) at kernel wire speed.
+/**
+ * Root-only Multi-Band Concurrent AP orchestrator (`2.4G+5G`, `2.4G+6G`, `5G+6G`), fail-closed behind [ENABLED].
+ * Brings up two routed AP vdevs (`swlan0` `192.168.60.1/24` + `swlan1` `192.168.61.1/24`, `mld_ap=0`) inside a
+ * restricted `/data/vendor/wifi/hostapd/hu_mb` session (`[S1]`, `[S2]`, `[S5]`, `[S7]`), avoiding Linux bridge
+ * `rx_handler` EAPOL hijacks while running `wifi7core dhcp-server` and NAT forwarding across `192.168.60.0/23`.
+ * 中文：Root 专属双频并发热点编排器（受 [ENABLED] 门禁失败即闭合保护），以双独立路由子网与 `hostapd`
+ * 会话替代桥接，严格遵循特权校验、最小权限隔离与失败对称回滚红线（`[S1]`/`[S2]`/`[S5]`/`[S7]`）。
  */
 internal object MultiBandHotspotHelper {
-    /** Master runtime gate synchronized with [RadioDraftPolicy.MULTI_RADIO_FEATURE_ENABLED]. */
+    /**
+     * Master fail-closed runtime gate synchronized with [RadioDraftPolicy.MULTI_RADIO_FEATURE_ENABLED] (`[S5]`).
+     * 中文：与 [RadioDraftPolicy.MULTI_RADIO_FEATURE_ENABLED] 同步的双频并发总开关（关闭时硬阻断，`[S5]`）。
+     */
     const val ENABLED: Boolean = RadioDraftPolicy.MULTI_RADIO_FEATURE_ENABLED
 
     private const val PRIMARY_IFACE = "swlan0"
@@ -27,6 +30,10 @@ internal object MultiBandHotspotHelper {
     private const val RT_DIR = "/dev/hu6g_rt"
     private const val ENV_FILE = "$RT_DIR/multiband.env"
 
+    /**
+     * Computed IEEE 802.11ax/be 6 GHz operating class and HE/EHT center frequency segment indices.
+     * 中文：6 GHz 频段对应的 IEEE 802.11 工作类别及 HE/EHT 中心频点段索引参数。
+     */
     internal data class Layout6G(
         val opClass: Int,
         val heOperChwidth: Int,
@@ -35,6 +42,10 @@ internal object MultiBandHotspotHelper {
         val ehtCenterSeg0: Int,
     )
 
+    /**
+     * Computed 5 GHz `hostapd` HT40 direction, VHT/HE/EHT channel width, center segment, and DFS flag.
+     * 中文：5 GHz 频段 `hostapd` 配置所需的 HT40 方向、操作频宽、中心频点段索引及 DFS 标志。
+     */
     internal data class Layout5G(
         val htCapabLine: String,
         val operChwidth: Int,
@@ -42,6 +53,10 @@ internal object MultiBandHotspotHelper {
         val needsDfs: Boolean,
     )
 
+    /**
+     * Computes 6 GHz `op_class` and HE/EHT `centr_freq_seg0_idx` parameters for [primary] and [widthMhz].
+     * 中文：按 6 GHz 主信道与目标频宽计算 IEEE 802.11 工作类别及 HE/EHT 中心频点索引。
+     */
     internal fun layout6g(primary: Int, widthMhz: Int): Layout6G = when {
         widthMhz <= 20 -> Layout6G(
             opClass = if (primary == 2) 136 else 131,
@@ -78,6 +93,10 @@ internal object MultiBandHotspotHelper {
 
     private val HT40_PLUS_5G = setOf(36, 44, 52, 60, 100, 108, 116, 124, 132, 140, 149, 157)
 
+    /**
+     * Computes 5 GHz HT40/VHT/HE/EHT channel layout and DFS requirement for [primary] and [widthMhz].
+     * 中文：按 5 GHz 主信道与目标频宽计算 HT40/VHT/HE/EHT 中心频点与 DFS 雷达检测需求。
+     */
     internal fun layout5g(primary: Int, widthMhz: Int): Layout5G {
         val htCapabLine = when {
             widthMhz <= 20 || primary == 165 -> ""
@@ -106,6 +125,10 @@ internal object MultiBandHotspotHelper {
         return Layout5G(htCapabLine, operChwidth, centerSeg0, needsDfs)
     }
 
+    /**
+     * Resolves a concrete primary channel for [draft], replacing Auto (0) with a verified per-band default.
+     * 中文：解析草稿的实际主信道编号，在自动信道或非法值时回退到各频段默认安全主信道。
+     */
     internal fun resolvePrimaryChannel(draft: RadioDraftState): Int {
         val valid = RadioConfig.getDefaultChannels(draft.band, draft.bandwidthMhz)
         if (draft.primaryChannel > 0 && draft.primaryChannel in valid) {
@@ -275,7 +298,11 @@ internal object MultiBandHotspotHelper {
         RadioConfig.Band.BAND_6G -> "[ \"${'$'}$varName\" -ge 5935 ] && [ \"${'$'}$varName\" -le 7125 ]"
     }
 
-    /** Idempotent teardown snippet for any active Multi-Band concurrent AP session. */
+    /**
+     * Idempotent symmetric teardown snippet for any active multi-band AP session (`[S7]`):
+     * stops `hostapd`, `dhcp-server`, and forwarding daemon, deletes `swlan0`/`swlan1`, rules, and wake lock.
+     * 中文：幂等的多频并发热点对称清理片段，彻底回收虚拟接口、进程、路由规则、会话目录与唤醒锁（`[S7]`）。
+     */
     fun buildStopSnippet(): String = """
         if [ -e /sys/class/net/$COMPANION_IFACE ] || [ -d "$SESSION_DIR" ] || [ -f "$ENV_FILE" ] || [ -e /sys/class/net/hu_br0 ]; then
           /vendor/bin/hostapd_cli -p "$SESSION_DIR" -i global raw REMOVE $COMPANION_IFACE 2>/dev/null || true
@@ -305,11 +332,19 @@ internal object MultiBandHotspotHelper {
         fi
     """.trimIndent()
 
+    /**
+     * Prepends [buildStopSnippet] to [coreStopCommand] when [ENABLED] is true (`[S5]`, `[S7]`).
+     * 中文：功能开关启用时在核心停止命令前附加双频会话清理片段，关闭时原样透传（`[S5]`、`[S7]`）。
+     */
     fun wrapStopCommand(coreStopCommand: String): String =
         if (!ENABLED) coreStopCommand else "{ ${buildStopSnippet()}; }; $coreStopCommand"
 
-    /** Builds the Root shell script to launch the selected Dual-Band Concurrent Hotspot scheme.
-     * Disabled at runtime while [ENABLED] is `false` (unless [allowWhenDisabledForTest] is set in unit tests).
+    /**
+     * Builds the Root POSIX shell script to launch a dual-band concurrent hotspot (`[S1]`..`[S7]`).
+     * Fail-closed while [ENABLED] is `false` (unless [allowWhenDisabledForTest] is set in unit tests);
+     * enforces UID 0, `0700`/`0600` isolation, 6 GHz WPA3-SAE+PMF, real frequency verification, and rollback.
+     * 中文：构建双频并发热点 Root 启动脚本（`[S1]`–`[S7]`），受 [ENABLED] 失败闭合保护，并强制 UID 0 校验、
+     * 最小权限隔离、6 GHz WPA3-SAE+PMF 加密、实测频点核验与中途失败自动回滚。
      */
     fun buildStartCommand(
         draft: RadioDraftState,
@@ -762,7 +797,10 @@ internal object MultiBandHotspotHelper {
             .joinToString("\n")
     }
 
-    /** Wraps `wifi7core status --json` so active Dual-Band Concurrent AP sessions report full live RF telemetry. */
+    /**
+     * Wraps [coreStatusCommand] so active dual-band sessions emit live `iw dev` RF telemetry JSON (`[S6]`).
+     * 中文：包装 `wifi7core status --json`，在双频并发会话活跃时以 `iw dev` 实测双链路参数回读状态（`[S6]`）。
+     */
     fun buildStatusCommand(
         coreStatusCommand: String,
         allowWhenDisabledForTest: Boolean = false,

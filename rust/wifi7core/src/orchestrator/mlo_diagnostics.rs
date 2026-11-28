@@ -1,4 +1,5 @@
 //! Independent bounded Root reads for AP MLO prerequisites and AP interfaces.
+//! 中文：独立的 Root 有界只读查询，用于检查 AP MLO 前置条件与 AP 接口快照。
 
 use crate::domain::capabilities::CapabilityState;
 use crate::domain::links::{LinksState, parse_ap_interfaces};
@@ -17,6 +18,7 @@ const RESOURCES_COMMAND: &str = "cmd wifi get-overlay-config-values";
 const IW_COMMAND: &str = "iw dev";
 
 /// Read current AP MLO prerequisites without changing radio or system settings.
+/// 中文：只读采集当前设备 AP MLO 前置条件与接口状态，不修改任何射频或系统配置。
 ///
 /// A bounded identity query runs first. Only verified UID 0 permits five further
 /// independent reads: hotspot feature gate, resource cache, two fixed HAL version

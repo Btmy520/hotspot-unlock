@@ -1,8 +1,9 @@
 //! `ColorOS` wide-channel correction after firmware ACS selection.
+//! 中文：`ColorOS` 固件 ACS 选信道后的宽频宽信道修正。
 //!
 //! PHY120's HAL replaces caller ACS ranges with `oplus.softap.band` ranges.
 //! A fixed-channel startup also loses the requested wide bandwidth. Start with
-//! ACS, then use hostapd CSA with an explicit center and secondary offset.
+//! ACS, then use `hostapd` CSA with an explicit center and secondary offset.
 
 use std::io::Write;
 use std::time::{Duration, Instant};

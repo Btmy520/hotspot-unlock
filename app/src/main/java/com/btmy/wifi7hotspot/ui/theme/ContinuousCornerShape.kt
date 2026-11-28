@@ -10,10 +10,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.min
 import kotlin.math.pow
 
-/** Independently constructed squircle-style corners, not Apple's proprietary contour.
- * Two cubic segments per corner meet with matching first and second derivatives.
- * Each end has zero curvature, joining the straight edges with geometric G2 continuity.
- * The extent is the corner footprint, not a circular arc radius.
+/**
+ * Independently constructed G2-continuous squircle-style corner shape (not Apple's proprietary contour).
+ * Two cubic Bézier segments per corner meet with matching first/second derivatives and zero endpoint
+ * curvature, joining straight edges smoothly; [extent] is the corner footprint rather than arc radius.
+ * 中文：独立构建的 G2 曲率连续超椭圆圆角形状；每个转角由两段三次贝塞尔平滑衔接直线边，
+ * 参数 `extent` 表示转角占宽而非传统圆弧半径。
  */
 class ContinuousCornerShape private constructor(
     topStart: CornerSize,
@@ -88,7 +90,10 @@ class ContinuousCornerShape private constructor(
     }
 }
 
+/** 2D coordinate used by continuous-corner Bézier geometry. 中文：连续圆角贝塞尔几何使用的二维坐标点。 */
 internal data class CornerPoint(val x: Float, val y: Float)
+
+/** Single cubic Bézier segment of a continuous corner. 中文：构成连续圆角的单段三次贝塞尔曲线。 */
 internal data class CornerSegment(
     val start: CornerPoint,
     val control1: CornerPoint,
@@ -96,8 +101,10 @@ internal data class CornerSegment(
     val end: CornerPoint,
 )
 
-/** The diagonal point follows the fourth-order superellipse; cubics are a smooth approximation.
- * The 4m/2m controls enforce C2 at the middle and zero endpoint curvature.
+/**
+ * Generates the two cubic Bézier segments approximating one fourth-order superellipse corner.
+ * The `4m` / `2m` control points enforce C2 continuity at the diagonal midpoint and zero endpoint curvature.
+ * 中文：生成逼近四阶超椭圆转角的两段三次贝塞尔曲线，以 `4m`/`2m` 控制点确保中点 C2 连续与端点零曲率。
  */
 internal fun continuousCornerSegments(extent: Float): List<CornerSegment> {
     val m = extent * (1f - 2f.pow(-0.25f))
@@ -108,5 +115,6 @@ internal fun continuousCornerSegments(extent: Float): List<CornerSegment> {
     )
 }
 
+/** Clamps corner footprint to at most half the shorter box edge. 中文：将圆角占宽限制在容器短边的一半以内。 */
 internal fun continuousCornerExtent(requested: Float, width: Float, height: Float): Float =
     min(requested.coerceAtLeast(0f), min(width, height).coerceAtLeast(0f) / 2f)

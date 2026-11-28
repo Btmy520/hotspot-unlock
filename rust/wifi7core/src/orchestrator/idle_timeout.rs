@@ -1,4 +1,5 @@
 //! Explicit policy changes with a read-only duration-protocol check and independent runtime.
+//! 中文：带只读时长协议预检与独立运行时采样的显式空闲关闭策略编排。
 
 use super::bridge::bridge_command;
 use super::diagnostics::{BoundedExecutor, query_uid, read_output};
@@ -15,6 +16,7 @@ use crate::exec::shell_quote;
 mod runtime;
 
 /// Read or set saved idle policy; never restart or tune a radio.
+/// 中文：读取或设置已保存的热点空闲关闭策略，绝不重启或调整射频。
 ///
 /// Every command has a four-second deadline plus one-second termination grace.
 /// Explicit durations require a successful schema-2 status preflight before any

@@ -21,7 +21,11 @@ import com.btmy.wifi7hotspot.R
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 import com.btmy.wifi7hotspot.ui.theme.tabularNumbers
 
-/** Missing data is explicit. The label, value, unit and evidence remain readable at large fonts. */
+/**
+ * Compact RF telemetry metric tile displaying explicit missing-data placeholders (`--`) when [value] is null.
+ * Keeps label, tabular value, unit, and evidence readable across standard and large accessibility fonts.
+ * 中文：紧凑型射频遥测指标瓷砖，缺失观测值时显式展示 `--` 与无数据提示，并在大字号下保持完整可读。
+ */
 @Composable
 fun MetricTile(
     label: String,

@@ -1,4 +1,5 @@
-//! 测试专用模拟执行器：命令录放（record & replay）。
+//! Test-only mock executor supporting command recording and prefix-based replay.
+//! 中文：测试专用模拟执行器：命令录放（record & replay）。
 //!
 //! 仅 `cargo test` 时编译（`#[cfg(test)]`，见 `exec/mod.rs`）。
 //! 编排层 / 厂商层单测借此断言"发出的命令序列与内容"，无需真实设备。
@@ -7,7 +8,8 @@ use std::sync::Mutex;
 
 use super::{ExecError, Output, PrivilegeExecutor};
 
-/// 模拟执行器：按命令**前缀匹配**返回预设输出，并记录全部命令日志。
+/// Mock executor that returns preset outputs by command prefix and logs every invocation.
+/// 中文：模拟执行器：按命令**前缀匹配**返回预设输出，并记录全部命令日志。
 ///
 /// # 匹配语义
 /// - 注册顺序即匹配优先级，**首个前缀命中生效**；
@@ -26,7 +28,8 @@ impl Default for MockExecutor {
 }
 
 impl MockExecutor {
-    /// 构造空模拟器（无任何预设响应）。
+    /// Creates an empty mock executor with no preset command responses.
+    /// 中文：构造空模拟器（无任何预设响应）。
     #[must_use]
     pub fn new() -> Self {
         Self {
@@ -35,14 +38,16 @@ impl MockExecutor {
         }
     }
 
-    /// 注册一条响应：命令以 `prefix` 开头时返回 `output`（建造者风格）。
+    /// Registers a preset `output` for commands starting with `prefix` (builder pattern).
+    /// 中文：注册一条响应：命令以 `prefix` 开头时返回 `output`（建造者风格）。
     #[must_use]
     pub fn on(mut self, prefix: &str, output: Output) -> Self {
         self.responses.push((prefix.to_string(), output));
         self
     }
 
-    /// 快捷注册"退出码 0 + 指定 stdout"的成功响应。
+    /// Convenience helper registering an exit-code `0` response with the given `stdout`.
+    /// 中文：快捷注册"退出码 0 + 指定 stdout"的成功响应。
     #[must_use]
     pub fn on_ok(self, prefix: &str, stdout: &str) -> Self {
         self.on(
@@ -55,7 +60,8 @@ impl MockExecutor {
         )
     }
 
-    /// 已记录命令日志的快照。
+    /// Returns a snapshot of all recorded commands executed so far.
+    /// 中文：已记录命令日志的快照。
     pub fn commands(&self) -> Vec<String> {
         self.log.lock().map(|g| g.clone()).unwrap_or_default()
     }

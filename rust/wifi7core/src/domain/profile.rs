@@ -1,9 +1,10 @@
-//! 【第 2 层 · 领域模型】射频配置档案聚合与合规校验。
+//! RF profile aggregate, normalization rules, and validation matrix.
 //!
-//! 将旧代码散落三处的规则收拢为单一事实来源：
-//! - 频段 × 频宽支持矩阵：旧 `RadioConfig.getAvailableBandwidths` 的 if-else 拼接
-//! - 6GHz 强制 WPA3：旧 Engine 内静默改写 `secType` 的内联分支
-//! - 信道合法性：旧 UI 层 Spinner 与 Engine 各自为政的判定
+//! Consolidates band/width compatibility, mandatory 6 GHz WPA3 enforcement, and channel
+//! validation into a single source of truth.
+//!
+//! 中文：【第 2 层 · 领域模型】射频配置档案聚合与合规校验。将频段×频宽支持矩阵、
+//! 6 GHz 强制 WPA3 及信道合法性收拢为单一事实来源。
 
 use crate::domain::{Band, Bandwidth, ChannelStrategy, Security, channel};
 
@@ -31,69 +32,90 @@ const WIDTH_MATRIX: &[(Band, &[Bandwidth])] = &[
     ),
 ];
 
-/// 一次热点调优的完整射频配置档案（不可变值对象）。
+/// Immutable RF configuration profile for a hotspot tuning run.
 ///
-/// 贯穿编排层流水线的唯一数据载体；构造后先经
-/// [`normalized`](Self::normalized) 应用强制规则、再经
-/// [`validate`](Self::validate) 校验硬约束，方可进入执行阶段。
+/// Pass through [`normalized`](Self::normalized) to apply mandatory rules and
+/// [`validate`](Self::validate) to check hard constraints before execution.
+///
+/// 中文：一次热点调优的完整射频配置档案（不可变值对象），须经
+/// [`normalized`](Self::normalized) 应用强制规则、[`validate`](Self::validate) 校验后进入执行。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RadioProfile {
-    /// 频段
+    /// Operating RF band.
+    /// 中文：工作频段。
     pub band: Band,
-    /// 频宽档位
+    /// Target channel bandwidth tier.
+    /// 中文：频宽档位。
     pub bandwidth: Bandwidth,
-    /// 偏好信道；`None` 表示 ACS 自动（等价于旧 CLI `--channel 0`）
+    /// Preferred primary channel; `None` enables ACS auto selection (equivalent to `--channel 0`).
+    /// 中文：偏好信道；`None` 表示 ACS 自动（等价于旧 CLI `--channel 0`）。
     pub channel: Option<u8>,
-    /// 安全认证模式
+    /// Security authentication mode.
+    /// 中文：安全认证模式。
     pub security: Security,
-    /// 是否启用 802.11ax（Wi-Fi 6）；启用 Wi-Fi 7 或 6 GHz 时自动为 true
+    /// Whether 802.11ax (Wi-Fi 6) is enabled; forced true when Wi-Fi 7 or 6 GHz is active.
+    /// 中文：是否启用 802.11ax（Wi-Fi 6）；启用 Wi-Fi 7 或 6 GHz 时自动为 true。
     pub wifi6: bool,
-    /// 是否启用 802.11be（Wi-Fi 7）
+    /// Whether 802.11be (Wi-Fi 7) is enabled.
+    /// 中文：是否启用 802.11be（Wi-Fi 7）。
     pub wifi7: bool,
-    /// 是否隐藏广播 SSID (Hidden SSID)
+    /// Whether SSID broadcast is hidden.
+    /// 中文：是否隐藏广播 SSID (Hidden SSID)。
     pub hidden_ssid: bool,
 }
 
-/// 配置校验错误（类型化，替代旧代码的静默修正与散落 Toast）。
+/// Typed profile validation errors replacing silent corrections.
+/// 中文：配置校验错误（类型化，替代旧代码的静默修正与散落提示）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum ValidationError {
-    /// 频段不支持所请求的频宽档位
+    /// Requested bandwidth tier is not supported on this band.
+    /// 中文：频段不支持所请求的频宽档位。
     #[error("band {band:?} does not support bandwidth {width:?}")]
     UnsupportedWidth {
-        /// 请求频段
+        /// Requested band.
+        /// 中文：请求频段。
         band: Band,
-        /// 请求频宽
+        /// Requested bandwidth.
+        /// 中文：请求频宽。
         width: Bandwidth,
     },
-    /// 主信道不在本工具支持的连续 160 MHz 信道块内。
+    /// Primary channel is outside the supported contiguous 160 MHz blocks.
+    /// 中文：主信道不在本工具支持的连续 160 MHz 信道块内。
     #[error(
         "channel {channel} is outside the supported 5 GHz / 160 MHz block (36–64, 100–128) / 主信道不在支持的 160 MHz 块内"
     )]
     Unsupported160Channel {
-        /// 请求主信道。
+        /// Requested primary channel.
+        /// 中文：请求主信道。
         channel: u8,
     },
     /// The primary is valid in the band but has no complete block at this width.
+    /// 中文：主信道在频段内合法，但在该频宽下没有对应的完整信道块。
     #[error("channel {channel} cannot use {width:?} / 指定信道没有对应的完整捆绑频宽")]
     UnsupportedChannelWidth {
         /// Requested primary channel.
+        /// 中文：请求主信道。
         channel: u8,
         /// Requested bonded width.
+        /// 中文：请求捆绑频宽。
         width: Bandwidth,
     },
-    /// 信道不属于当前频段的支持范围
+    /// Channel is not valid for the selected band.
+    /// 中文：信道不属于当前频段的支持范围。
     #[error("channel {channel} is not valid for band {band:?}")]
     InvalidChannel {
-        /// 请求频段
+        /// Requested band.
+        /// 中文：请求频段。
         band: Band,
-        /// 请求信道
+        /// Requested channel.
+        /// 中文：请求信道。
         channel: u8,
     },
 }
 
 impl Default for RadioProfile {
-    /// 默认档案 = CLI 旧默认值：`--band 5g --width 160 --channel 0 --sec wpa3 --ax true --be true`。
-    /// （UI 同样默认自动；明确选择会显式传参。）
+    /// Default profile matching CLI defaults (`--band 5g --width 160 --channel 0 --sec wpa3`).
+    /// 中文：默认档案，对齐 CLI 默认值（`5g / 160M / ACS / wpa3 / ax=true / be=true`）。
     fn default() -> Self {
         Self {
             band: Band::B5G,
@@ -108,7 +130,8 @@ impl Default for RadioProfile {
 }
 
 impl RadioProfile {
-    /// 查询频段支持的频宽档位（查矩阵，替代旧 if-else 拼接列表）。
+    /// Returns the bandwidth tiers supported on `band`.
+    /// 中文：查询频段支持的频宽档位（查矩阵，替代旧 if-else 拼接列表）。
     ///
     /// ```
     /// use wifi7core::domain::{Bandwidth, RadioProfile};
@@ -126,13 +149,12 @@ impl RadioProfile {
             .map_or(&[], |(_, widths)| *widths)
     }
 
-    /// 应用**强制合规规则**，返回修正后的新档案（原档案不变）。
+    /// Applies mandatory compliance rules and returns a normalized copy.
     ///
-    /// 当前规则（逐条对齐旧实现，新增规则请同步更新本表）：
+    /// Enforces WPA3-SAE on 6 GHz and enables `wifi6` whenever `wifi7` or 6 GHz is selected.
     ///
-    /// | # | 规则 | 旧代码出处 |
-    /// |---|---|---|
-    /// | 1 | 6GHz 强制 WPA3-SAE（Wi-Fi Alliance 认证要求） | Engine `if (bandConst == BAND_6GHZ) secType = WPA3` |
+    /// 中文：应用强制合规规则并返回修正后的新档案（原档案不变）：6 GHz 强制 WPA3-SAE，
+    /// 启用 Wi-Fi 7 或 6 GHz 时自动开启 `wifi6`。
     #[must_use]
     pub fn normalized(self) -> Self {
         let security = match self.band {
@@ -147,13 +169,12 @@ impl RadioProfile {
         }
     }
 
-    /// 校验档案硬约束。
-    ///
-    /// **一次性收集全部违规项**（优于旧代码逐条 Toast / 静默修正），
-    /// CLI 可完整列出后退出，UI 可整体渲染。
+    /// Validates all hard constraints, collecting every violation in one pass.
+    /// 中文：一次性校验档案全部硬约束并收集所有违规项。
     ///
     /// # Errors
-    /// 档案存在任一违规项时返回 `Err(Vec<ValidationError>)`。
+    /// Returns `Err(Vec<ValidationError>)` if any band, bandwidth, or channel constraint fails.
+    /// 中文：档案存在任一违规项时返回 `Err(Vec<ValidationError>)`。
     pub fn validate(&self) -> Result<(), Vec<ValidationError>> {
         let mut errors = Vec::new();
 
@@ -188,7 +209,8 @@ impl RadioProfile {
         }
     }
 
-    /// 推导本档案的 ACS 信道策略（便捷转发，保持调用点语义化）。
+    /// Derives the ACS channel strategy for this profile.
+    /// 中文：推导本档案的 ACS 信道策略（便捷转发，保持调用点语义化）。
     #[must_use]
     pub const fn channel_strategy(&self) -> ChannelStrategy {
         ChannelStrategy::resolve(self.band, self.bandwidth, self.channel)

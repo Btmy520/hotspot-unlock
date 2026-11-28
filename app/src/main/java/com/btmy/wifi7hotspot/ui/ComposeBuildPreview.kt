@@ -25,7 +25,10 @@ import com.btmy.wifi7hotspot.ui.theme.AppTheme
 import com.btmy.wifi7hotspot.ui.theme.MotionPreference
 import com.btmy.wifi7hotspot.ui.theme.tabularNumbers
 
-/** Static token gallery shared by IDE Preview and the isolated uiPreview variant. */
+/**
+ * Static token gallery shared by IDE Preview and the isolated `uiPreview` variant.
+ * 中文：供 IDE 预览与独立 `uiPreview` 变体共享的静态设计令牌画廊。
+ */
 @Preview(name = "Brand / light", widthDp = 360, showBackground = true)
 @Preview(name = "Brand / dark", widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Preview(name = "Brand / light / 200%", widthDp = 360, fontScale = 2f)
@@ -52,6 +55,10 @@ private fun ReducedMotionPreview() {
     }
 }
 
+/**
+ * Renders color, typography, status swatch, and motion-policy design tokens for visual verification.
+ * 中文：渲染色彩、排版、语义状态色板与动效策略设计令牌，用于视觉核验。
+ */
 @Composable
 internal fun ThemeTokenGallery(modifier: Modifier = Modifier) {
     val status = AppTheme.statusColors

@@ -12,12 +12,35 @@ import android.widget.Toast;
 import java.text.DateFormat;
 import java.util.Date;
 
-/** Root-only single-link AP MLD control. A native ENABLED is never shown as multi-link success. */
+/**
+ * Root-only single-link AP MLD control panel. Native ENABLED is never shown as multi-link success.
+ * 中文：仅限 Root 的单链路 AP MLD 控制面板，底层 ENABLED 状态绝不会显示为多链路成功。
+ */
 public final class MloActivationPanel {
+    /**
+     * Activity lifecycle and concurrency callbacks required by {@link MloActivationPanel}.
+     * 中文：{@link MloActivationPanel} 所需的 Activity 生命周期与并发互斥回调接口。
+     */
     public interface Host {
+        /**
+         * Returns whether the hosting Activity is currently in the foreground.
+         * 中文：返回宿主 Activity 当前是否处于前台。
+         */
         boolean isForeground();
+        /**
+         * Returns whether another privileged operation is currently running.
+         * 中文：返回当前是否存在其他正在执行的特权操作。
+         */
         boolean hasOtherOperation();
+        /**
+         * Notifies the host that an MLO activation action has started.
+         * 中文：通知宿主一次 MLO 激活操作已启动。
+         */
         void onActivationStarted();
+        /**
+         * Notifies the host that the active MLO activation action has finished.
+         * 中文：通知宿主当前 MLO 激活操作已结束。
+         */
         void onActivationFinished();
     }
 
@@ -28,6 +51,10 @@ public final class MloActivationPanel {
     private final TextView statusText, resultText;
     private final ProgressBar progress;
 
+    /**
+     * Binds MLO activation controls and click listeners within the host Activity.
+     * 中文：在宿主 Activity 中绑定 MLO 激活控件与点击监听器。
+     */
     public MloActivationPanel(Activity activity, Host host) {
         this.activity = activity;
         this.host = host;
@@ -44,10 +71,22 @@ public final class MloActivationPanel {
         copy.setOnClickListener(view -> copy());
     }
 
+    /**
+     * Returns whether an MLO activation action is currently in progress.
+     * 中文：返回当前是否有 MLO 激活操作正在执行。
+     */
     public static boolean isBusy() { return STATE.isBusy(); }
 
+    /**
+     * Updates the observed privilege identity and expires stale evidence on change.
+     * 中文：更新观察到的权限身份，身份变更时使旧快照失效。
+     */
     public void observeIdentity(PrivilegeState state) { STATE.observeIdentity(state); }
 
+    /**
+     * Invalidates the cached activation snapshot and clears displayed evidence.
+     * 中文：使缓存的激活快照失效并清除已展示的证据。
+     */
     public void expireSnapshot() { STATE.expire(); }
 
     private boolean foreground() { return !activity.isDestroyed() && host.isForeground(); }
@@ -109,6 +148,10 @@ public final class MloActivationPanel {
         render();
     }
 
+    /**
+     * Refreshes button availability, progress visibility, and activation status/result text.
+     * 中文：刷新按钮可用状态、进度条可见性以及激活状态与结果展示文本。
+     */
     public void render() {
         if (activity.isDestroyed()) return;
         PrivilegeState privilege = ShellUtils.getPrivilegeState();

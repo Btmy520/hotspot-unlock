@@ -1,35 +1,44 @@
-//! 【第 2 层 · 领域模型】射频频段抽象。
+//! RF band abstraction for the domain layer.
 //!
-//! 取代旧 Java 实现中散落的 `BAND_2GHZ / BAND_5GHZ / BAND_6GHZ` 裸常量，
-//! 以及 `HotspotEngine` 中 `"2.4g".equalsIgnoreCase(band) || ...` 字符串匹配链。
+//! Replaces scattered `BAND_2GHZ` / `BAND_5GHZ` / `BAND_6GHZ` constants and legacy
+//! string-matching chains in `HotspotEngine`.
+//!
+//! 中文：【第 2 层 · 领域模型】射频频段抽象。取代旧 Java 实现中散落的
+//! `BAND_2GHZ / BAND_5GHZ / BAND_6GHZ` 裸常量及 `HotspotEngine` 中的字符串匹配链。
 
 use crate::domain::channel;
 
-/// Wi-Fi 射频频段。
+/// Wi-Fi RF operating band.
 ///
-/// 每个变体唯一对应 AOSP `WifiAnnotations.BAND_*` 常量。
-/// CLI 字符串解析集中于 [`Band::from_key`] 唯一入口，非法输入返回 `None`，
-/// **拒绝旧 Java 代码"未匹配则默认 5GHz"的静默回退**。
+/// Each variant maps uniquely to an AOSP `WifiAnnotations.BAND_*` constant. CLI parsing
+/// goes exclusively through [`Band::from_key`], returning `None` on invalid input instead
+/// of silently falling back to 5 GHz.
+///
+/// 中文：Wi-Fi 射频频段，每个变体唯一对应 AOSP `WifiAnnotations.BAND_*` 常量；
+/// CLI 解析集中于 [`Band::from_key`]，非法输入返回 `None`，拒绝静默回退到 5 GHz。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Band {
-    /// 2.4 GHz ISM 频段（穿墙优先，最高 40MHz）
+    /// 2.4 GHz ISM band (wall penetration priority, up to 40 MHz).
+    /// 中文：2.4 GHz ISM 频段（穿墙优先，最高 40MHz）。
     #[serde(rename = "2.4g")]
     B2G4,
-    /// 5 GHz 主力频段（支持 160MHz DFS 满血频宽，本项目核心场景）
+    /// 5 GHz primary band (supports 160 MHz DFS bandwidth, core target scenario).
+    /// 中文：5 GHz 主力频段（支持 160MHz DFS 满血频宽，本项目核心场景）。
     #[serde(rename = "5g")]
     B5G,
-    /// 6 GHz 频段（Wi-Fi 6E/7，最高 320MHz；仅在设备允许的信道上通过 Root 测试）
+    /// 6 GHz band (Wi-Fi 6E/7, up to 320 MHz; tested via Root on device-allowed channels).
+    /// 中文：6 GHz 频段（Wi-Fi 6E/7，最高 320MHz；仅在设备允许的信道上通过 Root 测试）。
     #[serde(rename = "6g")]
     B6G,
 }
 
 impl Band {
-    /// 全部频段（顺序即 UI 展示顺序）。
+    /// All supported bands in UI display order.
+    /// 中文：全部频段（顺序即 UI 展示顺序）。
     pub const ALL: [Self; 3] = [Self::B2G4, Self::B5G, Self::B6G];
 
-    /// 映射 AOSP `WifiAnnotations.BAND_*` 常量（`1 / 2 / 4`）。
-    ///
-    /// 查表替代旧代码 `int bandConst = BAND_5GHZ; if (...) bandConst = ...` 赋值链。
+    /// Maps this band to its AOSP `WifiAnnotations.BAND_*` constant (`1`, `2`, or `4`).
+    /// 中文：映射 AOSP `WifiAnnotations.BAND_*` 常量（`1 / 2 / 4`），以查表替代旧赋值链。
     #[must_use]
     pub const fn aosp_id(self) -> u8 {
         match self {
@@ -39,7 +48,8 @@ impl Band {
         }
     }
 
-    /// CLI / JSON 协议中的规范键名。
+    /// Canonical key used in the CLI and JSON wire protocols.
+    /// 中文：CLI / JSON 协议中的规范键名。
     #[must_use]
     pub const fn key(self) -> &'static str {
         match self {
@@ -49,7 +59,8 @@ impl Band {
         }
     }
 
-    /// 面向用户日志的人类可读频段名。
+    /// Human-readable band label for user-facing logs.
+    /// 中文：面向用户日志的人类可读频段名。
     #[must_use]
     pub const fn display_name(self) -> &'static str {
         match self {
@@ -59,10 +70,12 @@ impl Band {
         }
     }
 
-    /// 从 CLI 键名解析频段（大小写不敏感，兼容旧脚本的全部别名）。
+    /// Parses a band from a CLI key (case-insensitive, supporting legacy script aliases).
     ///
-    /// 兼容别名表（对齐旧 `HotspotEngine.main` 的 if-else 链）：
-    /// `2.4g / 2g / 2.4ghz`、`5g / 5ghz`、`6g / 6ghz`。
+    /// Accepted aliases: `2.4g` / `2g` / `2.4ghz`, `5g` / `5ghz`, `6g` / `6ghz`.
+    ///
+    /// 中文：从 CLI 键名解析频段（大小写不敏感，兼容 `2.4g / 2g / 2.4ghz`、
+    /// `5g / 5ghz`、`6g / 6ghz` 全部旧别名），未知输入返回 `None`。
     ///
     /// ```
     /// use wifi7core::domain::Band;
@@ -89,10 +102,11 @@ impl Band {
         }
     }
 
-    /// 信道号 → 中心频率 (MHz) 换算。
+    /// Converts a channel number to its center frequency in MHz.
     ///
-    /// 公式逐一对齐旧 `RadioConfig` 信道展示逻辑；
-    /// 注：2.4G 信道 14（日本 2484MHz）不在本公式适用范围，本工具亦不支持。
+    /// Note: 2.4 GHz channel 14 (Japan 2484 MHz) is outside this formula and unsupported.
+    ///
+    /// 中文：信道号到中心频率 (MHz) 的换算（2.4 GHz 信道 14 不在本公式与工具支持范围内）。
     ///
     /// ```
     /// use wifi7core::domain::Band;
@@ -108,8 +122,12 @@ impl Band {
         }
     }
 
-    /// 中心频率 (MHz) → 信道号 换算（[`frequency_of`](Self::frequency_of) 的严格互逆）。
+    /// Converts a center frequency in MHz back to its channel number (strict inverse of
+    /// [`frequency_of`](Self::frequency_of)).
     ///
+    /// Returns `None` if `freq` is below the band base, off the 5 MHz grid, or overflows `u8`.
+    ///
+    /// 中文：中心频率 (MHz) 到信道号的换算（[`frequency_of`](Self::frequency_of) 的严格互逆）；
     /// `freq` 低于本频段基准或超出 `u8` 范围时返回 `None`。
     ///
     /// ```
@@ -132,7 +150,8 @@ impl Band {
         if ch > u8::MAX as u32 { None } else { Some(ch as u8) }
     }
 
-    /// 根据射频工作频率 (MHz) 判定所属频段。
+    /// Infers the band from an operating RF frequency in MHz.
+    /// 中文：根据射频工作频率 (MHz) 判定所属频段。
     #[must_use]
     pub const fn from_frequency(freq: u32) -> Option<Self> {
         match freq {
@@ -143,10 +162,13 @@ impl Band {
         }
     }
 
-    /// 根据工作信道号粗略推导频段。
+    /// Coarsely infers the band from a channel number when frequency is unavailable.
     ///
-    /// 注意：6GHz 信道号 (1~233) 与 5GHz 重叠，无频率信息时无法区分，
-    /// 此处对齐旧 UI 行为统一归入 5GHz（频率可用时优先走 [`from_frequency`](Self::from_frequency)）。
+    /// Because 6 GHz channels (`1..=233`) overlap with 5 GHz, channels `15..` map to 5 GHz;
+    /// prefer [`from_frequency`](Self::from_frequency) whenever frequency is known.
+    ///
+    /// 中文：根据工作信道号粗略推导频段。6 GHz 信道号 (1~233) 与 5 GHz 重叠，无频率信息时
+    /// 统一归入 5 GHz（频率可用时优先走 [`from_frequency`](Self::from_frequency)）。
     #[must_use]
     pub const fn from_channel(channel_no: u8) -> Option<Self> {
         match channel_no {
@@ -156,9 +178,13 @@ impl Band {
         }
     }
 
-    /// 判断信道号是否属于本频段的**本工具支持范围**。
+    /// Reports whether `channel_no` is within this tool's supported range for the band.
     ///
-    /// 注意是"支持范围"而非"法规全集"：5GHz 收录 UNII-1/2A/2C/3 的标准主信道（见 [`channel::BAND5_ALL`]）。
+    /// Represents the tool's supported channel plan (see [`channel::BAND5_ALL`]), not a
+    /// regulatory transmit authorization.
+    ///
+    /// 中文：判断信道号是否属于本频段的本工具支持范围（非法规授权全集；5 GHz 收录
+    /// UNII-1/2A/2C/3 标准主信道，见 [`channel::BAND5_ALL`]）。
     #[must_use]
     pub fn is_valid_channel(self, channel_no: u8) -> bool {
         match self {

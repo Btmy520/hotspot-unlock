@@ -20,8 +20,10 @@ import com.btmy.wifi7hotspot.ui.theme.AppTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** Shared tactile press state for clickable M3 Expressive cards.
- * Keeps interaction animation strictly in the Draw/Layer phase (0 recompositions/frame).
+/**
+ * Shared tactile press state for clickable Material 3 Expressive cards.
+ * Keeps interaction scaling strictly in the Draw/Layer phase with zero recompositions per frame.
+ * 中文：可点击 MD3E 卡片共享的触感按压状态，将缩放动效限定在绘制/图层阶段以实现零重组。
  */
 @Stable
 class TactileCardState internal constructor(
@@ -29,9 +31,10 @@ class TactileCardState internal constructor(
     internal val pressProgress: State<Float>,
 )
 
-/** Tracks card press interactions and drives a brisk damped press-in dip followed by an
- * MD3 Expressive `fastSpatialSpec` spring rebound. Respects `AppTheme.reducedMotion` by
- * disabling spatial scaling while preserving M3 bounded ripple & focus/hover state layers.
+/**
+ * Tracks press interactions and drives a brisk damped dip followed by an MD3E `fastSpatialSpec` rebound.
+ * Respects [AppTheme.reducedMotion] by disabling scaling while preserving ripple and focus/hover layers.
+ * 中文：监听卡片按压交互并驱动快速下沉与弹簧回弹；开启减弱动效时禁用缩放，同时保留水波纹与焦点反馈。
  */
 @Composable
 fun rememberTactileCardState(): TactileCardState {
@@ -103,7 +106,10 @@ fun rememberTactileCardState(): TactileCardState {
     }
 }
 
-/** Applies size-normalized optical press scaling in the Draw/Layer phase without rebuilding shapes. */
+/**
+ * Applies size-normalized optical press scaling in the `graphicsLayer` phase without rebuilding shapes.
+ * 中文：在 `graphicsLayer` 阶段按卡片尺寸归一化施加光学按压缩放，避免重复构建圆角轮廓。
+ */
 fun Modifier.tactileCardMotion(state: TactileCardState): Modifier = graphicsLayer {
     val progress = state.pressProgress.value
     if (progress != 0f) {
@@ -118,8 +124,10 @@ fun Modifier.tactileCardMotion(state: TactileCardState): Modifier = graphicsLaye
     }
 }
 
-/** Tonal-only elevation with 0.dp shadow across all states so custom continuous-corner cards
- * never trigger Android 16 Skia shadow tessellation during hover/press/focus.
+/**
+ * Tonal-only elevation with `0.dp` shadow across all states so custom continuous-corner cards
+ * never trigger Android 16 Skia shadow tessellation stalls during hover, press, or focus.
+ * 中文：全状态 0dp 阴影的纯色阶卡片高度配置，避免连续圆角卡片在交互时触发 Android 16 Skia 阴影网格重建卡顿。
  */
 @Composable
 internal fun flatCardElevation(): CardElevation = CardDefaults.cardElevation(
@@ -131,6 +139,10 @@ internal fun flatCardElevation(): CardElevation = CardDefaults.cardElevation(
     disabledElevation = 0.dp,
 )
 
+/**
+ * Computes the optical scale factor for a card of `(widthPx, heightPx)` at normalized press [progress].
+ * 中文：根据卡片像素尺寸、目标内缩量与按压进度计算归一化光学缩放比例。
+ */
 internal fun tactileCardScale(
     progress: Float,
     widthPx: Float,

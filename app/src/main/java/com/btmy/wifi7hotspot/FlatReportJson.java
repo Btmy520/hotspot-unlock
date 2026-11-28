@@ -5,12 +5,18 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Bounded flat JSON for fixed enum/UUID reports; no nested or escaped private text. */
+/**
+ * Bounded flat JSON parser for fixed enum/UUID reports; no nested objects or escaped private text.
+ * 中文：面向固定枚举与 UUID 报告的有界扁平 JSON 解析器，禁止嵌套对象与转义隐私文本。
+ */
 public final class FlatReportJson {
     private FlatReportJson() {}
     private static final Pattern FIELD = Pattern.compile(
             "\\s*\"([a-z0-9_-]+)\"\\s*:\\s*(null|true|false|0|[1-9][0-9]*|\"[a-z0-9_-]+\")\\s*([,}])");
-    /** Reject Android JSON extensions, duplicate fields and nesting before parsing values. */
+    /**
+     * Parses a flat JSON object while rejecting Android JSON extensions, duplicate keys, and nesting.
+     * 中文：解析扁平 JSON 对象，并在取值前拒绝 Android JSON 扩展语法、重复字段及嵌套结构。
+     */
     public static Map<String, Object> parse(String raw) {
         if (raw == null || raw.length() > 4096) throw invalid();
         for (int i = 0; i < raw.length(); i++) {

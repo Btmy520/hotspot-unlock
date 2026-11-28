@@ -1,7 +1,9 @@
-//! # 【蓝图第 4 层扩展点】厂商射频适配层（Vendor Adaptation Layer）
+//! # Vendor Adaptation Layer (Layer 4 Extension Point)
 //!
-//! 解耦各 OEM 厂商（如 OPPO / `OnePlus` / 小米等）私有射频功率放大器解锁、
-//! 定制例程注入以及防休眠策略。
+//! Decouples OEM-specific RF unlock routines, channel filtering, and telemetry from
+//! the core orchestration pipeline.
+//! 中文：【蓝图第 4 层扩展点】厂商射频适配层（Vendor Adaptation Layer），解耦各 OEM
+//! 厂商（如 OPPO / `OnePlus` / 小米等）私有射频功率放大器解锁、定制例程注入与信道修正逻辑。
 //!
 //! ## 新增厂商适配（PR 三步指南）
 //!
@@ -28,29 +30,37 @@ pub use oplus::OplusAdapter;
 use crate::domain::RadioProfile;
 use crate::exec::{ExecError, PrivilegeExecutor};
 
-/// 宿主设备硬件与系统特征档案。
+/// Hardware and system identity profile of the target Android device.
+/// 中文：宿主设备硬件与系统特征档案。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DeviceInfo {
-    /// 品牌（`ro.product.brand`，如 "OPPO"）
+    /// Device brand (`ro.product.brand`, e.g. `"OPPO"`).
+    /// 中文：品牌（`ro.product.brand`，如 "OPPO"）。
     pub brand: String,
-    /// 机型代码（`ro.product.model`，如 "PHY120"）
+    /// Device model code (`ro.product.model`, e.g. `"PHY120"`).
+    /// 中文：机型代码（`ro.product.model`，如 "PHY120"）。
     pub model: String,
-    /// 制造商（`ro.product.manufacturer`，如 "OPPO"）
+    /// Device manufacturer (`ro.product.manufacturer`, e.g. `"OPPO"`).
+    /// 中文：制造商（`ro.product.manufacturer`，如 "OPPO"）。
     pub manufacturer: String,
-    /// SOC 制造商（`ro.soc.manufacturer`，如 "QTI"）
+    /// SOC manufacturer (`ro.soc.manufacturer`, e.g. `"QTI"`).
+    /// 中文：SOC 制造商（`ro.soc.manufacturer`，如 "QTI"）。
     pub soc_manufacturer: String,
-    /// 主板平台（`ro.board.platform`，如 "pineapple"）
+    /// Board platform name (`ro.board.platform`, e.g. `"pineapple"`).
+    /// 中文：主板平台（`ro.board.platform`，如 "pineapple"）。
     pub board_platform: String,
 }
 
-/// 单次批量读取设备属性命令，避免每次采样派生 5 个独立子进程。
+/// Batched `getprop` shell command reading all five device identity properties in one call.
+/// 中文：单次批量读取设备属性命令，避免每次采样派生 5 个独立子进程。
 pub const DEVICE_PROPS_CMD: &str = "getprop ro.product.brand; getprop ro.product.model; getprop ro.product.manufacturer; getprop ro.soc.manufacturer; getprop ro.board.platform";
 
 impl DeviceInfo {
-    /// 经由特权执行器单次批量读取系统属性构建特征档案。
+    /// Reads device properties in a single batched call via the privilege executor.
+    /// 中文：经由特权执行器单次批量读取系统属性构建特征档案。
     ///
     /// # Errors
-    /// 当底特权执行器无法唤起进程时抛出 [`ExecError`]。
+    /// 当底层特权执行器无法唤起进程时抛出 [`ExecError`]。
     pub fn from_executor(e: &dyn PrivilegeExecutor) -> Result<Self, ExecError> {
         let out = e.exec(DEVICE_PROPS_CMD).unwrap_or_default();
         let mut lines = out.stdout.lines().map(str::trim);
@@ -64,39 +74,49 @@ impl DeviceInfo {
     }
 }
 
-/// 厂商适配层专用错误域（消灭裸 Exception 硬伤）。
+/// Typed error domain for the vendor adaptation layer.
+/// 中文：厂商适配层专用错误域（消灭裸 Exception 硬伤）。
 #[derive(Debug, thiserror::Error)]
 pub enum VendorError {
-    /// 厂商射频前置配置/例程注入失败
+    /// Vendor RF pre-configuration or routine injection failed.
+    /// 中文：厂商射频前置配置/例程注入失败。
     #[error("vendor RF pre-configuration failed: {0}")]
     RfPreConfigure(String),
 
     /// Read-only station collection failed.
+    /// 中文：只读客户端站台遥测采集失败。
     #[error("client telemetry: {0}")]
     Telemetry(String),
 
-    /// 厂商后置补偿操作（如防休眠锁）失败
+    /// Vendor post-configuration compensation failed.
+    /// 中文：厂商后置补偿操作（如防休眠锁）失败。
     #[error("vendor RF post-configuration failed: {0}")]
     RfPostConfigure(String),
 
-    /// 执行底层命令 IO 失败
+    /// Underlying privileged command execution failed.
+    /// 中文：执行底层命令 IO 失败。
     #[error("command execution error: {0}")]
     Exec(#[from] ExecError),
 
-    /// 设备不受支持
+    /// Device or requested vendor operation is unsupported.
+    /// 中文：设备或当前操作不受支持。
     #[error("unsupported vendor device: {0}")]
     Unsupported(String),
 }
 
-/// 厂商射频适配器契约接口。
+/// Contract trait for OEM-specific RF adapters.
+/// 中文：厂商射频适配器契约接口。
 pub trait VendorAdapter: Send + Sync {
-    /// 适配器名称（用于日志追溯与 `status --json` 强类型诊断）。
+    /// Returns the static adapter identifier used in logs and `status --json`.
+    /// 中文：适配器名称（用于日志追溯与 `status --json` 强类型诊断）。
     fn name(&self) -> &'static str;
 
-    /// 探测当前设备是否匹配本适配器。
+    /// Reports whether this adapter matches the given device profile.
+    /// 中文：探测当前设备是否匹配本适配器。
     fn detect(&self, dev: &DeviceInfo) -> bool;
 
     /// Read current local AP peers without changing radio configuration.
+    /// 中文：在不修改射频配置的前提下读取当前本地热点已连客户端。
     ///
     /// # Errors
     /// Returns an unsupported or telemetry error when the driver cannot provide measurements.
@@ -104,13 +124,15 @@ pub trait VendorAdapter: Send + Sync {
         Err(VendorError::Unsupported("client telemetry".to_string()))
     }
 
-    /// 射频参数写入前的厂商私有解锁逻辑（如 `ColorOS` `wifi_cap_center_debug_routine`）。
+    /// Runs OEM-specific pre-configuration unlocks before writing RF parameters.
+    /// 中文：射频参数写入前的厂商私有解锁逻辑（如 `ColorOS` `wifi_cap_center_debug_routine`）。
     ///
     /// # Errors
     /// 当私有解锁失败时抛出 [`VendorError::RfPreConfigure`]。
     fn pre_configure(&self, p: &RadioProfile, e: &dyn PrivilegeExecutor) -> Result<(), VendorError>;
 
-    /// 针对特定厂商射频滤波特性，对规划器的基础合法信道集做过滤或细化（装饰器语义）。
+    /// Filters or refines the planner's base channel set for vendor RF constraints.
+    /// 中文：针对特定厂商射频滤波特性，对规划器的基础合法信道集做过滤或细化（装饰器语义）。
     ///
     /// 默认原样透传基础规划集。
     fn refine_channels(&self, base: &'static [u8], _p: &RadioProfile) -> &'static [u8] {
@@ -118,6 +140,7 @@ pub trait VendorAdapter: Send + Sync {
     }
 
     /// Correct firmware channel selection after asynchronous hotspot startup.
+    /// 中文：在热点异步启动后修正固件自动选择的信道。
     ///
     /// # Errors
     /// Returns a vendor error when the correction interface is unavailable.
@@ -129,7 +152,8 @@ pub trait VendorAdapter: Send + Sync {
         Ok(())
     }
 
-    /// 热点服务启动成功后的厂商后置补偿逻辑（如防休眠锁定、特定电源策略）。
+    /// Runs OEM-specific post-configuration hooks after hotspot startup succeeds.
+    /// 中文：热点服务启动成功后的厂商后置补偿逻辑（如防休眠锁定、特定电源策略）。
     ///
     /// # Errors
     /// 当后置配置失败时抛出 [`VendorError::RfPostConfigure`]。
@@ -138,13 +162,15 @@ pub trait VendorAdapter: Send + Sync {
     }
 }
 
-/// 静态注册表：按优先级排列的全部厂商适配器单例切片。
+/// Ordered static registry of all vendor adapter singletons (most specific first).
+/// 中文：静态注册表：按优先级排列的全部厂商适配器单例切片。
 ///
 /// **匹配契约**：首个 `detect() == true` 的适配器获胜；
 /// [`GenericQualcommAdapter`] 恒真且位于末尾作为最终兜底。
 pub static REGISTRY: &[&dyn VendorAdapter] = &[&OplusAdapter, &GenericQualcommAdapter];
 
-/// 根据当前设备信息探测并返回首个匹配的厂商适配器。
+/// Detects and returns the first vendor adapter matching `dev`.
+/// 中文：根据当前设备信息探测并返回首个匹配的厂商适配器。
 #[must_use]
 pub fn detect_adapter(dev: &DeviceInfo) -> &'static dyn VendorAdapter {
     for &adapter in REGISTRY {

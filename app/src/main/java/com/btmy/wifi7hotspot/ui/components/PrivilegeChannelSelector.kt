@@ -40,7 +40,10 @@ import com.btmy.wifi7hotspot.PrivilegeState
 import com.btmy.wifi7hotspot.R
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 
-/** Presentation metadata for the existing PrivilegeState.Backend enum. */
+/**
+ * Presentation metadata mapping a [PrivilegeState.Backend] to localized labels and icon resources.
+ * 中文：将特权通道枚举 [PrivilegeState.Backend] 映射到展示文案与图标资源的视图元数据。
+ */
 internal data class PrivilegeBackendUi(
     val backend: PrivilegeState.Backend,
     @param:StringRes val labelRes: Int,
@@ -48,6 +51,10 @@ internal data class PrivilegeBackendUi(
     @param:DrawableRes val iconRes: Int,
 )
 
+/**
+ * Resolves UI metadata (label, summary, icon) for the given [PrivilegeState.Backend].
+ * 中文：返回指定特权通道 [PrivilegeState.Backend] 对应的展示名称、说明与图标资源。
+ */
 internal fun privilegeBackendUi(backend: PrivilegeState.Backend): PrivilegeBackendUi = when (backend) {
     PrivilegeState.Backend.ROOT -> PrivilegeBackendUi(
         backend = PrivilegeState.Backend.ROOT,
@@ -63,9 +70,10 @@ internal fun privilegeBackendUi(backend: PrivilegeState.Backend): PrivilegeBacke
     )
 }
 
-/** Material 3 Expressive privilege channel switcher built on SplitButtonLayout +
- * DropdownMenuPopup + DropdownMenuGroup + selectable DropdownMenuItem.
- * Isolates @ExperimentalMaterial3ExpressiveApi inside one wrapper component.
+/**
+ * Material 3 Expressive privilege channel switcher built on `SplitButtonLayout` + `DropdownMenuPopup` +
+ * `DropdownMenuGroup` + `SelectableDropdownMenuItem`, isolating experimental APIs in one wrapper.
+ * 中文：基于 Material 3 Expressive 拆分按钮的特权通道切换器（Root / Shizuku），统一隔离实验性组件注解。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

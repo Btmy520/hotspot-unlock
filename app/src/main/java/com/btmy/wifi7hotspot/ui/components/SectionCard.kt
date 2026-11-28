@@ -16,7 +16,11 @@ import androidx.compose.ui.semantics.semantics
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 import com.btmy.wifi7hotspot.ui.theme.BrandShapes
 
-/** Shared section hierarchy for Dashboard, Profiles and Settings. */
+/**
+ * Shared tonal section card container used across Dashboard, Profiles, and Settings screens.
+ * Uses G2 continuous corners ([BrandShapes.card]), flat tonal elevation, and tactile press motion.
+ * 中文：控制台、配置与设置页共用的分组卡片容器，采用连续圆角、无阴影色阶层次与触感按压反馈。
+ */
 @Composable
 fun SectionCard(
     modifier: Modifier = Modifier,

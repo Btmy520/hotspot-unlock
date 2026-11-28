@@ -5,7 +5,11 @@ import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftPolicy
 import com.btmy.wifi7hotspot.ui.screens.profiles.RadioDraftState
 import com.btmy.wifi7hotspot.ui.screens.profiles.WifiGeneration
 
-/** Typed snapshot decoded from `wifi7core status --json` (or Dual-Band bridged AP status). */
+/**
+ * Typed live RF snapshot decoded from `wifi7core status --json` or dual-band AP readback.
+ * Strictly represents observed runtime state, never filled from draft user intent.
+ * 中文：由 `wifi7core status --json`（或双频热点回读）解码的运行态射频快照，仅表达实测状态而不混入草稿意图。
+ */
 internal data class RuntimeHotspotStatus(
     val isRunning: Boolean,
     val ssid: String?,
@@ -30,8 +34,10 @@ internal data class RuntimeHotspotStatus(
     val secondaryFrequencyMhz: Int? = null,
     val secondaryBandwidthMhz: Int? = null,
 ) {
-    /** Whether this running hotspot's observed RF parameters differ from the user's draft profile,
-     * indicating a hotspot restart is required for the new configuration to take effect.
+    /**
+     * Returns whether this running hotspot's observed RF parameters differ from [draft],
+     * indicating a restart is needed for the edited configuration to take effect.
+     * 中文：判断当前运行热点的实测射频参数是否与草稿 [draft] 不一致，用于提示用户重启生效。
      */
     fun differsFromDraft(draft: RadioDraftState): Boolean {
         if (!isRunning) return false
@@ -53,14 +59,20 @@ internal data class RuntimeHotspotStatus(
     }
 }
 
-/** Decoded payload from `wifi7core clients --json`. */
+/**
+ * Decoded client telemetry payload from `wifi7core clients --json`.
+ * 中文：由 `wifi7core clients --json` 解析出的已连接客户端遥测快照。
+ */
 internal data class ParsedClientSnapshot(
     val status: String,
     val sampledAtMs: Long,
     val peers: List<HotspotCardState.Peer>,
 )
 
-/** Parses `wifi7core status --json` without relying on Android `org.json` stubs. */
+/**
+ * Parses `wifi7core status --json` using the built-in strict JSON parser (no Android `org.json` stubs).
+ * 中文：解析 `wifi7core status --json` 输出为 [RuntimeHotspotStatus]，不依赖 Android `org.json` 桩实现。
+ */
 internal fun parseStatusJson(raw: String?): RuntimeHotspotStatus? {
     if (raw.isNullOrBlank()) return null
     val start = raw.indexOf('{')
@@ -143,8 +155,10 @@ private val CONTROL_ERROR_WRAPPERS = listOf(
     "vendor rf pre-configuration failed:",
 )
 
-/** Strips CLI tags from a wifi7core status/error line, selects the active locale when bilingual,
- * and excludes any credential-bearing text.
+/**
+ * Strips CLI status tags (`[!]`, `[*]`, `[OK]`, `->`) from a `wifi7core` output line, selects the active
+ * locale when bilingual (`en | zh`), and drops any line containing credential keywords.
+ * 中文：清理 `wifi7core` 输出行前缀与错误包装词，按当前语言切分双语消息，并过滤任何含密码敏感词的行。
  */
 internal fun sanitizeControlOutputLine(raw: String?, preferChinese: Boolean = false): String? {
     val trimmed = raw?.trim().orEmpty()
@@ -185,7 +199,10 @@ internal fun sanitizeControlOutputLine(raw: String?, preferChinese: Boolean = fa
     return if (cleaned.length <= 240) cleaned else cleaned.take(237) + "..."
 }
 
-/** Parses `wifi7core clients --json` matching MainActivity's strict schema checks. */
+/**
+ * Parses `wifi7core clients --json` enforcing strict schema v1 field types matching `MainActivity`.
+ * 中文：按 schema v1 严格校验并解析 `wifi7core clients --json` 客户端 PHY 遥测负载。
+ */
 internal fun parseClientTelemetryJson(raw: String?): ParsedClientSnapshot? {
     if (raw.isNullOrBlank()) return null
     val root = parseJsonObject(raw.trim()) ?: return null
@@ -226,7 +243,10 @@ internal fun parseClientTelemetryJson(raw: String?): ParsedClientSnapshot? {
     return ParsedClientSnapshot(status = status, sampledAtMs = sampledAtMs, peers = peers)
 }
 
-/** Parses integer channel list returned by `wifi7core channels --device --json`. */
+/**
+ * Parses and deduplicates the IEEE 802.11 channel list returned by `wifi7core channels --device --json`.
+ * 中文：解析 `wifi7core channels --device --json` 返回的设备可用信道整数列表（范围 1..233 去重）。
+ */
 internal fun parseDeviceChannelsJson(raw: String?): List<Int>? {
     if (raw.isNullOrBlank()) return null
     val trimmed = raw.trim()
@@ -244,7 +264,10 @@ internal fun parseDeviceChannelsJson(raw: String?): List<Int>? {
     return channels.toList()
 }
 
-/** Parses real kernel hardware identifiers from `/sys/class/net/wlanN/device/uevent`. */
+/**
+ * Extracts real kernel WLAN hardware identifiers (`PCI_ID`, `DRIVER`, `OF_COMPATIBLE_0`) from `uevent`.
+ * 中文：从 `/sys/class/net/wlanN/device/uevent` 解析真实的内核无线网卡 PCI ID、驱动名或设备树标识。
+ */
 internal fun parsePrivilegedWlanChip(raw: String?): String? {
     if (raw.isNullOrBlank()) return null
     var pciId: String? = null
@@ -271,11 +294,12 @@ internal fun parsePrivilegedWlanChip(raw: String?): String? {
     }
 }
 
-/** Whether 802.11be (Wi-Fi 7) is genuinely active on the running AP.
- * On Qualcomm/ColorOS AIDL V1 hostapd (e.g. PHY120), `onApInstanceInfoChanged` hardcodes
- * `Generation=WIFI_STANDARD_11AX` (`reportedStandard=6`) even when `SoftApManager` accepted
- * 802.11be (`mCurrentSoftApConfiguration` retains `Ieee80211beEnabled=true`) and hostapd wrote
- * `ieee80211be=1`. If hostapd explicitly reports `ieee80211be=0`, never report Wi-Fi 7.
+/**
+ * Returns whether 802.11be (Wi-Fi 7) is genuinely active on the running AP.
+ * On Qualcomm/ColorOS AIDL V1 hostapd, `onApInstanceInfoChanged` may report `WIFI_STANDARD_11AX` (6)
+ * even when hostapd enabled `ieee80211be=1`; if `hostapd11beEnabled` is explicitly `false`, returns `false`.
+ * 中文：判定运行中热点是否真实启用 802.11be（Wi-Fi 7），兼容高通/ColorOS AIDL V1 上报偏差，
+ * 且在 `hostapd` 明确关闭 `ieee80211be=0` 时绝不误报 Wi-Fi 7。
  */
 internal fun isEffectiveWifi7Active(
     reportedStandard: Int?,
@@ -288,7 +312,10 @@ internal fun isEffectiveWifi7Active(
     return reportedStandard == 6 && wifi7Requested == true
 }
 
-/** Maps a framework `SoftApInfo.wifiStandard` integer (or verified client/AP 11be state) to UI tokens. */
+/**
+ * Maps observed client protocol or framework `SoftApInfo.wifiStandard` telemetry to a UI [WifiGeneration].
+ * 中文：将实测客户端协议或系统 `SoftApInfo.wifiStandard` 遥测映射为界面展示用的 [WifiGeneration]。
+ */
 internal fun observedWifiGeneration(
     clientProtocol: String?,
     reportedStandard: Int?,
@@ -307,6 +334,11 @@ internal fun observedWifiGeneration(
     }
 }
 
+/**
+ * Formats an IEEE 802.11 protocol label (`802.11be`, `802.11ax (6E)`, `802.11ax`, `802.11ac`, `802.11n`)
+ * from observed client or AP telemetry.
+ * 中文：依据客户端或热点实测状态生成对应的 IEEE 802.11 协议标准标签。
+ */
 internal fun observedProtocolLabel(
     clientProtocol: String?,
     reportedStandard: Int?,
@@ -326,6 +358,10 @@ internal fun observedProtocolLabel(
     }
 }
 
+/**
+ * Strictly parses a top-level RFC-8259 JSON object into a string-keyed map, returning `null` on error.
+ * 中文：严格解析顶层 RFC-8259 JSON 对象为字符串键值映射，格式非法或含尾随垃圾字符时返回 `null`。
+ */
 internal fun parseJsonObject(text: String): Map<String, Any?>? {
     return runCatching {
         val parser = MiniJsonParser(text)

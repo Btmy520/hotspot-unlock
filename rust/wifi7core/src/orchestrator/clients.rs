@@ -1,4 +1,5 @@
 //! Local, bounded client telemetry use case. Remote callers must invoke the core on the phone.
+//! 中文：本地有界客户端遥测用例；远程调用方必须在手机端本地执行核心程序。
 
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -8,6 +9,7 @@ use crate::vendor::{DeviceInfo, detect_adapter};
 
 /// Collect real client measurements through the selected vendor adapter.
 /// The returned error state is serializable and contains no cached rates.
+/// 中文：经由所选厂商适配器采集真实已连客户端速率与状态，不包含任何断连缓存速率。
 #[must_use]
 pub fn query_clients(executor: &dyn PrivilegeExecutor) -> ClientSnapshot {
     let start = Instant::now();

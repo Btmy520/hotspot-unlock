@@ -107,6 +107,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/**
+ * Top-level navigation destinations shared by classic dock, arc dock, and adaptive rail.
+ * 中文：经典胶囊导航、弧形卫星导航与自适应侧栏共用的顶级页面目的地枚举。
+ */
 internal enum class DockDestination(val label: Int) {
     Dashboard(R.string.ui_dock_console),
     Profiles(R.string.ui_dock_configuration),
@@ -386,17 +390,26 @@ private fun HorizontalDockTabItem(
 
 private const val ActiveTabExtraWeight = 0.72f
 private val ClassicDockIconLabelGap = 6.dp
+/** Classic dock outer height (`64.dp`, aligned with `FloatingToolbarDefaults.ContainerSize`). 中文：经典胶囊导航栏高度。 */
 internal val ClassicDockContainerHeight = 64.dp
+/** Classic dock inner padding (`8.dp`). 中文：经典胶囊导航栏内边距。 */
 internal val ClassicDockContentPadding = 8.dp
+/** Classic dock standard tab touch height (`48.dp`). 中文：经典胶囊标准标签触摸高度。 */
 internal val ClassicDockItemHeight = 48.dp
+/** Classic dock enlarged tab height at large accessibility font scales (`52.dp`). 中文：大字号模式下的标签高度。 */
 internal val ClassicDockLargeFontItemHeight = 52.dp
+/** Inter-item gap between tabs inside the classic dock (`4.dp`). 中文：经典胶囊内各标签间距。 */
 internal val ClassicDockBetweenSpace = 4.dp
+/** Gap between the classic dock and the companion Start/Stop FAB (`8.dp`). 中文：经典胶囊与启停 FAB 之间的间距。 */
 internal val ClassicDockToFabGap = 8.dp
+/** Maximum horizontal width of the classic floating dock (`312.dp`). 中文：经典悬浮导航栏的最大宽度。 */
 internal val ClassicDockMaxWidth = 312.dp
 
-/**Adaptive vertical Navigation Rail paired with FloatingDock for Medium (foldables) and
- * Expanded (tablets) width classes. Shows icon-only on inactive tabs and smoothly reveals the
- * localized responsive label only on the active tab.
+/**
+ * Adaptive vertical Navigation Rail paired with [FloatingDock] for Medium (foldables) and
+ * Expanded (tablets) width classes. Shows icons on inactive tabs and smoothly reveals the
+ * localized label on the active tab.
+ * 中文：面向折叠屏（Medium）与平板（Expanded）的自适应竖向导航栏；非当前项仅显图标，激活项平滑展开本地化标签。
  */
 @Composable
 internal fun AdaptiveNavigationRail(
@@ -1161,10 +1174,12 @@ internal data class Md3eShapeMetrics(
     val minRadius: Float,
 )
 
+/** Precomputed centroid and radius metrics for every shape in [Md3eSatelliteShapePool]. 中文：卫星图形池的预计算质心与半径列表。 */
 internal val Md3eSatelliteShapeMetrics: List<Md3eShapeMetrics> by lazy {
     Md3eSatelliteShapePool.map(::computePolygonMetrics)
 }
 
+/** Returns clamped [Md3eShapeMetrics] for [index] in [Md3eSatelliteShapePool]. 中文：按索引安全获取指定卫星图形的质心与半径参数。 */
 internal fun md3eShapeMetricsFor(index: Int): Md3eShapeMetrics {
     val metrics = Md3eSatelliteShapeMetrics
     return metrics[index.coerceIn(0, metrics.lastIndex)]
@@ -1244,10 +1259,14 @@ internal fun computePolygonMetrics(polygon: RoundedPolygon): Md3eShapeMetrics {
     )
 }
 
-/** Keeps oversized-diagonal shapes (e.g. Arch/Slanted/Square) optically balanced while spinning. */
+/**
+ * Keeps wide-diagonal shapes (e.g. `Arch`, `Slanted`, `Square`) optically balanced while spinning.
+ * 中文：按最大径向包络缩放宽对角图形（如拱形、斜矩形、方形），保持旋转时的视觉尺寸均衡。
+ */
 internal fun md3eEnvelopeScale(maxRadius: Float): Float =
     (SatelliteMaxSpinRadiusEnvelope / maxRadius.coerceAtLeast(0.01f)).coerceAtMost(1f)
 
+/** Maximum LRU cache entries for pre-matched MD3E polygon morph pairs. 中文：MD3E 多边形形变对 LRU 缓存容量上限。 */
 internal const val Md3eMorphCacheCapacity = 64
 
 private val Md3eMorphCache = object : LinkedHashMap<Int, Morph>(Md3eMorphCacheCapacity, 0.75f, true) {
@@ -1255,6 +1274,10 @@ private val Md3eMorphCache = object : LinkedHashMap<Int, Morph>(Md3eMorphCacheCa
         size > Md3eMorphCacheCapacity
 }
 
+/**
+ * Returns a cached [Morph] interpolating between shapes [idleIdx] and [activeIdx] in [Md3eSatelliteShapePool].
+ * 中文：从线程安全 LRU 缓存中获取或构建指定静息/激活索引对的多边形形变器 [Morph]。
+ */
 internal fun md3eMorphFor(idleIdx: Int, activeIdx: Int): Morph {
     val pool = Md3eSatelliteShapePool
     val safeIdle = idleIdx.coerceIn(0, pool.lastIndex)

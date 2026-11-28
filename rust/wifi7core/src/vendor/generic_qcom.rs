@@ -1,13 +1,15 @@
-//! 【第 4 层扩展点】高通平台通用兜底适配器。
+//! Generic Qualcomm fallback RF adapter (Layer 4 extension point).
+//! 中文：【第 4 层扩展点】高通平台通用兜底适配器。
 //!
-//! 当设备未匹配到任何专有 OEM（如 OPPO/OnePlus/小米）私有解锁逻辑时，
+//! 当设备未匹配到任何专有 OEM（如 OPPO / `OnePlus` / 小米）私有解锁逻辑时，
 //! 由本适配器执行高通公版基础流程（兜底生效）。
 
 use crate::domain::RadioProfile;
 use crate::exec::PrivilegeExecutor;
 use crate::vendor::{DeviceInfo, VendorAdapter, VendorError};
 
-/// 高通通用芯片组兜底适配器。
+/// Generic Qualcomm chipset fallback adapter.
+/// 中文：高通通用芯片组兜底适配器。
 ///
 /// 恒定匹配（`detect() == true`），必须位于 [`REGISTRY`](crate::vendor::REGISTRY) 的最末尾。
 #[derive(Debug, Clone, Copy, Default)]

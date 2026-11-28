@@ -1,4 +1,5 @@
 //! Independent read-only inputs for a Root AP MLO experiment plan.
+//! 中文：Root AP MLO 实验规划所需的独立只读预检输入采集（wiphy 与 SAP 信道）。
 
 use crate::domain::mlo_experiment::{
     MloExperimentPlan, MloObservationStatus, MloPhyObservation, MloPreflight, MloRequestedChannels,

@@ -9,12 +9,23 @@ import android.widget.ProgressBar;
 import android.widget.Switch;
 import android.widget.TextView;
 
-/** Manual UI and transport boundary for saved idle-shutdown policy; no polling or implicit writes. */
+/**
+ * Manual UI and transport boundary for saved idle-shutdown policy; no polling or implicit writes.
+ * 中文：空闲自动关闭策略的手动界面与命令调用边界，不进行轮询且不执行隐式写入。
+ */
 public final class IdleTimeoutPanel {
+    /**
+     * Activity host callbacks coordinating foreground visibility and cross-panel mutual exclusion.
+     * 中文：宿主页面回调接口，用于协调前台可见性状态及跨面板操作互斥。
+     */
     public interface Host {
+        /** Returns whether another exclusive operation is running. 中文：返回当前是否有其他互斥操作正在进行。 */
         boolean hasOtherOperation();
+        /** Returns whether the host Activity is currently in the foreground. 中文：返回宿主页面当前是否处于前台。 */
         boolean isForeground();
+        /** Notifies the host that an idle-timeout read or save started. 中文：通知宿主空闲超时读取或保存请求已开始。 */
         void onIdleRequestStarted(boolean saving);
+        /** Notifies the host that the idle-timeout request finished. 中文：通知宿主空闲超时请求已结束。 */
         void onIdleRequestFinished();
     }
     private static final IdleTimeoutState STATE = new IdleTimeoutState();
@@ -32,6 +43,10 @@ public final class IdleTimeoutPanel {
     private final ProgressBar progress;
     private boolean rendering;
 
+    /**
+     * Binds idle-timeout controls, draft selectors, and action listeners to the Activity and host.
+     * 中文：将空闲超时界面控件、草稿选择器及按钮监听器绑定到指定 Activity 与宿主回调。
+     */
     public IdleTimeoutPanel(Activity activity, Host host) {
         this.activity = activity;
         this.host = host;
@@ -65,8 +80,14 @@ public final class IdleTimeoutPanel {
         });
     }
 
+    /** Returns whether an idle-timeout request is currently running. 中文：返回当前是否有全局空闲超时请求正在执行。 */
     public static boolean isBusy() { return STATE.isBusy(); }
+    /**
+     * Updates the observed privilege identity, expiring snapshots and resetting drafts on change.
+     * 中文：同步最新权限身份，身份变化时使已有快照失效并重置未保存草稿。
+     */
     public void observeIdentity(PrivilegeState privilege) { STATE.observeIdentity(privilege); }
+    /** Invalidates the currently displayed saved and runtime snapshots. 中文：使当前展示的已保存与运行时快照失效。 */
     public void expireSnapshot() { STATE.expireSnapshots(); }
 
     private boolean canEdit() {
@@ -138,6 +159,10 @@ public final class IdleTimeoutPanel {
         render();
     }
 
+    /**
+     * Refreshes draft controls, saved/runtime observations, progress indicator, and result status text.
+     * 中文：刷新草稿控件、已保存/运行时观测值、进度条及操作结果状态文本。
+     */
     public void render() {
         if (activity.isDestroyed()) return;
         PrivilegeState privilege = ShellUtils.getPrivilegeState();

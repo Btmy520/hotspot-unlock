@@ -17,6 +17,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * One authorized shell reused by sequential commands. No Android dependencies.
  * A reader drains output while large deployment scripts are being written.
+ * 中文：供顺序命令复用的单一已授权 Shell 会话（无 Android 依赖）；
+ * 后台读取线程在写入大体积部署脚本时持续排空输出。
  */
 final class ShellSession implements AutoCloseable {
     private static final class Event {
@@ -73,7 +75,10 @@ final class ShellSession implements AutoCloseable {
         return open;
     }
 
-    /** Quotes one shell argument, including quotes, newlines and substitutions. */
+    /**
+     * Quotes one shell argument safely, escaping single quotes, newlines, and substitutions.
+     * 中文：安全地对单个 Shell 参数进行单引号转义，防御引号、换行与命令替换。
+     */
     static String quote(String value) {
         return "'" + value.replace("'", "'\"'\"'") + "'";
     }
@@ -82,6 +87,8 @@ final class ShellSession implements AutoCloseable {
      * Runs a script in a subshell, preserving the authorized parent session.
      * The deadline covers both stdin writes and output reads. A timed-out session
      * is discarded, never reused with a partially consumed command protocol.
+     * 中文：在子 Shell 中执行脚本以保留已授权父会话；超时覆盖标准输入写入与输出读取，
+     * 超时会话会被直接丢弃，绝不复用协议帧可能残缺的连接。
      */
     synchronized int execute(String script, long timeoutMillis, Consumer<String> onLine)
             throws IOException, InterruptedException {
@@ -144,6 +151,10 @@ final class ShellSession implements AutoCloseable {
         }
     }
 
+    /**
+     * Closes this shell session idempotently and terminates the remote process asynchronously.
+     * 中文：幂等地关闭当前 Shell 会话，并在后台线程中异步终止远端进程与输入管道。
+     */
     @Override
     public void close() {
         if (!closed.compareAndSet(false, true)) return;

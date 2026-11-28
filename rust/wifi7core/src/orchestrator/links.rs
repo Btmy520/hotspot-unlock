@@ -1,4 +1,5 @@
 //! One Root-only, manually requested AP-interface observation; never a radio write.
+//! 中文：单次仅限 Root、手动触发的 AP 接口快照观测，绝不写入任何射频配置。
 
 use crate::domain::capabilities::CheckStatus;
 use crate::domain::links::{LinksCheck, LinksReport, LinksSource, LinksState, parse_ap_interfaces};
@@ -7,6 +8,7 @@ use crate::exec::PrivilegeExecutor;
 use super::diagnostics::{BoundedExecutor, query_uid, read_output};
 
 /// Observe current AP-role interfaces without inferring MLO/HBS or starting a hotspot.
+/// 中文：仅观测当前处于 AP 角色的网络接口，不推断 MLO/HBS 能力也不启动热点。
 ///
 /// Two bounded commands verify UID 0 then query `iw dev`. Each has a four-second
 /// deadline and one-second termination grace. Non-root or unknown identity skips

@@ -3,16 +3,39 @@ package com.btmy.wifi7hotspot;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Bounded result of one fixed MLO action. Command acceptance is not link evidence. */
+/**
+ * Bounded result of one fixed MLO action. Command acceptance is not link evidence.
+ * 中文：单次固定 MLO 操作的有界结果模型，命令被接受并不等同于链路生效证据。
+ */
 public final class MloActivationReport {
     private static final String[] STATUSES = {
             "started", "stopped", "running", "no_ap", "failed", "ownership_unknown"
     };
 
+    /**
+     * Fixed operation name, outcome status, and optional error/detail tokens.
+     * 中文：固定操作名、执行结果状态，以及可选的错误码与错误详情标识。
+     */
     public final String operation, status, error, detail;
+    /**
+     * Active AP interface name, generated SSID, 32-hex passphrase, and native hostapd state.
+     * 中文：活动 AP 接口名、生成的 SSID、32 位十六进制密码及原生 hostapd 状态。
+     */
     public final String iface, ssid, password, nativeState;
+    /**
+     * Kernel interface index, wiphy index, 5 GHz channel, bandwidth (MHz), MLD ID, and link ID.
+     * 中文：内核接口索引、wiphy 索引、5 GHz 信道、带宽（MHz）、MLD ID 与链路 ID。
+     */
     public final int ifindex, wiphy, channel, widthMhz, mldId, mldLinkId;
+    /**
+     * Whether the kernel MLO link was observed and whether the baseline state was restored.
+     * 中文：标记内核中是否观测到 MLO 链路，以及基线状态是否已恢复。
+     */
     public final boolean kernelLinkPresent, baselineRestored;
+    /**
+     * Kernel-observed frequency (MHz), nl80211 width enum, and segment-1 center frequency (MHz).
+     * 中文：内核观测到的中心频率（MHz）、nl80211 带宽枚举值与主中心频率（MHz）。
+     */
     public final Integer kernelFrequencyMhz, kernelWidthEnum, kernelCenter1Mhz;
 
     private MloActivationReport(Map<String, Object> values) {
@@ -74,15 +97,27 @@ public final class MloActivationReport {
         }
     }
 
+    /**
+     * Constructs and validates a report from a flat key-value map parsed from JSON.
+     * 中文：从 JSON 解析得到的扁平键值映射构建并校验激活报告。
+     */
     public static MloActivationReport fromValues(Map<String, Object> values) {
         return new MloActivationReport(values);
     }
 
+    /**
+     * Returns whether the reported status represents a successful action outcome.
+     * 中文：返回报告状态是否表示该次动作执行成功。
+     */
     public boolean successful() {
         return "started".equals(status) || "stopped".equals(status) || "running".equals(status)
                 || "no_ap".equals(status);
     }
 
+    /**
+     * Returns whether this report's operation and status are valid for the requested action.
+     * 中文：返回该报告的操作名与状态组合是否匹配所请求的动作。
+     */
     public boolean matches(MloActivationRequest.Action action) {
         if (action == MloActivationRequest.Action.START) {
             return "start".equals(operation) && ("started".equals(status) || "failed".equals(status));
@@ -95,7 +130,10 @@ public final class MloActivationReport {
                 || "ownership_unknown".equals(status));
     }
 
-    /** Fresh whitelist for clipboard export; raw command output never leaves the parser. */
+    /**
+     * Returns a fresh whitelisted map for clipboard export; raw command output never leaves the parser.
+     * 中文：返回用于剪贴板导出的全新白名单映射，原始命令输出绝不流出解析器。
+     */
     public Map<String, Object> toValues() {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("schema_version", 1L);

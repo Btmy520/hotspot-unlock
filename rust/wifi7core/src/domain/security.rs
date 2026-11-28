@@ -1,30 +1,41 @@
-//! 【第 2 层 · 领域模型】热点安全认证模式。
+//! Hotspot security authentication modes for the domain layer.
 //!
-//! 取代旧 `HotspotEngine` 中 `"wpa2".equalsIgnoreCase(security) ...` 匹配链
+//! Replaces legacy string-matching chains in `HotspotEngine` and aligns with Android
+//! `SoftApConfiguration.SECURITY_TYPE_*` constants.
+//!
+//! 中文：【第 2 层 · 领域模型】热点安全认证模式。取代旧 `HotspotEngine` 字符串匹配链，
 //! 与 Android `SoftApConfiguration.SECURITY_TYPE_*` 常量保持一致。
 
-/// 热点安全认证模式。
+/// Hotspot security authentication mode.
 ///
-/// 映射 AOSP `SoftApConfiguration.SECURITY_TYPE_*`；
+/// Maps to AOSP `SoftApConfiguration.SECURITY_TYPE_*`. [`Security::passphrase_valid`] only
+/// retains the project's legacy ASCII check and does not replace Android passphrase validation.
+///
+/// 中文：热点安全认证模式，映射 AOSP `SoftApConfiguration.SECURITY_TYPE_*`；
 /// [`Security::passphrase_valid`] 仅保留项目旧 ASCII 兼容规则，不代替 Android 的口令校验。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Security {
-    /// 开放网络（免密，仅调试用）
+    /// Open network (no passphrase; debugging only).
+    /// 中文：开放网络（免密，仅调试用）。
     #[serde(rename = "open")]
     Open,
-    /// WPA2-PSK (AES-CCMP)
+    /// WPA2-PSK (AES-CCMP).
+    /// 中文：WPA2-PSK (AES-CCMP) 加密。
     #[serde(rename = "wpa2")]
     Wpa2Psk,
-    /// WPA2-PSK / WPA3-SAE 混合模式，允许两类客户端连接。
+    /// WPA2-PSK / WPA3-SAE transition mode accepting both client generations.
+    /// 中文：WPA2-PSK / WPA3-SAE 混合模式，允许两类客户端连接。
     #[serde(rename = "wpa2_wpa3", alias = "wpa3_transition")]
     Wpa2Wpa3Transition,
-    /// WPA3-SAE（6GHz 频段强制；Wi-Fi 7 推荐）
+    /// WPA3-SAE (mandatory on 6 GHz; recommended for Wi-Fi 7).
+    /// 中文：WPA3-SAE（6 GHz 频段强制；Wi-Fi 7 推荐）。
     #[serde(rename = "wpa3")]
     Wpa3Sae,
 }
 
 impl Security {
-    /// 映射 AOSP 常量：`OPEN=0`、`WPA2_PSK=1`、`WPA3_SAE_TRANSITION=2`、`WPA3_SAE=3`。
+    /// Maps to AOSP constants: `OPEN=0`, `WPA2_PSK=1`, `WPA3_SAE_TRANSITION=2`, `WPA3_SAE=3`.
+    /// 中文：映射 AOSP 常量：`OPEN=0`、`WPA2_PSK=1`、`WPA3_SAE_TRANSITION=2`、`WPA3_SAE=3`。
     #[must_use]
     pub const fn aosp_id(self) -> u8 {
         match self {
@@ -35,8 +46,11 @@ impl Security {
         }
     }
 
-    /// 从 AOSP `SecurityType` 常量值反解支持的安全模式。
-    /// 未建模的安全类型返回 `None`，不能误报为纯 WPA2 或混合模式。
+    /// Decodes a supported security mode from an AOSP `SecurityType` constant.
+    ///
+    /// Unmodeled values return `None` rather than mislabeling them as WPA2 or transition mode.
+    ///
+    /// 中文：从 AOSP `SecurityType` 常量值反解支持的安全模式；未建模类型返回 `None`。
     #[must_use]
     pub const fn from_aosp_id(id: u8) -> Option<Self> {
         match id {
@@ -48,7 +62,8 @@ impl Security {
         }
     }
 
-    /// CLI / JSON 协议中的规范键名。
+    /// Canonical key used in the CLI and JSON protocols.
+    /// 中文：CLI / JSON 协议中的规范键名。
     #[must_use]
     pub const fn key(self) -> &'static str {
         match self {
@@ -59,7 +74,8 @@ impl Security {
         }
     }
 
-    /// 从 CLI 键名解析，混合模式同时接受 `wpa2_wpa3` 和 `wpa3_transition`。
+    /// Parses a security mode from a CLI key (`wpa2_wpa3` and `wpa3_transition` both map to transition).
+    /// 中文：从 CLI 键名解析，混合模式同时接受 `wpa2_wpa3` 和 `wpa3_transition`。
     ///
     /// ```
     /// use wifi7core::domain::Security;
@@ -78,16 +94,20 @@ impl Security {
         }
     }
 
-    /// 本模式是否需要口令。
+    /// Reports whether this security mode requires a passphrase.
+    /// 中文：本模式是否需要口令。
     #[must_use]
     pub const fn requires_passphrase(self) -> bool {
         !matches!(self, Self::Open)
     }
 
-    /// 检查口令是否符合项目原有的 ASCII 兼容规则。
+    /// Checks whether `passphrase` satisfies the legacy ASCII compatibility rule (`8..=63` ASCII).
     ///
-    /// 旧规则为 **8..=63 个 ASCII 字符**，开放网络恒返回 true。
-    /// 这不是平台合法性判断：Android 支持 UTF-8 口令，发送配置时不调用本方法拒绝输入。
+    /// Always returns `true` for [`Self::Open`]. Android supports UTF-8 passphrases, so callers
+    /// sending configurations do not use this helper to reject valid platform passphrases.
+    ///
+    /// 中文：检查口令是否符合项目旧 ASCII 兼容规则（`8..=63` 个 ASCII 字符，开放网络恒返回
+    /// `true`）；并非平台合法性校验，发送配置时不用于拒绝合法 UTF-8 口令。
     #[must_use]
     pub fn passphrase_valid(self, passphrase: &str) -> bool {
         match self {

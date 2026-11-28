@@ -115,7 +115,10 @@ private enum class Destination(val label: Int, val description: Int) {
     Diagnostics(R.string.ui_nav_diagnostics, R.string.ui_diagnostics_placeholder),
 }
 
-/** Live backend bindings supplied by ComposeMainActivity; null in isolated UI preview mode. */
+/**
+ * Live backend state and action bindings supplied by `ComposeMainActivity`; null in isolated UI preview mode.
+ * 中文：由 `ComposeMainActivity` 注入的实时后台状态与操作回调集合；独立 UI 预览模式下为 `null`。
+ */
 @Stable
 data class HotspotLiveBindings(
     val liveSample: HomeSample,
@@ -156,7 +159,11 @@ data class HotspotLiveBindings(
 private const val PendingActionStart = "start"
 private const val PendingActionSaveRestart = "save_restart"
 
-/** Three-page Compose navigation shell shared by the real app (with liveBindings) and uiPreview. */
+/**
+ * Three-page Compose navigation shell (Dashboard, Profiles, Settings) shared by production and `uiPreview`.
+ * Coordinates horizontal paging, adaptive dock/rail layouts, pending-config bar, and 6 GHz compliance dialogs.
+ * 中文：控制台、配置与设置三页导航外壳（生产与 `uiPreview` 共用），统筹滑动分页、自适应导航、待应用配置条与 6 GHz 合规弹窗。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HotspotApp(

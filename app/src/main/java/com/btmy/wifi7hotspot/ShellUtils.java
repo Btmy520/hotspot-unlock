@@ -20,7 +20,10 @@ import moe.shizuku.server.IRemoteProcess;
 import moe.shizuku.server.IShizukuService;
 import rikka.shizuku.Shizuku;
 
-/** Owns privilege discovery, session selection and serialized privileged work. */
+/**
+ * Owns privilege discovery, session selection, and serialized privileged execution.
+ * 中文：负责权限发现、会话通道选择及串行化特权命令执行。
+ */
 public final class ShellUtils {
     private static final long AUTH_TIMEOUT_MS = 20000;
     static final long COMMAND_TIMEOUT_MS = 30000;
@@ -36,19 +39,32 @@ public final class ShellUtils {
 
     private ShellUtils() {}
 
-    /** Command output and exactly one terminal result, delivered on the main thread. */
+    /**
+     * Command output stream and terminal completion callbacks, delivered on the main thread.
+     * 中文：命令逐行输出及唯一终态结果的回调接口，所有回调均在主线程派发。
+     */
     public interface OutputCallback {
+        /** Receives one non-empty stdout/stderr output line. 中文：接收一条非空标准输出/错误输出行。 */
         void onLine(String line);
+        /** Receives the process exit code when execution finishes normally. 中文：命令正常结束时接收退出码。 */
         void onFinished(int exitCode);
+        /** Receives the failure cause if execution or transport fails. 中文：命令执行或传输异常时接收错误对象。 */
         void onError(Throwable error);
     }
 
-    /** Receives the selected channel's immutable state on the main thread. */
+    /**
+     * Callback receiving the selected privilege channel's immutable state on the main thread.
+     * 中文：在主线程接收所选特权通道不可变状态快照的回调接口。
+     */
     public interface PrivilegeCallback {
+        /** Invoked with the latest immutable {@link PrivilegeState}. 中文：当权限状态更新或查询完成时回调最新快照。 */
         void onState(PrivilegeState state);
     }
 
-    /** Checks the Shizuku transport without requesting authorization. */
+    /**
+     * Checks whether the Shizuku binder service responds without requesting authorization.
+     * 中文：检测 Shizuku Binder 服务是否在线，不触发权限申请弹窗。
+     */
     public static boolean isShizukuAvailable() {
         try {
             return Shizuku.pingBinder();
@@ -57,7 +73,10 @@ public final class ShellUtils {
         }
     }
 
-    /** Checks the existing Shizuku grant without showing a permission dialog. */
+    /**
+     * Checks whether the app already holds Shizuku permission without showing a dialog.
+     * 中文：检查应用是否已获得 Shizuku 授权，不弹出授权对话框。
+     */
     public static boolean hasShizukuPermission() {
         try {
             return isShizukuAvailable()
@@ -67,12 +86,18 @@ public final class ShellUtils {
         }
     }
 
-    /** Requests Shizuku authorization in response to an explicit user action. */
+    /**
+     * Requests Shizuku authorization in response to an explicit user action.
+     * 中文：响应用户显式操作发起 Shizuku 权限授权请求。
+     */
     public static void requestShizukuPermission(int requestCode) {
         Shizuku.requestPermission(requestCode);
     }
 
-    /** Returns the current state, invalidating dead or revoked transports. */
+    /**
+     * Returns the current privilege state, invalidating dead sessions or revoked Shizuku grants.
+     * 中文：返回当前权限状态，并在会话断开或 Shizuku 授权撤销时将其标记为失效。
+     */
     public static synchronized PrivilegeState getPrivilegeState() {
         if (state.isReady()) {
             if (state.backend == PrivilegeState.Backend.SHIZUKU && !hasShizukuPermission()) {
@@ -91,21 +116,30 @@ public final class ShellUtils {
         state = new PrivilegeState(backend, availability, PrivilegeState.UNKNOWN_UID, detail);
     }
 
-    /** A Shizuku restart must not keep the identity of the previous service. */
+    /**
+     * Invalidates any active Shizuku session so a service restart cannot keep an old identity.
+     * 中文：使当前 Shizuku 会话失效，确保服务重启后不会沿用旧身份。
+     */
     public static synchronized void invalidateShizukuSession() {
         if (state.backend == PrivilegeState.Backend.SHIZUKU) {
             replaceState(state.backend, PrivilegeState.Availability.DISCONNECTED, "");
         }
     }
 
-    /** Records a denied dialog without immediately replacing it with a new request. */
+    /**
+     * Records a denied Shizuku dialog without immediately triggering a new request.
+     * 中文：记录 Shizuku 授权被拒绝状态，不立即重新发起授权请求。
+     */
     public static synchronized void recordShizukuDenial() {
         if (state.backend == PrivilegeState.Backend.SHIZUKU) {
             replaceState(state.backend, PrivilegeState.Availability.DENIED, "");
         }
     }
 
-    /** Refreshes existing permission only; root authorization is never retried here. */
+    /**
+     * Refreshes an existing Shizuku grant only; Root authorization is never retried here.
+     * 中文：仅刷新已有 Shizuku 授权状态，此处绝不会自动重试 Root 授权。
+     */
     public static void refreshPrivilege(PrivilegeCallback callback) {
         PrivilegeState current = getPrivilegeState();
         boolean shizukuGrantedNow = current.backend == PrivilegeState.Backend.SHIZUKU
@@ -123,8 +157,11 @@ public final class ShellUtils {
         }
     }
 
-    /** Restores and verifies the user's persisted backend (Root or Shizuku) on app startup
+    /**
+     * Restores and verifies the user's persisted backend (Root or Shizuku) on startup
      * without tearing down an already-verified session for the same backend.
+     * 中文：在应用启动时恢复并校验用户持久化的通道偏好（Root 或 Shizuku），
+     * 若同通道会话已就绪或正在校验则不中断复用。
      */
     public static synchronized void restorePreferredBackend(PrivilegeState.Backend preferred,
             PrivilegeCallback callback) {
@@ -141,7 +178,10 @@ public final class ShellUtils {
         selectBackend(preferred, callback);
     }
 
-    /** Selects a channel and verifies a real child process UID before publishing READY. */
+    /**
+     * Selects a privilege backend and verifies a real child process UID before publishing READY.
+     * 中文：切换所选特权通道，并在校验真实子进程 UID 后才发布 READY 状态。
+     */
     public static synchronized void selectBackend(PrivilegeState.Backend backend,
             PrivilegeCallback callback) {
         replaceState(backend, PrivilegeState.Availability.CHECKING, "");
@@ -157,7 +197,10 @@ public final class ShellUtils {
         EXECUTOR.execute(() -> probePrivilege(request, callback));
     }
 
-    /** Immediately terminates any in-flight command by closing the session, then reconnects the same backend. */
+    /**
+     * Immediately terminates any in-flight command by closing the session, then reconnects the backend.
+     * 中文：通过关闭当前会话立即中止正在执行的命令，随后重新连接同一特权通道。
+     */
     public static synchronized void cancelActiveAndReconnect(PrivilegeCallback callback) {
         PrivilegeState.Backend backend = state.backend;
         if (backend == PrivilegeState.Backend.SHIZUKU && !hasShizukuPermission()) {
@@ -172,7 +215,10 @@ public final class ShellUtils {
         EXECUTOR.execute(() -> probePrivilege(request, callback));
     }
 
-    /** Deterministic content stamp of bundled wifi7core + binderbridge.dex so APK updates always redeploy. */
+    /**
+     * Computes a deterministic content hash of bundled wifi7core + binderbridge.dex to trigger redeploys.
+     * 中文：计算内置 wifi7core 与 binderbridge.dex 的确定性内容摘要，确保 APK 更新后强制重新部署。
+     */
     public static String assetStamp(Context context) {
         String existing = cachedAssetStamp;
         if (existing != null) return existing;
@@ -294,12 +340,18 @@ public final class ShellUtils {
         }
     }
 
-    /** Executes only on the captured channel; there is no unprivileged fallback. */
+    /**
+     * Executes a shell command on the captured privileged channel with the default timeout; no unprivileged fallback.
+     * 中文：在当前已捕获的特权通道上使用默认超时执行命令，不提供非特权回退。
+     */
     public static void runCommand(String command, OutputCallback callback) {
         runCommand(command, COMMAND_TIMEOUT_MS, callback);
     }
 
-    /** Uses a caller-selected deadline for DFS/CAC hotspot startup. */
+    /**
+     * Executes a shell command on the captured privileged channel with a caller-specified deadline (e.g. DFS/CAC).
+     * 中文：在当前已捕获的特权通道上使用调用方指定的超时时间执行命令（如 DFS/CAC 启动）。
+     */
     public static void runCommand(String command, long timeoutMs, OutputCallback callback) {
         final PrivilegeState expected = getPrivilegeState();
         EXECUTOR.execute(() -> {
@@ -316,7 +368,10 @@ public final class ShellUtils {
         });
     }
 
-    /** Deploys all required assets in a single batched shell transaction + AOT-compiles binderbridge.dex. */
+    /**
+     * Deploys all required runtime assets in one batched shell transaction and AOT-compiles binderbridge.dex.
+     * 中文：通过单次批量 Shell 事务部署所需运行资产，并对 binderbridge.dex 进行 AOT 预编译。
+     */
     public static void ensureAssets(Context context, OutputCallback callback) {
         final Context application = LanguageSettings.wrap(context.getApplicationContext());
         final PrivilegeState expected = getPrivilegeState();
@@ -388,7 +443,10 @@ public final class ShellUtils {
         });
     }
 
-    /** Deploys the root-private MLO control assets; direct Root only. */
+    /**
+     * Deploys the root-private MLO control assets into /data/adb/hu-mlo; direct Root only.
+     * 中文：将 Root 私有 MLO 控制资产部署至 /data/adb/hu-mlo，仅允许直连 Root 通道。
+     */
     public static void ensureMloAssets(Context context, OutputCallback callback) {
         final Context application = LanguageSettings.wrap(context.getApplicationContext());
         final PrivilegeState expected = getPrivilegeState();

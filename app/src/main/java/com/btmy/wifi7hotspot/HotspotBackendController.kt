@@ -32,8 +32,11 @@ private data class ControlSnapshot(
     val stopReadback: ControlOperationState.StopReadback = ControlOperationState.StopReadback.NONE,
 )
 
-/** Lifecycle-aware controller bridging Jetpack Compose UI to ShellUtils, ControlOperationState,
- * HotspotCardState, and wifi7core while preserving every safety & honesty invariant of MainActivity.
+/**
+ * Lifecycle-aware controller bridging Jetpack Compose UI to `ShellUtils`, `ControlOperationState`,
+ * `HotspotCardState`, and `wifi7core` while upholding every safety, privilege, and observability invariant.
+ * 中文：生命周期感知的后台控制器，统一收口特权通道、异步轮询、互斥控制状态机与 `wifi7core` 遥测回读，
+ * 并在退后台时立即停止轮询与失效瞬态快照。
  */
 internal class HotspotBackendController(private val activity: Activity) {
 
@@ -167,6 +170,10 @@ internal class HotspotBackendController(private val activity: Activity) {
         }
     }
 
+    /**
+     * Registers Shizuku binder/permission listeners and restores the preferred privilege channel.
+     * 中文：注册 Shizuku 监听并恢复首选特权通道。
+     */
     fun onCreate() {
         Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
         Shizuku.addBinderDeadListener(binderDeadListener)
@@ -174,6 +181,10 @@ internal class HotspotBackendController(private val activity: Activity) {
         restoreOrRefreshPrivilege(isStartup = true)
     }
 
+    /**
+     * Marks the Activity foreground, refreshes privilege state, and resumes status/client polling.
+     * 中文：进入前台时刷新特权状态并恢复状态与客户端轮询。
+     */
     fun onResume() {
         isForeground = true
         syncControlTicker()
@@ -183,6 +194,10 @@ internal class HotspotBackendController(private val activity: Activity) {
         syncClientPolling()
     }
 
+    /**
+     * Halts all pollers on backgrounding and invalidates transient runtime/client snapshots.
+     * 中文：退后台时立即停止所有轮询并失效瞬态运行与客户端快照。
+     */
     fun onPause() {
         isForeground = false
         CONTROL.backgrounded()
@@ -194,6 +209,10 @@ internal class HotspotBackendController(private val activity: Activity) {
         clearClientTelemetry(HotspotCardState.Status.EXPIRED)
     }
 
+    /**
+     * Releases callbacks, invalidates in-flight generations, and unregisters Shizuku listeners.
+     * 中文：销毁时清理定时器、失效在途查询并注销 Shizuku 监听。
+     */
     fun onDestroy() {
         pollHandler.removeCallbacks(controlUiRunnable)
         pollHandler.removeCallbacks(statusPollRunnable)
@@ -208,8 +227,16 @@ internal class HotspotBackendController(private val activity: Activity) {
         }
     }
 
+    /**
+     * Returns whether a hotspot apply, stop, or startup cancellation operation is in flight.
+     * 中文：判断当前是否有热点启动、停止或取消操作正在执行。
+     */
     fun isBusy(): Boolean = operationInProgress || cancellingStartup || CONTROL.isBusy()
 
+    /**
+     * Persists and switches the active privilege backend (Root or Shizuku), prompting permission if needed.
+     * 中文：持久化并切换特权通道后端（Root 或 Shizuku），切换至 Shizuku 时按需发起授权请求。
+     */
     fun selectPrivilegeBackend(backend: PrivilegeState.Backend) {
         if (isBusy()) return
         RadioDraftStore.savePreferredPrivilegeBackend(activity, backend)
@@ -220,6 +247,10 @@ internal class HotspotBackendController(private val activity: Activity) {
         }
     }
 
+    /**
+     * Toggles automatic 6 GHz client regulatory unlock on launch and triggers it immediately if Root is ready.
+     * 中文：切换启动时自动解锁 6 GHz 客户端监管域偏好；开启且 Root 就绪时立即静默执行一次。
+     */
     fun setAutoUnlockRegdom(enabled: Boolean) {
         autoUnlockRegdomOnLaunch = enabled
         RadioDraftStore.saveAutoUnlock6gRegdom(activity, enabled)
@@ -229,6 +260,10 @@ internal class HotspotBackendController(private val activity: Activity) {
         }
     }
 
+    /**
+     * Applies or reverts Root-only in-memory Qualcomm STA+AP Force-SCC concurrency bypass and refreshes readback.
+     * 中文：通过 Root 在内存中启用或恢复高通 STA+AP 并发 Force-SCC 绕过策略，并刷新信道与运行态回读。
+     */
     fun updateBypassStaApConcurrency(enabled: Boolean) {
         val current = ShellUtils.getPrivilegeState()
         applyPrivilegeState(current)
@@ -294,6 +329,10 @@ internal class HotspotBackendController(private val activity: Activity) {
         )
     }
 
+    /**
+     * Executes Root in-memory 6 GHz Band 4 regulatory unlock and updates [regulatoryState] and channel caches.
+     * 中文：执行 Root 内存级 6 GHz Band 4 监管域解锁，并同步更新状态快照与设备可用信道缓存。
+     */
     fun unlockClientSixGhzRegdom(silent: Boolean = false) {
         val current = ShellUtils.getPrivilegeState()
         applyPrivilegeState(current)
@@ -351,6 +390,10 @@ internal class HotspotBackendController(private val activity: Activity) {
         )
     }
 
+    /**
+     * Restores Android framework's automatic Wi-Fi regulatory country code via Root and refreshes readback.
+     * 中文：通过 Root 恢复 Android 系统自动 Wi-Fi 监管国家码，并刷新监管域与信道缓存。
+     */
     fun restoreDefaultRegdom() {
         val current = ShellUtils.getPrivilegeState()
         applyPrivilegeState(current)
@@ -400,6 +443,10 @@ internal class HotspotBackendController(private val activity: Activity) {
         )
     }
 
+    /**
+     * Tracks the latest edited [RadioDraftState] and refreshes device-filtered channels when band/width changes.
+     * 中文：同步最新编辑中的射频草稿，并在频段或频宽变更时按需拉取设备实测可用信道列表。
+     */
     fun onDraftChanged(draft: RadioDraftState) {
         currentDraft = draft
         lastDraftBand = draft.band
@@ -410,25 +457,38 @@ internal class HotspotBackendController(private val activity: Activity) {
         }
     }
 
-    /** Persists the edited radio configuration without turning on or restarting the hotspot. */
+    /**
+     * Persists the edited radio configuration without starting or restarting the hotspot.
+     * 中文：仅将当前射频草稿持久化到本地，不开启或重启运行中的热点。
+     */
     fun saveDraftOnly(draft: RadioDraftState) {
         currentDraft = draft
         RadioDraftStore.save(activity, draft)
         postFeedback(activity.getString(R.string.ui_config_saved_only_notice))
     }
 
+    /**
+     * Opens the dialog explaining that 6 GHz operation requires verified Root privilege.
+     * 中文：触发 6 GHz 需要 Root 权限的提示弹窗。
+     */
     fun onBlockedSixGhz() {
         showSixGhzRootDialog = true
     }
 
+    /** Dismisses the 6 GHz Root-requirement dialog. 中文：关闭 6 GHz Root 权限提示弹窗。 */
     fun dismissSixGhzDialog() {
         showSixGhzRootDialog = false
     }
 
+    /** Clears the pending snackbar message once displayed by Compose. 中文：在界面展示完成后消费并清空待显示 Snackbar 消息。 */
     fun consumeSnackbar() {
         snackbarMessage = null
     }
 
+    /**
+     * Handles the primary Start/Stop hotspot action, gating privilege and Root before invoking `wifi7core`.
+     * 中文：处理主启停按钮操作：热点运行中则执行停止，否则校验权限与 Root 门禁后保存草稿并下发 `apply`。
+     */
     fun onPrimaryHotspotAction(draft: RadioDraftState) {
         val currentPrivilege = ShellUtils.getPrivilegeState()
         applyPrivilegeState(currentPrivilege)
@@ -472,7 +532,10 @@ internal class HotspotBackendController(private val activity: Activity) {
         ensureDeployedAndRun(command = command, kind = ControlOperationState.Kind.APPLY)
     }
 
-    /** Persists the edited radio profile and immediately restarts / re-applies the Wi-Fi radio. */
+    /**
+     * Persists [draft] and immediately starts or restarts the Wi-Fi hotspot radio with the new profile.
+     * 中文：持久化草稿 [draft] 并立即启动或重启热点射频，使新配置立刻生效。
+     */
     fun saveAndRestartRadio(draft: RadioDraftState) {
         currentDraft = draft
         RadioDraftStore.save(activity, draft)
@@ -512,8 +575,10 @@ internal class HotspotBackendController(private val activity: Activity) {
         ensureDeployedAndRun(command = command, kind = ControlOperationState.Kind.APPLY)
     }
 
-    /** Explicitly turns off phone Wi-Fi (STA) on user confirmation to clear STA+AP concurrency limits,
-     * then applies the saved radio profile.
+    /**
+     * Turns off phone Wi-Fi (STA) upon explicit user confirmation to clear STA+AP concurrency limits,
+     * then saves and applies [draft].
+     * 中文：在用户显式确认后关闭手机 Wi-Fi（STA）以解除并发限宽/阻断，随后保存并应用草稿 [draft]。
      */
     fun disableWifiAndRetry(draft: RadioDraftState) {
         currentDraft = draft
@@ -550,7 +615,11 @@ internal class HotspotBackendController(private val activity: Activity) {
         ensureDeployedAndRun(command = command, kind = ControlOperationState.Kind.APPLY)
     }
 
-    /** Immediately aborts an in-flight hotspot startup, kills any lingering apply process, and stops SoftAP. */
+    /**
+     * Aborts an in-flight hotspot startup, reconnects the shell session, terminates lingering apply
+     * processes, and issues a clean SoftAP stop.
+     * 中文：立即中止在途热点启动、重连特权会话、终止残留 `apply` 进程并执行对称停机清理。
+     */
     fun cancelStartupAndStop() {
         if (cancellingStartup || !isBusy() || CONTROL.kind() == ControlOperationState.Kind.STOP) return
         val now = SystemClock.elapsedRealtime()
@@ -586,6 +655,10 @@ internal class HotspotBackendController(private val activity: Activity) {
         }
     }
 
+    /**
+     * Assembles the immutable [HotspotLiveBindings] snapshot consumed by `HotspotApp` during composition.
+     * 中文：汇总当前运行态遥测、权限状态、并发诊断与操作回调，构建供 `HotspotApp` 消费的绑定对象。
+     */
     fun buildLiveBindings(): HotspotLiveBindings {
         val sampleClockMs = if (isBusy()) controlClockMs else 0L
         val liveSample = buildLiveHomeSample(sampleClockMs)

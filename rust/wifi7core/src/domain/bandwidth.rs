@@ -1,15 +1,18 @@
-//! 【第 2 层 · 领域模型】信道频宽档位（枚举查表法核心）。
+//! Channel bandwidth tiers and lookup tables for the domain layer.
 //!
-//! 内联 AOSP `SoftApInfo.CHANNEL_BANDWIDTH_*` ID 与 2x2 MIMO 理论 PHY 速率，
-//! 消灭旧代码中 Engine / UI **两处平行维护**的
-//! `if (bandwidth <= 20) ... else if (bandwidth <= 40) ...` 速率推导链
-//! （口径不一致 Bug 的温床，见其他 agent 分析报告第 2 条）。
+//! Centralizes AOSP `SoftApInfo.CHANNEL_BANDWIDTH_*` IDs and theoretical 2x2 MIMO PHY
+//! rates into a single enum lookup table, eliminating parallel `if-else` rate chains.
+//!
+//! 中文：【第 2 层 · 领域模型】信道频宽档位（枚举查表法核心）。内联 AOSP
+//! `SoftApInfo.CHANNEL_BANDWIDTH_*` ID 与 2x2 MIMO 理论 PHY 速率，消灭旧代码中
+//! Engine 与 UI 两处平行维护的速率推导链。
 
-/// IEEE 802.11 信道频宽档位。
+/// IEEE 802.11 channel bandwidth tiers.
+/// 中文：IEEE 802.11 信道频宽档位。
 ///
-/// # 对照表（单一事实来源，Single Source of Truth）
+/// # Reference Table / 对照表 (Single Source of Truth)
 ///
-/// | 变体 | MHz | AOSP ID | Wi-Fi 6 速率 | Wi-Fi 7 速率 |
+/// | Variant / 变体 | MHz | AOSP ID | Wi-Fi 6 Mbps | Wi-Fi 7 Mbps |
 /// |---|---|---|---|---|
 /// | [`W20`](Self::W20) | 20 | 2 | 287 | 344 |
 /// | [`W40`](Self::W40) | 40 | 3 | 574 | 688 |
@@ -18,23 +21,30 @@
 /// | [`W320`](Self::W320) | 320 | 11 | —(2402) | 5764 |
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Bandwidth {
-    /// 20 MHz 单信道
+    /// 20 MHz single channel.
+    /// 中文：20 MHz 单信道。
     W20,
-    /// 40 MHz 双信道捆绑
+    /// 40 MHz two-channel bonded width.
+    /// 中文：40 MHz 双信道捆绑。
     W40,
-    /// 80 MHz 四信道捆绑
+    /// 80 MHz four-channel bonded width.
+    /// 中文：80 MHz 四信道捆绑。
     W80,
-    /// 160 MHz 八信道捆绑（DFS，本项目主力档位）
+    /// 160 MHz eight-channel bonded width (DFS, primary target tier).
+    /// 中文：160 MHz 八信道捆绑（DFS，本项目主力档位）。
     W160,
-    /// 320 MHz（仅 6GHz / 802.11be）
+    /// 320 MHz bonded width (6 GHz / 802.11be only).
+    /// 中文：320 MHz（仅 6 GHz / 802.11be）。
     W320,
 }
 
 impl Bandwidth {
-    /// 全部档位（升序，即 UI 展示顺序）。
+    /// All bandwidth tiers in ascending order (matching UI display order).
+    /// 中文：全部档位（升序，即 UI 展示顺序）。
     pub const ALL: [Self; 5] = [Self::W20, Self::W40, Self::W80, Self::W160, Self::W320];
 
-    /// 频宽数值 (MHz)。
+    /// Bandwidth width in MHz.
+    /// 中文：频宽数值 (MHz)。
     #[must_use]
     pub const fn mhz(self) -> u16 {
         match self {
@@ -46,9 +56,8 @@ impl Bandwidth {
         }
     }
 
-    /// 映射 AOSP `SoftApInfo.CHANNEL_BANDWIDTH_*` 常量。
-    ///
-    /// 对齐旧 `HotspotEngine` 常量：`20M=2, 40M=3, 80M=4, 160M=6, 320M=11`。
+    /// Maps this tier to its AOSP `SoftApInfo.CHANNEL_BANDWIDTH_*` constant.
+    /// 中文：映射 AOSP `SoftApInfo.CHANNEL_BANDWIDTH_*` 常量（`20M=2, 40M=3, 80M=4, 160M=6, 320M=11`）。
     #[must_use]
     pub const fn aosp_id(self) -> u8 {
         match self {
@@ -60,8 +69,8 @@ impl Bandwidth {
         }
     }
 
-    /// 从 AOSP ID 反解频宽。**未知 ID 返回 `None`**——
-    /// 修正旧 Java `fromAospId` 风格的静默回退缺陷（非法值被吞成 80M）。
+    /// Decodes a bandwidth tier from an AOSP ID, returning `None` for unknown IDs.
+    /// 中文：从 AOSP ID 反解频宽，未知 ID 返回 `None`（修正旧代码静默回退到 80M 的缺陷）。
     #[must_use]
     pub const fn from_aosp_id(id: u8) -> Option<Self> {
         match id {
@@ -74,8 +83,8 @@ impl Bandwidth {
         }
     }
 
-    /// 从 MHz 数值解析，**向上取档**（语义对齐旧 CLI `--width` 的
-    /// `if (bandwidth <= 20) ... else` 链，兼容 `--width 100` → 160M）。
+    /// Parses a MHz value by rounding up to the nearest supported tier (e.g. `100` -> `W160`).
+    /// 中文：从 MHz 数值解析并向上取档（对齐旧 CLI `--width` 语义，如 `--width 100` -> 160M）。
     #[must_use]
     pub const fn from_mhz_ceiling(mhz: u16) -> Self {
         match mhz {
@@ -87,11 +96,13 @@ impl Bandwidth {
         }
     }
 
-    /// 2x2 MIMO 理论 PHY 协商速率 (Mbps)。
+    /// Theoretical 2x2 MIMO PHY link rate in Mbps.
     ///
-    /// Wi-Fi 7 (4096-QAM) 每符号承载 12bit，较 Wi-Fi 6 (1024-QAM, 10bit) +20%。
-    /// 注：320MHz 物理层仅存在于 802.11be；Wi-Fi 6 上限 160MHz，
-    /// 故 `(W320, false)` 按 160M 速率 2402 返回。
+    /// Wi-Fi 7 (4096-QAM, 12 bits/symbol) gains +20% over Wi-Fi 6 (1024-QAM, 10 bits/symbol).
+    /// Because Wi-Fi 6 caps at 160 MHz, `(W320, false)` returns the 160 MHz rate (2402 Mbps).
+    ///
+    /// 中文：2x2 MIMO 理论 PHY 协商速率 (Mbps)。Wi-Fi 7 (4096-QAM) 较 Wi-Fi 6 (1024-QAM)
+    /// 提升 20%；Wi-Fi 6 上限 160 MHz，故 `(W320, false)` 按 160M 速率 2402 返回。
     ///
     /// ```
     /// use wifi7core::domain::Bandwidth;

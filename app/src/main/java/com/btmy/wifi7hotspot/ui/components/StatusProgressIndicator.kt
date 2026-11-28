@@ -26,8 +26,10 @@ import com.btmy.wifi7hotspot.ui.theme.AppPillShape
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 import com.btmy.wifi7hotspot.ui.theme.AppTheme
 
-/** Isolates the experimental M3 Expressive LoadingIndicator behind one wrapper.
- * Under reduced/disabled motion, degrades to a static status badge instead of vanishing.
+/**
+ * Isolates the experimental Material 3 Expressive `LoadingIndicator` behind one wrapper.
+ * Under reduced or disabled motion, degrades to a static pill status badge instead of disappearing.
+ * 中文：封装 Material 3 Expressive `LoadingIndicator` 的进度指示器；减弱或关闭动效时降级为静态状态胶囊。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

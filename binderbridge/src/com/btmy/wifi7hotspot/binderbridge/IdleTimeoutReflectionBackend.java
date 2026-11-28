@@ -4,12 +4,19 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 
-/** Reflection transport shared by Android and host fixture tests of the actual handler. */
+/**
+ * Reflection transport shared by Android runtime and host fixture tests of {@link IdleTimeoutBridge}.
+ * 中文：{@link IdleTimeoutBridge} 的反射后端，供 Android 真机运行与主机夹具测试共用。
+ */
 public final class IdleTimeoutReflectionBackend implements IdleTimeoutBridge.Backend {
     private final Object service;
     private final Class<?> configurationClass;
     private static final String PACKAGE_SHELL = "com.android.shell";
 
+    /**
+     * Constructs a reflection backend around the given {@code IWifiManager} proxy and configuration class.
+     * 中文：围绕给定的 {@code IWifiManager} 代理与配置类型构造反射后端。
+     */
     public IdleTimeoutReflectionBackend(Object service, Class<?> configurationClass)
             throws IdleTimeoutBridge.ServiceUnavailableException {
         if (service == null) throw new IdleTimeoutBridge.ServiceUnavailableException();
@@ -17,6 +24,10 @@ public final class IdleTimeoutReflectionBackend implements IdleTimeoutBridge.Bac
         this.configurationClass = configurationClass;
     }
 
+    /**
+     * Reads the saved {@code SoftApConfiguration} and extracts auto-shutdown enabled state and timeout.
+     * 中文：反射读取已保存的 {@code SoftApConfiguration}，提取自动关闭开关与超时毫秒数。
+     */
     @Override public IdleTimeoutBridge.Snapshot read() throws Exception {
         Object config = service.getClass().getMethod("getSoftApConfiguration").invoke(service);
         if (config == null || !configurationClass.isInstance(config)) {
@@ -30,6 +41,10 @@ public final class IdleTimeoutReflectionBackend implements IdleTimeoutBridge.Bac
         return new IdleTimeoutBridge.Snapshot(config, (Boolean) enabled, (Long) timeout);
     }
 
+    /**
+     * Resolves mutating reflection handles and builds the updated configuration before dispatching any write.
+     * 中文：先解析写入所需的反射方法并通过 Builder 拷贝构造新配置，避免中途失败污染系统状态。
+     */
     @Override public Object prepare(IdleTimeoutBridge.Snapshot current, boolean enabled, Long timeoutMs) throws Exception {
         // Resolve the setter, its return type and builder APIs before any mutating invocation.
         Method write = service.getClass().getMethod("setSoftApConfiguration", configurationClass, String.class);
@@ -62,6 +77,10 @@ public final class IdleTimeoutReflectionBackend implements IdleTimeoutBridge.Bac
         return new Prepared(write, changed);
     }
 
+    /**
+     * Invokes {@code setSoftApConfiguration} on the Wi-Fi service using shell package attribution.
+     * 中文：以 {@code com.android.shell} 包归属调用 Wi-Fi 服务的 {@code setSoftApConfiguration}。
+     */
     @Override public Object write(Object prepared) throws Exception {
         Prepared call = (Prepared) prepared;
         return call.method.invoke(service, call.configuration, PACKAGE_SHELL);

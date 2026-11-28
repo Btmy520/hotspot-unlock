@@ -1,4 +1,5 @@
 //! Intersect standard channel/width rules with the device's current SAP capabilities.
+//! 中文：将标准信道/频宽规则与设备当前 SAP 可用信道能力取交集。
 
 use crate::domain::{Band, ChannelPlanner, RadioProfile, channel};
 use crate::exec::PrivilegeExecutor;
@@ -15,6 +16,7 @@ enum ChannelReply {
 /// Query usable hotspot primaries. Only an explicitly unsupported Binder API
 /// permits a fallback to the current `SoftAP` capability in `dumpsys wifi`.
 /// An empty capability remains empty; failures never become a static channel list.
+/// 中文：查询当前可用热点主信道；仅当 Binder 接口明确不支持时才回退至 `dumpsys wifi` 的当前能力。
 ///
 /// # Errors
 /// Returns Binder, permission, decoding or ambiguous/missing capability failures.

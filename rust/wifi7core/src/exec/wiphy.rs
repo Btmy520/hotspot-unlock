@@ -1,4 +1,5 @@
-//! Read-only nl80211 wiphy metadata. No interface or link commands are sent.
+//! Read-only `nl80211` wiphy metadata. No interface or link commands are sent.
+//! 中文：只读 `nl80211` wiphy 元数据查询，不发送任何接口或链路修改命令。
 
 use std::collections::BTreeMap;
 use std::time::Duration;

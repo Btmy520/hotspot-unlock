@@ -1,9 +1,10 @@
 //! Qualcomm read-only station telemetry (QCA OUI 00:13:74).
+//! 中文：高通只读客户端站台遥测（QCA OUI 00:13:74）。
 //!
 //! `GET_STATION/REMOTE` returns *kbps* for an associated peer, but the disconnected
 //! cache uses Mbps. Only the connected response layout is accepted, and a second
 //! station dump verifies association continuity before publishing anything.
-//! PHY120's ordinary nl80211 MCS/rate fields are inconsistent for EHT; they must
+//! PHY120's ordinary `nl80211` MCS/rate fields are inconsistent for EHT; they must
 //! not override the firmware's remote last-TX/last-RX measurements.
 
 use std::time::{Duration, Instant};

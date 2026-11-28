@@ -1,7 +1,9 @@
-//! # 【蓝图第 4 层】特权执行适配层（Privilege Infrastructure）
+//! # Privilege Infrastructure (Layer 4)
 //!
-//! 对应蓝图 `IPrivilegeExecutor` 抽象：**所有需要特权（ADB UID 2000）的操作
-//! 一律经本层 trait 发出**，上层（编排层 / 厂商层）不直接触碰进程 API。
+//! Implements the `IPrivilegeExecutor` abstraction: all privileged operations (ADB UID 2000)
+//! flow through this layer so upper layers never invoke process APIs directly.
+//! 中文：【蓝图第 4 层】特权执行适配层（Privilege Infrastructure）：所有特权操作一律经本层 trait
+//! 发出，上层（编排层 / 厂商层）不直接触碰进程 API。
 //!
 //! ## 实现矩阵
 //!
@@ -29,25 +31,31 @@ pub(crate) mod mock;
 pub use adb::AdbExecutor;
 pub use shell::ShellExecutor;
 
-/// 一次命令执行的完整捕获结果。
+/// Captured result of a single command execution.
+/// 中文：一次命令执行的完整捕获结果。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Output {
-    /// 退出码；`-1` 表示进程被信号终止等无退出码情形
+    /// Process exit code; `-1` when terminated by a signal without an exit status.
+    /// 中文：退出码；`-1` 表示进程被信号终止等无退出码情形。
     pub status: i32,
-    /// 标准输出（UTF-8 有损转换，Android 侧天然 UTF-8 无损）
+    /// Captured standard output (lossy UTF-8 conversion).
+    /// 中文：标准输出（UTF-8 有损转换，Android 侧天然 UTF-8 无损）。
     pub stdout: String,
-    /// 标准错误（UTF-8 有损转换）
+    /// Captured standard error (lossy UTF-8 conversion).
+    /// 中文：标准错误（UTF-8 有损转换）。
     pub stderr: String,
 }
 
 impl Output {
-    /// 退出码是否为 0。
+    /// Returns whether the process exited with status code `0`.
+    /// 中文：退出码是否为 0。
     #[must_use]
     pub const fn success(&self) -> bool {
         self.status == 0
     }
 
-    /// stdout 逐行迭代器（供 status 解析器消费）。
+    /// Returns a line iterator over `stdout` for status parsers.
+    /// 中文：`stdout` 逐行迭代器（供 status 解析器消费）。
     pub fn stdout_lines(&self) -> std::str::Lines<'_> {
         self.stdout.lines()
     }
@@ -63,24 +71,30 @@ impl From<std::process::Output> for Output {
     }
 }
 
-/// 执行层错误域。
+/// Typed error domain for the privilege execution layer.
+/// 中文：执行层错误域。
 #[derive(Debug, thiserror::Error)]
 pub enum ExecError {
-    /// 进程启动失败（如宿主环境不存在 `sh` / `adb`）
+    /// Failed to spawn the subprocess (e.g. `sh` or `adb` missing on host).
+    /// 中文：进程启动失败（如宿主环境不存在 `sh` / `adb`）。
     #[error("failed to spawn process: {0}")]
     Spawn(#[from] std::io::Error),
 
-    /// 命令退出码非零（仅 [`PrivilegeExecutor::exec_checked`] 抛出）
+    /// Command exited with a non-zero status (raised by [`PrivilegeExecutor::exec_checked`]).
+    /// 中文：命令退出码非零（仅 [`PrivilegeExecutor::exec_checked`] 抛出）。
     #[error("command exited with code {code}: {stderr}")]
     NonZeroExit {
-        /// 退出码
+        /// Non-zero exit code returned by the command.
+        /// 中文：退出码。
         code: i32,
-        /// 标准错误内容（已裁剪首尾空白）
+        /// Trimmed standard error captured from the command.
+        /// 中文：标准错误内容（已裁剪首尾空白）。
         stderr: String,
     },
 }
 
-/// 特权命令执行器抽象。
+/// Trait abstracting privileged shell and local IPC command execution.
+/// 中文：特权命令执行器抽象。
 ///
 /// # 实现契约（PR 新增实现前必读）
 ///
@@ -89,7 +103,8 @@ pub enum ExecError {
 ///   或 IO 失败时返回 [`ExecError::Spawn`]。
 /// - 实现必须是 `Send + Sync`（看门狗等后台任务将跨线程共享执行器）。
 pub trait PrivilegeExecutor: Send + Sync {
-    /// 执行 shell 命令并捕获全部输出（不校验退出码）。
+    /// Executes a shell command and captures its output without checking the exit code.
+    /// 中文：执行 shell 命令并捕获全部输出（不校验退出码）。
     ///
     /// # Errors
     /// 进程启动失败或 IO 错误时返回 [`ExecError::Spawn`]。
@@ -97,6 +112,7 @@ pub trait PrivilegeExecutor: Send + Sync {
 
     /// Send one Unix datagram without binding a reply socket.
     /// A successful send is transport acceptance, not confirmation of radio state.
+    /// 中文：发送单个无回包 Unix 数据报；发送成功仅表示传输受理，不代表射频状态确认。
     ///
     /// # Errors
     /// Returns an unsupported error unless the executor implements local IPC.
@@ -104,10 +120,12 @@ pub trait PrivilegeExecutor: Send + Sync {
         Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "local Unix IPC unavailable").into())
     }
 
-    /// 执行器标识（日志与诊断输出用）。
+    /// Returns a static identifier for this executor used in logs and diagnostics.
+    /// 中文：执行器标识（日志与诊断输出用）。
     fn name(&self) -> &'static str;
 
-    /// 执行命令并要求退出码为 0。
+    /// Executes a shell command and requires exit code `0`.
+    /// 中文：执行命令并要求退出码为 0。
     ///
     /// # Errors
     /// 进程启动失败返回 [`ExecError::Spawn`]；
@@ -124,7 +142,8 @@ pub trait PrivilegeExecutor: Send + Sync {
         }
     }
 
-    /// Best-effort 执行：忽略一切失败。
+    /// Executes a shell command on a best-effort basis, ignoring errors.
+    /// 中文：Best-effort 执行：忽略一切失败。
     ///
     /// 语义对齐旧代码的 `try { ... } catch (Throwable ignored) {}`，
     /// 仅用于"锦上添花"型操作（如厂商射频解锁 `settings put`）。
@@ -134,7 +153,8 @@ pub trait PrivilegeExecutor: Send + Sync {
     }
 }
 
-/// POSIX shell 单引号安全转义。
+/// Escapes an argument using POSIX single quotes for safe shell interpolation.
+/// 中文：POSIX shell 单引号安全转义。
 ///
 /// 用于把 JSON 负载等含特殊字符的参数安全嵌入命令行（T6 Binder 桥使用）：
 ///

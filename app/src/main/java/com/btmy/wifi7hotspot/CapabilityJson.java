@@ -10,10 +10,17 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Android JSON adapter; the validated model and lifecycle remain host-testable. */
+/**
+ * Android JSON adapter for capability snapshots; the validated model and lifecycle remain host-testable.
+ * 中文：能力快照的 Android JSON 适配层；经校验的数据模型与生命周期状态保持可在主机端独立测试。
+ */
 public final class CapabilityJson {
     private CapabilityJson() {}
 
+    /**
+     * Parses and validates a bounded capability JSON payload into a {@link CapabilityReport}.
+     * 中文：解析并校验有界的能力查询 JSON 响应，生成 {@link CapabilityReport}。
+     */
     public static CapabilityReport parse(String raw) throws JSONException {
         if (raw == null || raw.length() > 32768) throw new JSONException("Invalid capability response");
         JSONTokener tokens = new JSONTokener(raw);
@@ -49,7 +56,10 @@ public final class CapabilityJson {
         return CapabilityReport.fromValues(values);
     }
 
-    /** Rebuilds an allowlisted report; SSIDs, passwords, MACs and raw errors are never copied. */
+    /**
+     * Rebuilds an allowlisted capability JSON report; SSIDs, passwords, MACs and raw errors are never copied.
+     * 中文：按白名单重建可导出的能力 JSON 报告，绝不复制 SSID、密码、MAC 地址或原始错误文本。
+     */
     public static String export(CapabilityReport report, long capturedAtMs) throws JSONException {
         JSONObject json = new JSONObject();
         json.put("schema_version", 1);

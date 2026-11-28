@@ -8,21 +8,52 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Three independent evidence layers. No field in this protocol proves MLO/HBS activation. */
+/**
+ * Three independent diagnostic evidence layers. No field in this protocol proves MLO/HBS activation.
+ * 中文：三层独立的 MLO 诊断证据模型；本协议中的任何字段均不证明 MLO/HBS 已激活。
+ */
 public final class MloDiagnosticsReport {
+    /** Observed executor UID, or null if identity lookup failed. 中文：观测到的执行者 UID，查询失败时为 null。 */
     public final Long executorUid;
+    /** Source status for the executor identity query. 中文：执行者身份查询的数据源状态。 */
     public final String identityStatus;
+    /**
+     * Framework gate state, gate query status, and framework resources query status.
+     * 中文：框架门控状态、门控查询状态及框架资源查询状态。
+     */
     public final String gateState, gateStatus, resourcesStatus;
+    /** Reported maximum AP MLD count from framework resources, or null. 中文：框架资源报告的最大 MLD 数量，未知时为 null。 */
     public final Integer maxMlds;
+    /** Whether bridged AP mode is reported as supported, or null. 中文：框架是否报告支持桥接 AP 模式，未知时为 null。 */
     public final Boolean bridgedSupported;
+    /**
+     * Observed Wi-Fi HAL and hostapd HAL version probes.
+     * 中文：观测到的 Wi-Fi HAL 与 hostapd HAL 版本探测结果。
+     */
     public final Hal wifiHal, hostapdHal;
+    /** Derived standard Wi-Fi MLO API version readiness state. 中文：推导得出的标准 Wi-Fi MLO API 版本满足状态。 */
     public final String standardWifiMloApi;
+    /**
+     * Observed AP snapshot state and underlying query status.
+     * 中文：AP 快照观测状态及底层查询状态。
+     */
     public final String apState, apStatus;
+    /** Number of observed AP interfaces, or null when unavailable. 中文：观测到的 AP 接口数量，不可用时为 null。 */
     public final Integer apInterfaceCount;
+    /** Unmodifiable list of observed AP interface details. 中文：观测到的 AP 接口详情的不可变列表。 */
     public final List<LinkReport.InterfaceObservation> interfaces;
 
+    /**
+     * Typed probe result for one Android HAL service version check.
+     * 中文：单次 Android HAL 服务版本探测的强类型结果。
+     */
     public static final class Hal {
+        /** Probe outcome status token. 中文：HAL 探测结果状态标识。 */
         public final String status;
+        /**
+         * Observed AIDL interface version when status is observed, else null.
+         * 中文：状态为 observed 时观测到的 AIDL 接口版本，否则为 null。
+         */
         public final Integer interfaceVersion;
         private Hal(Map<?, ?> values) {
             status = choice(values.get("status"), "observed", "root_required", "service_unavailable", "unsupported",
@@ -101,10 +132,21 @@ public final class MloDiagnosticsReport {
             if (!derived.equals(standardWifiMloApi)) throw invalid();
         }
     }
+    /**
+     * Constructs and validates a diagnostic report from a parsed protocol map.
+     * 中文：从解析后的协议字段映射构建并校验 MLO 诊断报告。
+     */
     public static MloDiagnosticsReport fromValues(Map<String, Object> values) { return new MloDiagnosticsReport(values); }
+    /**
+     * Returns whether this report is consistent with a root (UID 0) execution channel.
+     * 中文：判断该诊断报告是否与 Root（UID 0）执行通道一致。
+     */
     public boolean matchesRootExecutor(int uid) { return uid == 0 && (executorUid == null || executorUid == 0); }
 
-    /** Rebuild only protocol fields. Unknown input properties never reach display or export. */
+    /**
+     * Rebuilds only protocol-whitelisted fields so unknown properties never reach display or export.
+     * 中文：仅重建协议白名单字段，确保未知输入属性不会进入界面展示或剪贴板导出。
+     */
     public Map<String, Object> toValues() {
         List<Object> observed = new ArrayList<>();
         for (LinkReport.InterfaceObservation item : interfaces) observed.add(fields("name", item.name,

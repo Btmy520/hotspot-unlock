@@ -6,8 +6,10 @@ import com.btmy.wifi7hotspot.RadioConfig
 import com.btmy.wifi7hotspot.ui.theme.UiDockStyle
 import com.btmy.wifi7hotspot.ui.theme.UiLayoutMode
 
-/** Persists the user's saved radio configuration draft locally via private SharedPreferences.
- * Always normalizes restored values through RadioDraftPolicy so invalid combinations never load.
+/**
+ * Persists user radio configuration drafts and UI/runtime preferences in private `SharedPreferences`.
+ * Always normalizes restored drafts through [RadioDraftPolicy] so invalid combinations never load.
+ * 中文：通过私有 `SharedPreferences` 持久化用户射频配置草稿及界面/高级开关偏好，加载时经 [RadioDraftPolicy] 归一化防非法组合。
  */
 object RadioDraftStore {
     private const val PREFS_NAME = "radio_draft_config"
@@ -25,6 +27,10 @@ object RadioDraftStore {
     private const val KEY_AUTO_UNLOCK_6G_REGDOM = "auto_unlock_6g_regdom"
     private const val KEY_BYPASS_STA_AP_CONCURRENCY = "bypass_sta_ap_concurrency"
 
+    /**
+     * Loads the saved [RadioDraftState], normalizing every field against [RadioDraftPolicy].
+     * 中文：读取本地保存的射频草稿并通过 [RadioDraftPolicy] 校验归一化，无记录时返回默认草稿。
+     */
     fun load(context: Context): RadioDraftState {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (!prefs.contains(KEY_BAND)) return RadioDraftState()
@@ -66,6 +72,7 @@ object RadioDraftStore {
         )
     }
 
+    /** Persists all radio fields of [draft] asynchronously. 中文：异步持久化保存射频草稿 [draft] 的全部核心字段。 */
     fun save(context: Context, draft: RadioDraftState) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
@@ -79,10 +86,12 @@ object RadioDraftStore {
             .apply()
     }
 
+    /** Loads whether saving config changes should restart the hotspot (defaults to `true`). 中文：读取保存配置后是否自动重启热点偏好。 */
     fun loadRestartOnSave(context: Context): Boolean =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getBoolean(KEY_RESTART_ON_SAVE, true)
 
+    /** Saves whether config changes should restart the hotspot. 中文：保存修改配置后是否自动重启热点的偏好设置。 */
     fun saveRestartOnSave(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
@@ -90,6 +99,10 @@ object RadioDraftStore {
             .apply()
     }
 
+    /**
+     * Loads the user's preferred privilege backend, or `null` if never explicitly chosen.
+     * 中文：读取用户首选的特权通道（未设置时返回 `null`）。
+     */
     fun loadPreferredPrivilegeBackend(context: Context): PrivilegeState.Backend? {
         val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_PRIVILEGE_BACKEND, null)
@@ -97,6 +110,7 @@ object RadioDraftStore {
         return PrivilegeState.Backend.entries.firstOrNull { it.name == raw }
     }
 
+    /** Persists the user's preferred privilege backend ([PrivilegeState.Backend]). 中文：持久化用户选择的特权通道后端。 */
     fun savePreferredPrivilegeBackend(context: Context, backend: PrivilegeState.Backend) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
@@ -104,12 +118,14 @@ object RadioDraftStore {
             .apply()
     }
 
+    /** Loads the saved responsive [UiLayoutMode] preset. 中文：读取已保存的界面布局模式偏好。 */
     fun loadUiLayoutMode(context: Context): UiLayoutMode {
         val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_UI_LAYOUT_MODE, null)
         return UiLayoutMode.fromKey(raw)
     }
 
+    /** Persists the selected [UiLayoutMode] preset. 中文：持久化用户选择的界面布局模式。 */
     fun saveUiLayoutMode(context: Context, mode: UiLayoutMode) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
@@ -117,12 +133,14 @@ object RadioDraftStore {
             .apply()
     }
 
+    /** Loads the saved navigation [UiDockStyle]. 中文：读取已保存的导航栏样式偏好。 */
     fun loadUiDockStyle(context: Context): UiDockStyle {
         val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_UI_DOCK_STYLE, null)
         return UiDockStyle.fromKey(raw)
     }
 
+    /** Persists the selected navigation [UiDockStyle]. 中文：持久化用户选择的导航栏样式。 */
     fun saveUiDockStyle(context: Context, style: UiDockStyle) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
@@ -130,10 +148,12 @@ object RadioDraftStore {
             .apply()
     }
 
+    /** Loads whether 6 GHz client regulatory unlock should run automatically on launch. 中文：读取启动时是否自动解锁 6 GHz 客户端监管域。 */
     fun loadAutoUnlock6gRegdom(context: Context): Boolean =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getBoolean(KEY_AUTO_UNLOCK_6G_REGDOM, false)
 
+    /** Persists the auto-unlock 6 GHz regulatory domain on launch preference. 中文：保存启动时自动解锁 6 GHz 监管域开关状态。 */
     fun saveAutoUnlock6gRegdom(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
@@ -141,10 +161,12 @@ object RadioDraftStore {
             .apply()
     }
 
+    /** Loads whether Root STA+AP concurrency Force-SCC bypass is enabled. 中文：读取是否启用 Root STA+AP 并发 Force-SCC 绕过开关。 */
     fun loadBypassStaApConcurrency(context: Context): Boolean =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getBoolean(KEY_BYPASS_STA_AP_CONCURRENCY, false)
 
+    /** Persists the Root STA+AP concurrency Force-SCC bypass toggle. 中文：保存 Root STA+AP 并发 Force-SCC 绕过开关状态。 */
     fun saveBypassStaApConcurrency(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()

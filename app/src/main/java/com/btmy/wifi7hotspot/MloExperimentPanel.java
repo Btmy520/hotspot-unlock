@@ -16,12 +16,35 @@ import android.widget.Toast;
 import java.text.DateFormat;
 import java.util.Date;
 
-/** Root-only plan and manual preflight controls. No action in this panel starts an AP. */
+/**
+ * Root-only MLO experiment plan and manual preflight panel. No action in this panel starts an AP.
+ * 中文：仅限 Root 的 MLO 实验规划与手动预检面板，本面板中的任何操作都不会启动热点。
+ */
 public final class MloExperimentPanel {
+    /**
+     * Activity lifecycle and concurrency callbacks required by {@link MloExperimentPanel}.
+     * 中文：{@link MloExperimentPanel} 所需的 Activity 生命周期与并发互斥回调接口。
+     */
     public interface Host {
+        /**
+         * Returns whether the hosting Activity is currently in the foreground.
+         * 中文：返回宿主 Activity 当前是否处于前台。
+         */
         boolean isForeground();
+        /**
+         * Returns whether another privileged operation is currently running.
+         * 中文：返回当前是否存在其他正在执行的特权操作。
+         */
         boolean hasOtherOperation();
+        /**
+         * Notifies the host that an MLO experiment plan or preflight has started.
+         * 中文：通知宿主 MLO 实验规划或预检操作已开始。
+         */
         void onExperimentStarted();
+        /**
+         * Notifies the host that the active MLO experiment action has finished.
+         * 中文：通知宿主当前 MLO 实验操作已结束。
+         */
         void onExperimentFinished();
     }
     private static final MloExperimentState STATE = new MloExperimentState();
@@ -32,6 +55,10 @@ public final class MloExperimentPanel {
     private final Button plan, preflight, copy;
     private final TextView status, result;
     private final ProgressBar progress;
+    /**
+     * Binds MLO experiment input fields, restores any saved draft, and wires button listeners.
+     * 中文：绑定 MLO 实验输入控件、恢复已保存草稿并注册按钮监听器。
+     */
     public MloExperimentPanel(Activity activity, Host host, Bundle saved) {
         this.activity = activity;
         this.host = host;
@@ -60,6 +87,10 @@ public final class MloExperimentPanel {
         preflight.setOnClickListener(view -> start("preflight"));
         copy.setOnClickListener(view -> copy());
     }
+    /**
+     * Persists the current channel/width draft inputs into the instance state bundle.
+     * 中文：将当前信道与带宽草稿输入保存到实例状态 Bundle 中。
+     */
     public void saveDraft(Bundle out) {
         Bundle draft = new Bundle();
         draft.putString("channel_a", channelA.getText().toString()); draft.putString("width_a", widthA.getText().toString());
@@ -67,8 +98,20 @@ public final class MloExperimentPanel {
         out.putBundle("mlo_experiment_draft", draft);
     }
     private EditText[] fields() { return new EditText[]{channelA, widthA, channelB, widthB}; }
+    /**
+     * Returns whether an MLO experiment operation is currently in progress.
+     * 中文：返回当前是否有 MLO 实验操作正在执行。
+     */
     public static boolean isBusy() { return STATE.isBusy(); }
+    /**
+     * Updates the observed privilege identity and expires stale evidence on change.
+     * 中文：更新观察到的权限身份，身份变更时使旧快照失效。
+     */
     public void observeIdentity(PrivilegeState state) { STATE.observeIdentity(state); }
+    /**
+     * Invalidates the cached experiment snapshot and clears displayed evidence.
+     * 中文：使缓存的实验快照失效并清除已展示的证据。
+     */
     public void expireSnapshot() { STATE.expire(); }
     private boolean foreground() { return !activity.isDestroyed() && host.isForeground(); }
     private boolean available() { return foreground() && !STATE.isBusy() && !host.hasOtherOperation() && MloExperimentState.authorized(ShellUtils.getPrivilegeState()); }
@@ -125,6 +168,10 @@ public final class MloExperimentPanel {
         host.onExperimentFinished();
         render();
     }
+    /**
+     * Refreshes experiment controls, input enablement, progress bar, and report output text.
+     * 中文：刷新实验控制按钮、输入框可用状态、进度条及规划/预检结果文本。
+     */
     public void render() {
         if (activity.isDestroyed()) return;
         PrivilegeState privilege = ShellUtils.getPrivilegeState();

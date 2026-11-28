@@ -6,9 +6,16 @@ import org.json.JSONTokener;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Strict typed JSON adapter. Raw configuration and exception text are never exposed. */
+/**
+ * Strict typed JSON adapter for idle-timeout reports; raw configuration and exception text are never exposed.
+ * 中文：空闲超时报告的严格类型 JSON 适配层，绝不暴露原始配置内容或异常堆栈文本。
+ */
 public final class IdleTimeoutJson {
     private IdleTimeoutJson() {}
+    /**
+     * Parses and validates a bounded idle-timeout JSON response into an {@link IdleTimeoutReport}.
+     * 中文：解析并校验有界的空闲超时 JSON 响应，生成 {@link IdleTimeoutReport}。
+     */
     public static IdleTimeoutReport parse(String raw) throws JSONException {
         if (raw == null || raw.length() > 16384) throw new JSONException("Invalid idle-timeout response");
         JSONTokener tokens = new JSONTokener(raw);
