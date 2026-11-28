@@ -124,11 +124,7 @@ fn parse_bool_flag(line: &str, key: &str) -> Option<bool> {
     }
 }
 
-fn parse_sta_line(
-    trimmed: &str,
-    sta_connected: &mut bool,
-    sta_frequency: &mut Option<u32>,
-) -> bool {
+fn parse_sta_line(trimmed: &str, sta_connected: &mut bool, sta_frequency: &mut Option<u32>) -> bool {
     if !trimmed.contains("mWifiInfo") || trimmed.contains("SoftApInfo{") {
         return false;
     }

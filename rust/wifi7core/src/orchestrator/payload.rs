@@ -218,7 +218,8 @@ mod tests {
         };
         let wifi5_payload =
             ApplyPayload::from_profile(&wifi5_profile, &[36, 40, 44, 48], None).expect("wifi5 payload");
-        let wifi5_json = serde_json::to_string(&BridgeRequest::Apply(wifi5_payload)).expect("serialize wifi5");
+        let wifi5_json =
+            serde_json::to_string(&BridgeRequest::Apply(wifi5_payload)).expect("serialize wifi5");
         assert!(wifi5_json.contains(r#""wifi6":false"#));
         assert!(wifi5_json.contains(r#""wifi7":false"#));
         assert!(wifi5_json.contains(r#""hidden_ssid":false"#));

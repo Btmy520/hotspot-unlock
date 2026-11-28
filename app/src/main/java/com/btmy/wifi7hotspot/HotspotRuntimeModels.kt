@@ -333,6 +333,7 @@ internal fun parseJsonObject(text: String): Map<String, Any?>? {
         parser.skipWhitespace()
         if (!parser.isAtEnd()) null else value as? Map<*, *>
     }.getOrNull()?.let { rawMap ->
+        // MiniJsonParser.parseObject() guarantees String keys; JVM erasure requires an unchecked cast.
         @Suppress("UNCHECKED_CAST")
         rawMap as Map<String, Any?>
     }

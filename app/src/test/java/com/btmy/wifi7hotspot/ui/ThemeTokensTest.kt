@@ -11,8 +11,29 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
 import com.btmy.wifi7hotspot.ui.components.tactileCardScale
-import com.btmy.wifi7hotspot.ui.theme.*
-import org.junit.Assert.*
+import com.btmy.wifi7hotspot.ui.theme.AppPillShape
+import com.btmy.wifi7hotspot.ui.theme.AppShapes
+import com.btmy.wifi7hotspot.ui.theme.AppSpacing
+import com.btmy.wifi7hotspot.ui.theme.AppTypography
+import com.btmy.wifi7hotspot.ui.theme.BrandDarkColors
+import com.btmy.wifi7hotspot.ui.theme.BrandLightColors
+import com.btmy.wifi7hotspot.ui.theme.BrandShapes
+import com.btmy.wifi7hotspot.ui.theme.ContinuousCornerShape
+import com.btmy.wifi7hotspot.ui.theme.MotionPolicy
+import com.btmy.wifi7hotspot.ui.theme.MotionPreference
+import com.btmy.wifi7hotspot.ui.theme.MotionStyle
+import com.btmy.wifi7hotspot.ui.theme.UiDockStyle
+import com.btmy.wifi7hotspot.ui.theme.UiLayoutMode
+import com.btmy.wifi7hotspot.ui.theme.WindowWidthClass
+import com.btmy.wifi7hotspot.ui.theme.motionPolicy
+import com.btmy.wifi7hotspot.ui.theme.scheme
+import com.btmy.wifi7hotspot.ui.theme.selectColorScheme
+import com.btmy.wifi7hotspot.ui.theme.statusColors
+import com.btmy.wifi7hotspot.ui.theme.tabularNumbers
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Host checks for actual color roles and policy. These do not claim rendered/OS accessibility. */

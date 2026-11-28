@@ -307,7 +307,10 @@ mod tests {
             .expect_err("must report STA SCC channel lock");
         let scc_msg = scc_err.to_string();
         assert!(scc_msg.contains("SCC"), "expected SCC explanation in {scc_msg}");
-        assert!(scc_msg.contains("ch 6"), "expected requested channel in {scc_msg}");
+        assert!(
+            scc_msg.contains("ch 6"),
+            "expected requested channel in {scc_msg}"
+        );
 
         // Different STA frequency must not be blamed as same-channel SCC lock.
         scc_locked.sta_frequency = Some(5745);

@@ -441,19 +441,20 @@ fn run_apply(args: &ApplyArgs, lang: Lang, executor: &dyn PrivilegeExecutor) -> 
     println!("{}", lang.msg(MsgKey::StartingTethering));
     let _ = std::io::stdout().flush();
 
-    let summary = if profile.band == Band::B6G && wifi7core::orchestrator::standalone_6g::is_supported(executor) {
-        let normalized = profile.normalized();
-        normalized.validate().map_err(|errors| format!("{errors:?}"))?;
-        wifi7core::orchestrator::standalone_6g::start_standalone_6g(
-            &normalized,
-            args.pass.clone(),
-            normalized.hidden_ssid,
-            executor,
-        )?
-    } else {
-        let use_case = ApplyRfProfileUseCase::new(&args.bridge_path);
-        use_case.execute(&profile, args.pass.clone(), executor)?
-    };
+    let summary =
+        if profile.band == Band::B6G && wifi7core::orchestrator::standalone_6g::is_supported(executor) {
+            let normalized = profile.normalized();
+            normalized.validate().map_err(|errors| format!("{errors:?}"))?;
+            wifi7core::orchestrator::standalone_6g::start_standalone_6g(
+                &normalized,
+                args.pass.clone(),
+                normalized.hidden_ssid,
+                executor,
+            )?
+        } else {
+            let use_case = ApplyRfProfileUseCase::new(&args.bridge_path);
+            use_case.execute(&profile, args.pass.clone(), executor)?
+        };
 
     println!("{}", lang.msg(MsgKey::StartedSuccess));
     println!(
@@ -487,7 +488,9 @@ fn run_stop(args: &StopArgs, lang: Lang, executor: &dyn PrivilegeExecutor) -> Re
 }
 
 fn run_status(args: &StatusArgs, lang: Lang, executor: &dyn PrivilegeExecutor) -> Result<(), Box<dyn Error>> {
-    let state = if let Some(standalone) = wifi7core::orchestrator::standalone_6g::query_standalone_6g_status(executor) {
+    let state = if let Some(standalone) =
+        wifi7core::orchestrator::standalone_6g::query_standalone_6g_status(executor)
+    {
         standalone
     } else {
         HotspotState::query(executor)?

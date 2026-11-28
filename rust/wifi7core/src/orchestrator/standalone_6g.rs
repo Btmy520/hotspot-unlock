@@ -614,7 +614,10 @@ fn start_standalone_6g_inner(
         hidden_ssid,
     );
     let conf_path = "/data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf";
-    let write_cmd = format!("(umask 0077; cat <<'HU6G_CONF_EOF' > {}\n{}HU6G_CONF_EOF\n)", conf_path, conf);
+    let write_cmd = format!(
+        "(umask 0077; cat <<'HU6G_CONF_EOF' > {}\n{}HU6G_CONF_EOF\n)",
+        conf_path, conf
+    );
     executor.exec_checked(&write_cmd)?;
     executor.exec_quiet(&format!(
         "chown root:wifi {conf_path} && chmod 640 {conf_path}; \
@@ -637,7 +640,10 @@ fn start_standalone_6g_inner(
 
     let mut global_ready = false;
     for _ in 0..50 {
-        if executor.exec("test -S /data/vendor/wifi/hostapd/global")?.success() {
+        if executor
+            .exec("test -S /data/vendor/wifi/hostapd/global")?
+            .success()
+        {
             global_ready = true;
             break;
         }
@@ -654,7 +660,9 @@ fn start_standalone_6g_inner(
         )));
     }
     for _ in 0..10 {
-        if let Ok(ping) = executor.exec("/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd -i global ping 2>/dev/null") {
+        if let Ok(ping) =
+            executor.exec("/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd -i global ping 2>/dev/null")
+        {
             if ping.stdout.trim() == "PONG" {
                 break;
             }
@@ -676,7 +684,9 @@ fn start_standalone_6g_inner(
     let mut ap_ready = false;
     for _ in 0..50 {
         std::thread::sleep(std::time::Duration::from_millis(100));
-        if let Ok(out) = executor.exec("/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd/ctrl -i swlan0 status 2>/dev/null") {
+        if let Ok(out) = executor
+            .exec("/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd/ctrl -i swlan0 status 2>/dev/null")
+        {
             if out.success() && out.stdout.contains("state=ENABLED") {
                 ap_ready = true;
                 break;
@@ -869,7 +879,11 @@ pub fn query_standalone_6g_status(executor: &dyn PrivilegeExecutor) -> Option<Ho
 
     Some(HotspotState {
         is_running: true,
-        ssid: if is_hidden { format!("[隐藏] {}", ssid) } else { ssid },
+        ssid: if is_hidden {
+            format!("[隐藏] {}", ssid)
+        } else {
+            ssid
+        },
         is_hidden,
         band,
         bandwidth_mhz: Some(bandwidth.mhz()),
@@ -1121,7 +1135,8 @@ pub fn run_dhcp_server(iface: &str) -> Result<(), std::io::Error> {
         return Err(std::io::Error::last_os_error());
     }
 
-    let iface_c = std::ffi::CString::new(iface).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+    let iface_c = std::ffi::CString::new(iface)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
     let opt_one: i32 = 1;
 
     unsafe {
@@ -1234,12 +1249,26 @@ pub fn run_dhcp_server(iface: &str) -> Result<(), std::io::Error> {
 
         let mac_str = format!(
             "{:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}",
-            packet.chaddr[0], packet.chaddr[1], packet.chaddr[2],
-            packet.chaddr[3], packet.chaddr[4], packet.chaddr[5]
+            packet.chaddr[0],
+            packet.chaddr[1],
+            packet.chaddr[2],
+            packet.chaddr[3],
+            packet.chaddr[4],
+            packet.chaddr[5]
         );
         let ip_str = format!("{}.{}.{}.{}", ip[0], ip[1], ip[2], ip[3]);
         let _ = Command::new("ip")
-            .args(["neigh", "replace", &ip_str, "lladdr", &mac_str, "dev", iface, "nud", "permanent"])
+            .args([
+                "neigh",
+                "replace",
+                &ip_str,
+                "lladdr",
+                &mac_str,
+                "dev",
+                iface,
+                "nud",
+                "permanent",
+            ])
             .status();
 
         let reply = build_dhcp_reply(
@@ -1323,13 +1352,20 @@ mod tests {
         // Channels 1..=29 MUST use 320 MHz center 31 (1..61), never 63 (33..93)
         for ch in (1u8..=29).step_by(4) {
             let l = layout_6g(ch, Bandwidth::W320);
-            assert_eq!(l.eht_oper_centr_freq_seg0_idx, 31, "ch {ch} must sit in 320-1 block centered at 31");
+            assert_eq!(
+                l.eht_oper_centr_freq_seg0_idx, 31,
+                "ch {ch} must sit in 320-1 block centered at 31"
+            );
         }
         // Every 320 MHz primary channel 1..=221 must lie within +-30 channels of its center index
         for ch in (1u8..=221).step_by(4) {
             let l = layout_6g(ch, Bandwidth::W320);
             let dist = ch.abs_diff(l.eht_oper_centr_freq_seg0_idx);
-            assert!(dist <= 30, "ch {ch} distance {dist} exceeds 320 MHz span around center {}", l.eht_oper_centr_freq_seg0_idx);
+            assert!(
+                dist <= 30,
+                "ch {ch} distance {dist} exceeds 320 MHz span around center {}",
+                l.eht_oper_centr_freq_seg0_idx
+            );
         }
     }
 
@@ -1342,8 +1378,14 @@ Wiphy phy0
 \tBand 4:
 \t\t* 6135.0 MHz [37] (disabled)
 ";
-        assert_eq!(parse_band4_channel_state(disabled_phy, 6135), Channel6gState::DisabledOrNoIr);
-        assert_eq!(parse_band4_channel_state(disabled_phy, 5975), Channel6gState::Missing);
+        assert_eq!(
+            parse_band4_channel_state(disabled_phy, 6135),
+            Channel6gState::DisabledOrNoIr
+        );
+        assert_eq!(
+            parse_band4_channel_state(disabled_phy, 5975),
+            Channel6gState::Missing
+        );
 
         let ready_phy = "\
 Wiphy phy2
@@ -1352,7 +1394,10 @@ Wiphy phy2
 \t\t* 5975.0 MHz [5] (24.0 dBm) (no IR)
 ";
         assert_eq!(parse_band4_channel_state(ready_phy, 6135), Channel6gState::Ready);
-        assert_eq!(parse_band4_channel_state(ready_phy, 5975), Channel6gState::DisabledOrNoIr);
+        assert_eq!(
+            parse_band4_channel_state(ready_phy, 5975),
+            Channel6gState::DisabledOrNoIr
+        );
     }
 
     #[test]
@@ -1406,7 +1451,10 @@ Wiphy phy2
         assert_eq!(summary.verified_radio.channel, 37);
         assert_eq!(summary.verified_radio.bandwidth_mhz, Some(320));
         assert_eq!(summary.verified_radio.frequency, 6135);
-        assert!(exec.commands().iter().any(|c| c.contains("iw phy \"phy2\" interface add swlan0")));
+        assert!(exec
+            .commands()
+            .iter()
+            .any(|c| c.contains("iw phy \"phy2\" interface add swlan0")));
         assert!(!exec.commands().iter().any(|c| c.contains("rmmod ")));
     }
 
@@ -1455,7 +1503,10 @@ Wiphy phy2
                 && c.contains("MOD_NAME=\"qca_cld3_peach_v2\"")
                 && c.contains("gSapAllowAllChannel=1")
         }));
-        assert!(exec.commands().iter().any(|c| c.contains("eht_oper_centr_freq_seg0_idx=31")));
+        assert!(exec
+            .commands()
+            .iter()
+            .any(|c| c.contains("eht_oper_centr_freq_seg0_idx=31")));
     }
 
     #[test]
@@ -1528,10 +1579,19 @@ Wiphy phy2
         let err = start_standalone_6g(&profile, Some("12345678".into()), false, &exec)
             .expect_err("must reject 2.4 GHz hijack when 6 GHz requested");
         let msg = err.to_string();
-        assert!(msg.contains("2.4g") && msg.contains("2412"), "unexpected err: {msg}");
+        assert!(
+            msg.contains("2.4g") && msg.contains("2412"),
+            "unexpected err: {msg}"
+        );
         assert!(msg.contains("关闭手机 Wi-Fi"), "missing zh guidance: {msg}");
         // Must tear down swlan0 rather than leave a bogus 2.4 GHz AP up
-        assert!(exec.commands().iter().filter(|c| c.contains("iw dev swlan0 del")).count() >= 2);
+        assert!(
+            exec.commands()
+                .iter()
+                .filter(|c| c.contains("iw dev swlan0 del"))
+                .count()
+                >= 2
+        );
     }
 
     #[test]
