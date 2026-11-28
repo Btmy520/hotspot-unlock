@@ -9,7 +9,7 @@ use crate::exec::PrivilegeExecutor;
 use crate::orchestrator::bridge::{bridge_command, check_bridge_output};
 use crate::orchestrator::error::OrchestratorError;
 use crate::orchestrator::payload::{ApplyPayload, BridgeRequest};
-use crate::vendor::{detect_adapter, DeviceInfo};
+use crate::vendor::{DeviceInfo, detect_adapter};
 
 /// 默认 `binderbridge.dex` 在 Android 终端上的部署路径。
 pub const DEFAULT_BRIDGE_PATH: &str = "/data/local/tmp/binderbridge.dex";
@@ -144,8 +144,8 @@ impl ApplyRfProfileUseCase {
 mod tests {
     use super::*;
     use crate::domain::{Band, Bandwidth, Security};
-    use crate::exec::mock::MockExecutor;
     use crate::exec::Output;
+    use crate::exec::mock::MockExecutor;
 
     #[test]
     fn pipeline_executes_all_steps_in_sequence() {
@@ -219,13 +219,16 @@ mod tests {
                 channel: Some(40),
                 ..RadioProfile::default()
             };
-            assert!(ApplyRfProfileUseCase::default()
-                .execute(&profile, None, &exec)
-                .is_err());
-            assert!(exec
-                .commands()
-                .iter()
-                .all(|command| command.starts_with("getprop ") || command.contains(r#""op":"channels""#)));
+            assert!(
+                ApplyRfProfileUseCase::default()
+                    .execute(&profile, None, &exec)
+                    .is_err()
+            );
+            assert!(
+                exec.commands()
+                    .iter()
+                    .all(|command| command.starts_with("getprop ") || command.contains(r#""op":"channels""#))
+            );
         }
     }
 

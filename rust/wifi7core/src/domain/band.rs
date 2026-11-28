@@ -129,11 +129,7 @@ impl Band {
             return None;
         }
         let ch = (freq - self.base_freq()) / 5;
-        if ch > u8::MAX as u32 {
-            None
-        } else {
-            Some(ch as u8)
-        }
+        if ch > u8::MAX as u32 { None } else { Some(ch as u8) }
     }
 
     /// 根据射频工作频率 (MHz) 判定所属频段。

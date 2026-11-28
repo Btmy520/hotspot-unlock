@@ -136,8 +136,13 @@ fn verify_samples(
         if Instant::now() >= deadline {
             return Err(OrchestratorError::RadioVerification(format!(
                 "requested {} / channel {:?} / {} MHz; observed running={}, band={:?}, channel={}, width={:?} MHz. Startup may still be pending; refresh status. / 请求与实测不符或启动尚未完成，请刷新状态；未确认应用成功",
-                profile.band.key(), profile.channel, profile.bandwidth.mhz(),
-                state.is_running, state.band, state.channel, state.bandwidth_mhz,
+                profile.band.key(),
+                profile.channel,
+                profile.bandwidth.mhz(),
+                state.is_running,
+                state.band,
+                state.channel,
+                state.bandwidth_mhz,
             )));
         }
         wait();

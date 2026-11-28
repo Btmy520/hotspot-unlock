@@ -158,8 +158,8 @@ pub fn detect_adapter(dev: &DeviceInfo) -> &'static dyn VendorAdapter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::exec::mock::MockExecutor;
     use crate::exec::Output;
+    use crate::exec::mock::MockExecutor;
 
     #[test]
     fn registry_priority_matches_oplus_before_generic() {

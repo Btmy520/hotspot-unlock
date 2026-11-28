@@ -310,8 +310,8 @@ impl HotspotState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::exec::mock::MockExecutor;
     use crate::exec::Output;
+    use crate::exec::mock::MockExecutor;
 
     #[test]
     fn device_security_fields_distinguish_psk_transition_and_sae() {
@@ -320,10 +320,12 @@ mod tests {
         let transition =
             HotspotState::parse(include_str!("../tests/fixtures/softap-security-transition.txt"));
         assert_eq!(transition.security, Some(Security::Wpa2Wpa3Transition));
-        assert!(transition
-            .to_json()
-            .expect("status JSON")
-            .contains("\"security\": \"wpa2_wpa3\""));
+        assert!(
+            transition
+                .to_json()
+                .expect("status JSON")
+                .contains("\"security\": \"wpa2_wpa3\"")
+        );
         assert_eq!(
             HotspotState::parse("SecurityType = 3").security,
             Some(Security::Wpa3Sae)
@@ -424,7 +426,9 @@ mCurrentSoftApConfiguration:
     }
     #[test]
     fn requested_eht_is_not_a_runtime_protocol_or_measured_rate() {
-        let state = HotspotState::parse("mCurrentSoftApInfoMap {wlan2=SoftApInfo{frequency=5220, bandwidth=6, wifiStandard=6}}\nIeee80211beEnabled = true");
+        let state = HotspotState::parse(
+            "mCurrentSoftApInfoMap {wlan2=SoftApInfo{frequency=5220, bandwidth=6, wifiStandard=6}}\nIeee80211beEnabled = true",
+        );
         assert!(state.is_running);
         assert!(state.wifi7_requested);
         assert!(!state.wifi7);
@@ -533,18 +537,22 @@ mWifiInfo SSID: "ssid=\"Evil\" frequency=2412", BSSID: f4:0a:2e:e2:ee:99, Suppli
         assert_eq!(root_state.hostapd_11be_enabled, Some(true));
         assert!(root_state.wifi7_requested);
         assert!(!root_state.wifi7_explicitly_disabled);
-        assert!(root_state
-            .to_json()
-            .expect("json")
-            .contains(r#""hostapd_11be_enabled": true"#));
+        assert!(
+            root_state
+                .to_json()
+                .expect("json")
+                .contains(r#""hostapd_11be_enabled": true"#)
+        );
 
         let adb_exec = MockExecutor::new().on_ok(DUMPSYS_STATUS_CMD, fixture);
         let adb_state = HotspotState::query(&adb_exec).expect("adb status");
         assert_eq!(adb_state.hostapd_11be_enabled, None);
-        assert!(!adb_state
-            .to_json()
-            .expect("json")
-            .contains("hostapd_11be_enabled"));
+        assert!(
+            !adb_state
+                .to_json()
+                .expect("json")
+                .contains("hostapd_11be_enabled")
+        );
 
         let stripped = HotspotState::parse(
             "mCurrentSoftApConfiguration:\n  Ieee80211beEnabled = false\nmCurrentSoftApInfoMap {wlan2=SoftApInfo{bandwidth= 6, frequency= 5220, wifiStandard= 6}}\n",

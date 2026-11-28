@@ -9,7 +9,7 @@
 //!   对基础集做合规/硬件过滤（装饰器语义）；
 //! - 厂商 PR 只需关注本厂特定差异，无需重写规划逻辑。
 
-use crate::domain::{channel, Band, RadioProfile};
+use crate::domain::{Band, RadioProfile, channel};
 
 /// 基础信道规划器。
 #[derive(Debug, Clone, Copy, Default)]

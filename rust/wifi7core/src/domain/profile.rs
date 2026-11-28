@@ -5,7 +5,7 @@
 //! - 6GHz 强制 WPA3：旧 Engine 内静默改写 `secType` 的内联分支
 //! - 信道合法性：旧 UI 层 Spinner 与 Engine 各自为政的判定
 
-use crate::domain::{channel, Band, Bandwidth, ChannelStrategy, Security};
+use crate::domain::{Band, Bandwidth, ChannelStrategy, Security, channel};
 
 /// 频段 × 频宽 合规矩阵。
 ///
@@ -66,7 +66,9 @@ pub enum ValidationError {
         width: Bandwidth,
     },
     /// 主信道不在本工具支持的连续 160 MHz 信道块内。
-    #[error("channel {channel} is outside the supported 5 GHz / 160 MHz block (36–64, 100–128) / 主信道不在支持的 160 MHz 块内")]
+    #[error(
+        "channel {channel} is outside the supported 5 GHz / 160 MHz block (36–64, 100–128) / 主信道不在支持的 160 MHz 块内"
+    )]
     Unsupported160Channel {
         /// 请求主信道。
         channel: u8,
@@ -333,12 +335,14 @@ mod tests {
             Err(vec![ValidationError::Unsupported160Channel { channel: 149 }])
         );
         for channel in channel::UNII_1_2A_160M {
-            assert!(RadioProfile {
-                channel: Some(*channel),
-                ..profile
-            }
-            .validate()
-            .is_ok());
+            assert!(
+                RadioProfile {
+                    channel: Some(*channel),
+                    ..profile
+                }
+                .validate()
+                .is_ok()
+            );
         }
     }
 
@@ -374,14 +378,16 @@ mod tests {
             assert!(profile.validate().is_err());
         }
         for (primary, width) in [(2, Bandwidth::W40), (233, Bandwidth::W40), (225, Bandwidth::W80)] {
-            assert!(RadioProfile {
-                band: Band::B6G,
-                bandwidth: width,
-                channel: Some(primary),
-                ..Default::default()
-            }
-            .validate()
-            .is_err());
+            assert!(
+                RadioProfile {
+                    band: Band::B6G,
+                    bandwidth: width,
+                    channel: Some(primary),
+                    ..Default::default()
+                }
+                .validate()
+                .is_err()
+            );
         }
     }
 }

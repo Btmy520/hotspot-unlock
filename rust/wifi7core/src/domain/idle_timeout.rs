@@ -15,7 +15,9 @@ pub struct IdleTimeoutDuration(i64);
 
 /// A requested duration was not an integer in the supported product range.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("timeout must be -1 (system default) or an integer from 60000 to 86400000 ms / 时长须为 -1（系统默认）或 60000 至 86400000 毫秒整数")]
+#[error(
+    "timeout must be -1 (system default) or an integer from 60000 to 86400000 ms / 时长须为 -1（系统默认）或 60000 至 86400000 毫秒整数"
+)]
 pub struct IdleTimeoutDurationError;
 
 impl IdleTimeoutDuration {
@@ -577,10 +579,12 @@ mod tests {
             timeout: Some(IdleTimeoutDuration::from_millis(600_000).expect("ten minutes")),
         };
         let good = r#"{"schema_version":2,"operation":"set","executor_uid":0,"requested_enabled":true,"requested_timeout_ms":600000,"write_state":"accepted","readback_state":"matched","saved_enabled":true,"saved_timeout_ms":600000,"error":"none"}"#;
-        assert!(decode_idle_response(good, request, 0)
-            .expect("matched")
-            .0
-            .is_success());
+        assert!(
+            decode_idle_response(good, request, 0)
+                .expect("matched")
+                .0
+                .is_success()
+        );
         for (field, changed) in [
             ("saved_enabled\":true", "saved_enabled\":false"),
             ("saved_timeout_ms\":600000", "saved_timeout_ms\":1800000"),

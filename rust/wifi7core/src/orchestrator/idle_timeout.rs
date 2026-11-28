@@ -1,15 +1,15 @@
 //! Explicit policy changes with a read-only duration-protocol check and independent runtime.
 
 use super::bridge::bridge_command;
-use super::diagnostics::{query_uid, read_output, BoundedExecutor};
+use super::diagnostics::{BoundedExecutor, query_uid, read_output};
 use super::payload::BridgeRequest;
 use crate::domain::idle_timeout::{
-    decode_idle_response, IdleBridgeProtocol, IdleError, IdleReadbackState, IdleTimeoutReport,
-    IdleTimeoutRequest, IdleTimeoutResponse, IdleTimeoutRuntime, IdleWriteState,
+    IdleBridgeProtocol, IdleError, IdleReadbackState, IdleTimeoutReport, IdleTimeoutRequest,
+    IdleTimeoutResponse, IdleTimeoutRuntime, IdleWriteState, decode_idle_response,
 };
+use crate::exec::PrivilegeExecutor;
 #[cfg(test)]
 use crate::exec::shell_quote;
-use crate::exec::PrivilegeExecutor;
 
 #[path = "idle_timeout_runtime.rs"]
 mod runtime;
@@ -157,7 +157,7 @@ fn run_bridge(
 mod tests {
     use super::*;
     use crate::domain::idle_timeout::{IdleOperation, IdleRuntimeState};
-    use crate::exec::{mock::MockExecutor, Output};
+    use crate::exec::{Output, mock::MockExecutor};
 
     const UID: &str = "timeout -k 1 4 sh -c 'id -u'";
     const BRIDGE: &str = "timeout -k 1 4 sh -c 'app_process ";
@@ -462,10 +462,11 @@ mod tests {
             assert_eq!(report.response.error, expected);
             assert_eq!(report.response.requested_enabled, Some(false));
             assert_eq!(report.response.requested_timeout_ms, Some(600_000));
-            assert!(exec
-                .commands()
-                .iter()
-                .all(|command| !command.contains("idle_timeout_set")));
+            assert!(
+                exec.commands()
+                    .iter()
+                    .all(|command| !command.contains("idle_timeout_set"))
+            );
             assert_eq!(exec.commands().len(), 3);
         }
         let failure = v2(STATUS, None)
@@ -478,10 +479,11 @@ mod tests {
         assert_eq!(report.response.write_state, IdleWriteState::NotAttempted);
         assert_eq!(report.response.readback_state, IdleReadbackState::Unavailable);
         assert_eq!(report.response.error, IdleError::PermissionDenied);
-        assert!(exec
-            .commands()
-            .iter()
-            .all(|command| !command.contains("idle_timeout_set")));
+        assert!(
+            exec.commands()
+                .iter()
+                .all(|command| !command.contains("idle_timeout_set"))
+        );
     }
 
     #[test]
@@ -516,10 +518,11 @@ mod tests {
         assert_eq!(report.response.error, IdleError::RemoteError);
         assert_eq!(report.response.write_state, IdleWriteState::NotAttempted);
         assert_eq!(report.response.requested_timeout_ms, Some(60_000));
-        assert!(exec
-            .commands()
-            .iter()
-            .all(|command| !command.contains("idle_timeout_set")));
+        assert!(
+            exec.commands()
+                .iter()
+                .all(|command| !command.contains("idle_timeout_set"))
+        );
         assert_eq!(exec.commands().len(), 3);
     }
 }

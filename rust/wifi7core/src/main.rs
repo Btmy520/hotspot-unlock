@@ -18,7 +18,7 @@ use wifi7core::domain::mlo_experiment::{MloExperimentOperation, MloExperimentReq
 use wifi7core::domain::{Band, Bandwidth, ChannelPlanner, RadioProfile, Security};
 use wifi7core::exec::{AdbExecutor, PrivilegeExecutor, ShellExecutor};
 use wifi7core::i18n::{Lang, MsgKey};
-use wifi7core::orchestrator::{ApplyRfProfileUseCase, StopHotspotUseCase, DEFAULT_BRIDGE_PATH};
+use wifi7core::orchestrator::{ApplyRfProfileUseCase, DEFAULT_BRIDGE_PATH, StopHotspotUseCase};
 use wifi7core::status::HotspotState;
 
 #[derive(Parser, Debug)]

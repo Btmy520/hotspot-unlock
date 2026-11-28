@@ -8,14 +8,14 @@ use crate::domain::capabilities::{
     CapabilityCheck, CapabilityReport, CapabilitySource, CapabilityState, CheckStatus, SixGhzState,
 };
 use crate::domain::{Band, Bandwidth, RadioProfile};
+use crate::exec::PrivilegeExecutor;
 #[cfg(test)]
 use crate::exec::shell_quote;
-use crate::exec::PrivilegeExecutor;
 
 use super::{
-    channels::query_channels_without_fallback,
-    diagnostics::{query_uid, read_output, BoundedExecutor},
     OrchestratorError,
+    channels::query_channels_without_fallback,
+    diagnostics::{BoundedExecutor, query_uid, read_output},
 };
 
 const SOFTAP_COMMAND: &str = "cmd wifi get-softap-supported-features";
@@ -309,7 +309,7 @@ fn read_limit(text: &str) -> Result<(u16, &str), CheckStatus> {
 mod tests {
     use super::super::diagnostics::MAX_OUTPUT_BYTES;
     use super::*;
-    use crate::exec::{mock::MockExecutor, Output};
+    use crate::exec::{Output, mock::MockExecutor};
 
     const SOFTAP: &str = include_str!("../../tests/fixtures/phy120-softap-features.txt");
     const WIFI: &str = include_str!("../../tests/fixtures/phy120-wifi-features.txt");
@@ -348,10 +348,11 @@ mod tests {
         assert_eq!(json["ap_mlo_control"], "not_implemented");
         assert_eq!(json["hbs_control"], "not_implemented");
         assert_eq!(exec.commands().len(), 5);
-        assert!(exec
-            .commands()
-            .iter()
-            .all(|command| command.starts_with("timeout -k 1 4 sh -c ")));
+        assert!(
+            exec.commands()
+                .iter()
+                .all(|command| command.starts_with("timeout -k 1 4 sh -c "))
+        );
         assert!(exec.commands().iter().all(|command| !command.contains("dumpsys")));
     }
 
@@ -392,9 +393,11 @@ mod tests {
             assert_eq!(report.softap_mlo, CapabilityState::Unknown);
             assert_eq!(report.driver_dual_ap, CapabilityState::Unknown);
             assert_eq!(report.six_ghz.state, SixGhzState::Unknown);
-            assert!(report.checks[1..]
-                .iter()
-                .all(|check| check.status == CheckStatus::NotQueried));
+            assert!(
+                report.checks[1..]
+                    .iter()
+                    .all(|check| check.status == CheckStatus::NotQueried)
+            );
             assert_eq!(exec.commands().len(), 1);
         }
     }
@@ -408,10 +411,11 @@ mod tests {
             assert_eq!(report.six_ghz.state, SixGhzState::RootRequired);
             assert_eq!(report.six_ghz.channels, [] as [u8; 0]);
             assert_eq!(exec.commands().len(), 3);
-            assert!(exec
-                .commands()
-                .iter()
-                .all(|command| !command.contains("iw phy") && !command.contains("app_process")));
+            assert!(
+                exec.commands()
+                    .iter()
+                    .all(|command| !command.contains("iw phy") && !command.contains("app_process"))
+            );
         }
     }
 
@@ -448,7 +452,16 @@ mod tests {
         assert_eq!(report.bridged_ap, CapabilityState::Unknown);
         assert_eq!(report.dbs, CapabilityState::Unknown);
         assert_eq!(report.checks[2].status, CheckStatus::CommandFailed);
-        assert_eq!(parse_wifi_features("[WIFI_FEATURE_MULTIPLE_MLD_ON_SAP, WIFI_FEATURE_BRIDGED_AP_WITH_STA, WIFI_FEATURE_DUAL_BAND_SIMULTANEOUS_EXTRA]"), Ok((CapabilityState::NotReported, CapabilityState::NotReported, CapabilityState::NotReported)));
+        assert_eq!(
+            parse_wifi_features(
+                "[WIFI_FEATURE_MULTIPLE_MLD_ON_SAP, WIFI_FEATURE_BRIDGED_AP_WITH_STA, WIFI_FEATURE_DUAL_BAND_SIMULTANEOUS_EXTRA]"
+            ),
+            Ok((
+                CapabilityState::NotReported,
+                CapabilityState::NotReported,
+                CapabilityState::NotReported
+            ))
+        );
     }
 
     #[test]
@@ -515,7 +528,10 @@ mod tests {
     #[test]
     fn missing_truncated_and_malformed_driver_data_remain_unknown() {
         for text in [
-            "", "Permission denied", "Usage: iw phy", "Wiphy phy0\n",
+            "",
+            "Permission denied",
+            "Usage: iw phy",
+            "Wiphy phy0\n",
             "Wiphy phy0\n\tvalid interface combinations:\n",
             "Wiphy phy0\n\tvalid interface combinations:\n\t\t* #{ AP } <= 2,\n",
             "Wiphy phy0\n\tvalid interface combinations:\n\t\t* #{ AP } <= x, total <= 2, #channels <= 2\n",
@@ -532,11 +548,12 @@ mod tests {
         assert_eq!(report.six_ghz.state, SixGhzState::ChannelsReported);
         assert_eq!(report.six_ghz.channels, [1, 2, 5, 233]);
         assert_eq!(report.driver_dual_ap, CapabilityState::Unknown);
-        assert!(exec
-            .commands()
-            .last()
-            .expect("bridge query")
-            .contains(r#""scanner_band":8"#));
+        assert!(
+            exec.commands()
+                .last()
+                .expect("bridge query")
+                .contains(r#""scanner_band":8"#)
+        );
     }
 
     #[test]

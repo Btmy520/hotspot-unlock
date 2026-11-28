@@ -2,8 +2,8 @@
 
 use serde::Serialize;
 
-use super::capabilities::CheckStatus;
 use super::Band;
+use super::capabilities::CheckStatus;
 
 /// Result of the current AP-interface observation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -597,11 +597,17 @@ mod tests {
     #[test]
     fn missing_duplicate_or_ambiguous_records_fail_the_whole_snapshot() {
         for source in [
-            "", "  \n", "Permission denied", "Usage: iw dev", "Error: failed\nphy#0",
+            "",
+            "  \n",
+            "Permission denied",
+            "Usage: iw dev",
+            "Error: failed\nphy#0",
             "phy#oops",
             "phy#0\n",
             "phy#0\n\tInterface ap0\n\t\ttype AP\nphy#1\n",
-            "phy#0\nphy#1\n\tInterface ap0\n\t\ttype AP\n", "phy#0\nphy#0", "phy#0\n\tInterface ap0\n\t\tifindex 2",
+            "phy#0\nphy#1\n\tInterface ap0\n\t\ttype AP\n",
+            "phy#0\nphy#0",
+            "phy#0\n\tInterface ap0\n\t\tifindex 2",
             "phy#0\n\tInterface ap0\n\t\ttype AP\n\t\ttype managed",
             "phy#0\n\tInterface ap0\n\t\ttype future-role",
             "phy#0\n\tInterface ap0\n\t\ttype AP\n\tInterface ap0\n\t\ttype AP",

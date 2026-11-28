@@ -4,7 +4,7 @@ use super::bridge::bridge_command;
 use super::diagnostics::BoundedExecutor;
 use super::payload::BridgeRequest;
 use crate::domain::config_transaction::{
-    decode_transaction_report, TransactionOperation, TransactionReport, TransactionRequest, TransactionStatus,
+    TransactionOperation, TransactionReport, TransactionRequest, TransactionStatus, decode_transaction_report,
 };
 use crate::exec::PrivilegeExecutor;
 
@@ -86,7 +86,7 @@ fn call_bridge(
 mod tests {
     use super::*;
     use crate::domain::config_transaction::{AutoShutdown, TransactionOperation};
-    use crate::exec::{mock::MockExecutor, Output};
+    use crate::exec::{Output, mock::MockExecutor};
 
     const ID: &str = "12345678-1234-5678-9abc-123456789abc";
 

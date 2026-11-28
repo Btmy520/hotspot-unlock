@@ -1,7 +1,7 @@
 [package]
 name = "wifi7core"
 version = "2.0.0"
-edition = "2021"
+edition = "2024"
 rust-version = "1.85"
 description = "hotspot unlock core engine — zero-runtime Rust rewrite (OPPO/OnePlus Qualcomm flagships)"
 license = "MIT"

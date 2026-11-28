@@ -163,16 +163,20 @@ mod tests {
     #[test]
     fn output_success_semantics() {
         assert!(Output::default().success());
-        assert!(!Output {
-            status: 1,
-            ..Output::default()
-        }
-        .success());
-        assert!(!Output {
-            status: -1,
-            ..Output::default()
-        }
-        .success());
+        assert!(
+            !Output {
+                status: 1,
+                ..Output::default()
+            }
+            .success()
+        );
+        assert!(
+            !Output {
+                status: -1,
+                ..Output::default()
+            }
+            .success()
+        );
     }
 
     #[test]

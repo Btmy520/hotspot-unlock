@@ -25,8 +25,12 @@ def gradleManifest = tasks.register('prepareGradleManifest') {
 
 android {
     namespace = 'com.btmy.wifi7hotspot'
-    // Required by material3:1.5.0-beta02's published AAR metadata.
-    compileSdk 37
+    // Required by androidx.compose.ui:1.13.0's published AAR metadata (API 37.1).
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId "com.btmy.wifi7hotspot"
@@ -101,12 +105,12 @@ dependencies {
     implementation 'dev.rikka.shizuku:api:13.1.5'
     implementation 'dev.rikka.shizuku:provider:13.1.5'
 
-    implementation 'androidx.compose.ui:ui:1.12.0'
-    implementation 'androidx.compose.ui:ui-tooling-preview:1.12.0'
+    implementation 'androidx.compose.ui:ui:1.13.0'
+    implementation 'androidx.compose.ui:ui-tooling-preview:1.13.0'
     implementation('androidx.compose.material3:material3') {
-        version { strictly '1.5.0-beta02' }
+        version { strictly '1.5.0' }
     }
-    debugImplementation 'androidx.compose.ui:ui-tooling:1.12.0'
+    debugImplementation 'androidx.compose.ui:ui-tooling:1.13.0'
 
     implementation 'androidx.activity:activity-compose:1.13.0'
 

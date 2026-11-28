@@ -154,7 +154,9 @@ impl MsgKey {
             Self::StoppingHotspot => "[*] Stopping hotspot and releasing RF resources...",
             Self::StoppedSuccess => "[OK] Hotspot stopped successfully.",
             Self::StartingTethering => "[*] Checking capabilities and submitting hotspot request...",
-            Self::StartedSuccess => "[OK] Hotspot radio verified; broadcast visibility and connectivity require separate verification.",
+            Self::StartedSuccess => {
+                "[OK] Hotspot radio verified; broadcast visibility and connectivity require separate verification."
+            }
             Self::RfConfigReady => "[OK] RF parameters saved to framework.",
             Self::ColorOsRfReady => "    -> ColorOS RF power amplifier and controller ready",
             Self::Locked160MChannels => {

@@ -42,8 +42,8 @@ impl StopHotspotUseCase {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::exec::mock::MockExecutor;
     use crate::exec::Output;
+    use crate::exec::mock::MockExecutor;
 
     #[test]
     fn stop_executes_stop_command() {

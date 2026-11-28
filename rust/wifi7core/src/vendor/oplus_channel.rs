@@ -7,9 +7,9 @@
 use std::io::Write;
 use std::time::{Duration, Instant};
 
-use crate::domain::{channel, Band, Bandwidth, RadioProfile};
+use crate::domain::{Band, Bandwidth, RadioProfile, channel};
 use crate::exec::PrivilegeExecutor;
-use crate::status::{HotspotState, DUMPSYS_STATUS_CMD};
+use crate::status::{DUMPSYS_STATUS_CMD, HotspotState};
 
 use super::VendorError;
 
@@ -256,18 +256,22 @@ mod tests {
                 include_str!("../../tests/fixtures/phy120-channel-44-status.txt"),
             )
             .on_ok("id -u", "2000\n");
-        assert!(settle(
-            RadioProfile {
-                channel: Some(40),
-                ..RadioProfile::default()
-            },
-            &exec
-        )
-        .is_err());
-        assert!(!exec
-            .commands()
-            .iter()
-            .any(|command| command.starts_with("unix-dgram") || command.starts_with("su")));
+        assert!(
+            settle(
+                RadioProfile {
+                    channel: Some(40),
+                    ..RadioProfile::default()
+                },
+                &exec
+            )
+            .is_err()
+        );
+        assert!(
+            !exec
+                .commands()
+                .iter()
+                .any(|command| command.starts_with("unix-dgram") || command.starts_with("su"))
+        );
     }
     #[test]
     fn cac_rejection_is_retried_until_the_radio_actually_changes() {
@@ -286,7 +290,9 @@ mod tests {
                     } else {
                         5200
                     };
-                    format!("mCurrentSoftApInfoMap {{wlan2=SoftApInfo{{bandwidth= 6, frequency= {channel}, wifiStandard= 6}}}}")
+                    format!(
+                        "mCurrentSoftApInfoMap {{wlan2=SoftApInfo{{bandwidth= 6, frequency= {channel}, wifiStandard= 6}}}}"
+                    )
                 };
                 Ok(crate::exec::Output {
                     stdout,

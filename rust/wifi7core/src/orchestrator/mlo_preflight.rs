@@ -3,15 +3,15 @@
 use crate::domain::mlo_experiment::{
     MloExperimentPlan, MloObservationStatus, MloPhyObservation, MloPreflight, MloRequestedChannels,
 };
-use crate::domain::{channel, Band, Bandwidth, RadioProfile};
+use crate::domain::{Band, Bandwidth, RadioProfile, channel};
 use crate::exec::netlink::NetlinkError;
 #[cfg(test)]
 use crate::exec::shell_quote;
-use crate::exec::{wiphy, ExecError, Output, PrivilegeExecutor};
+use crate::exec::{ExecError, Output, PrivilegeExecutor, wiphy};
 
+use super::OrchestratorError;
 use super::channels::query_channels_without_fallback;
 use super::diagnostics::BoundedExecutor;
-use super::OrchestratorError;
 
 // Root and local-execution gates belong to the public experiment orchestrator.
 pub(super) fn collect_preflight(
@@ -154,7 +154,7 @@ mod tests {
     use super::super::bridge::bridge_command;
     use super::super::payload::BridgeRequest;
     use super::*;
-    use crate::domain::mlo_experiment::{plan_mlo_experiment, MloExperimentRequest, MloLinkRequest};
+    use crate::domain::mlo_experiment::{MloExperimentRequest, MloLinkRequest, plan_mlo_experiment};
     use crate::exec::mock::MockExecutor;
 
     fn plan() -> MloExperimentPlan {
@@ -300,9 +300,11 @@ mod tests {
             assert_eq!(report.sap_status, status);
             assert_eq!(report.phys, phy());
             assert_eq!(report.requested_channels, MloRequestedChannels::Unknown);
-            assert!(!serde_json::to_string(&report)
-                .expect("report")
-                .contains("private"));
+            assert!(
+                !serde_json::to_string(&report)
+                    .expect("report")
+                    .contains("private")
+            );
         }
     }
 
@@ -346,8 +348,10 @@ mod tests {
         assert_eq!(report.sap_status, MloObservationStatus::TimedOut);
         assert_eq!(report.requested_channels, MloRequestedChannels::Unknown);
         assert_eq!(report.phys, phy());
-        assert!(!serde_json::to_string(&report)
-            .expect("report")
-            .contains("private"));
+        assert!(
+            !serde_json::to_string(&report)
+                .expect("report")
+                .contains("private")
+        );
     }
 }

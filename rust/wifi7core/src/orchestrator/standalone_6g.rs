@@ -1451,10 +1451,11 @@ Wiphy phy2
         assert_eq!(summary.verified_radio.channel, 37);
         assert_eq!(summary.verified_radio.bandwidth_mhz, Some(320));
         assert_eq!(summary.verified_radio.frequency, 6135);
-        assert!(exec
-            .commands()
-            .iter()
-            .any(|c| c.contains("iw phy \"phy2\" interface add swlan0")));
+        assert!(
+            exec.commands()
+                .iter()
+                .any(|c| c.contains("iw phy \"phy2\" interface add swlan0"))
+        );
         assert!(!exec.commands().iter().any(|c| c.contains("rmmod ")));
     }
 
@@ -1503,10 +1504,11 @@ Wiphy phy2
                 && c.contains("MOD_NAME=\"qca_cld3_peach_v2\"")
                 && c.contains("gSapAllowAllChannel=1")
         }));
-        assert!(exec
-            .commands()
-            .iter()
-            .any(|c| c.contains("eht_oper_centr_freq_seg0_idx=31")));
+        assert!(
+            exec.commands()
+                .iter()
+                .any(|c| c.contains("eht_oper_centr_freq_seg0_idx=31"))
+        );
     }
 
     #[test]

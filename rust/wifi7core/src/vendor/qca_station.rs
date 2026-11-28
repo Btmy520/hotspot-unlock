@@ -9,7 +9,7 @@
 use std::time::{Duration, Instant};
 
 use crate::domain::client::{ClientLink, ClientProtocol, ProtocolEvidence};
-use crate::exec::netlink::{attribute, attributes, find, u32_value, Netlink, NetlinkError};
+use crate::exec::netlink::{Netlink, NetlinkError, attribute, attributes, find, u32_value};
 
 const COLLECTION_BUDGET: Duration = Duration::from_millis(1800);
 const CMD_GET_INTERFACE: u8 = 5;

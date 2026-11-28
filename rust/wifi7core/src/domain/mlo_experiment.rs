@@ -5,7 +5,7 @@
 
 use serde::Serialize;
 
-use super::channel::{bonded_layout_5g, BAND5_ALL};
+use super::channel::{BAND5_ALL, bonded_layout_5g};
 use super::{Band, Bandwidth};
 
 /// Read-only experiment operation; there is deliberately no activation variant.

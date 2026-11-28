@@ -3,7 +3,7 @@
 //! `apply` / `stop` 等所有经 `binderbridge.dex` 的操作共用本模块，
 //! 避免桥接命令模板与输出校验逻辑散落重复。
 
-use crate::exec::{shell_quote, Output};
+use crate::exec::{Output, shell_quote};
 use crate::orchestrator::error::OrchestratorError;
 use crate::orchestrator::payload::BridgeRequest;
 
@@ -224,9 +224,11 @@ mod tests {
         ] {
             let request = BridgeRequest::MloHalStatus { target };
             assert_eq!(serde_json::to_string(&request).expect("wire"), wire);
-            assert!(bridge_command("/test.dex", &request)
-                .expect("command")
-                .ends_with(&shell_quote(wire)));
+            assert!(
+                bridge_command("/test.dex", &request)
+                    .expect("command")
+                    .ends_with(&shell_quote(wire))
+            );
         }
     }
 }

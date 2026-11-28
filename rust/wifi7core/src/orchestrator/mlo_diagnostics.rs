@@ -1,12 +1,12 @@
 //! Independent bounded Root reads for AP MLO prerequisites and AP interfaces.
 
 use crate::domain::capabilities::CapabilityState;
-use crate::domain::links::{parse_ap_interfaces, LinksState};
+use crate::domain::links::{LinksState, parse_ap_interfaces};
 use crate::domain::mlo_diagnostics::{
-    decode_hal_response, FrameworkResources, HalObservation, HalStatus, HalTarget, MloDiagnosticsReport,
-    SourceStatus, StandardWifiMloApi,
+    FrameworkResources, HalObservation, HalStatus, HalTarget, MloDiagnosticsReport, SourceStatus,
+    StandardWifiMloApi, decode_hal_response,
 };
-use crate::exec::{shell_quote, ExecError, PrivilegeExecutor};
+use crate::exec::{ExecError, PrivilegeExecutor, shell_quote};
 
 use super::bridge::bridge_command;
 use super::diagnostics::MAX_OUTPUT_BYTES;
@@ -230,7 +230,7 @@ fn parse_resources(text: &str) -> Result<FrameworkResources, SourceStatus> {
 mod tests {
     use super::*;
     use crate::domain::links::MultiLinkRuntime;
-    use crate::exec::{mock::MockExecutor, Output};
+    use crate::exec::{Output, mock::MockExecutor};
 
     const ID: &str = "timeout -k 1 4 sh -c 'id -u'";
     const AP: &str = include_str!("../../tests/fixtures/phy120-iw-dev-ap-without-channel.txt");
@@ -420,9 +420,11 @@ mod tests {
                     }
                 );
                 assert_eq!(exec.commands().len(), 6);
-                assert!(!serde_json::to_string(&report)
-                    .expect("JSON")
-                    .contains("private_error"));
+                assert!(
+                    !serde_json::to_string(&report)
+                        .expect("JSON")
+                        .contains("private_error")
+                );
             }
         }
     }
@@ -450,9 +452,11 @@ mod tests {
             let report = query_mlo_diagnostics("/test.dex", &exec);
             assert_eq!(report.framework_gate.status, SourceStatus::CommandFailed);
             assert_eq!(report.framework_gate.state, CapabilityState::Unknown);
-            assert!(!serde_json::to_string(&report)
-                .expect("JSON")
-                .contains("private_ssid"));
+            assert!(
+                !serde_json::to_string(&report)
+                    .expect("JSON")
+                    .contains("private_ssid")
+            );
         }
         for code in [124, 137, 127] {
             let exec = MockExecutor::new().on(
@@ -506,10 +510,30 @@ mod tests {
         let suffix = "WifiResourceCache - resource value End ----\n";
         for (body, max_mlds, bridged, status) in [
             ("", None, None, SourceStatus::Incomplete),
-            ("Resource Name: config_other, value: \n", None, None, SourceStatus::Incomplete),
-            ("Resource Name: config_wifiSoftApMaxNumberMLDSupported, value: 0\n", Some(0), None, SourceStatus::Incomplete),
-            ("Resource Name: config_wifiBridgedSoftApSupported, value: false\n", None, Some(false), SourceStatus::Incomplete),
-            ("Resource Name: config_wifiSoftApMaxNumberMLDSupported, value: 2147483647\nResource Name: config_wifiBridgedSoftApSupported, value: true\n", Some(i32::MAX), Some(true), SourceStatus::Ok),
+            (
+                "Resource Name: config_other, value: \n",
+                None,
+                None,
+                SourceStatus::Incomplete,
+            ),
+            (
+                "Resource Name: config_wifiSoftApMaxNumberMLDSupported, value: 0\n",
+                Some(0),
+                None,
+                SourceStatus::Incomplete,
+            ),
+            (
+                "Resource Name: config_wifiBridgedSoftApSupported, value: false\n",
+                None,
+                Some(false),
+                SourceStatus::Incomplete,
+            ),
+            (
+                "Resource Name: config_wifiSoftApMaxNumberMLDSupported, value: 2147483647\nResource Name: config_wifiBridgedSoftApSupported, value: true\n",
+                Some(i32::MAX),
+                Some(true),
+                SourceStatus::Ok,
+            ),
         ] {
             let result = parse_resources(&format!("{prefix}{body}{suffix}")).expect("cache");
             assert_eq!(result.max_mlds, max_mlds);
@@ -534,15 +558,29 @@ mod tests {
         for (from, to) in [
             ("WifiResourceCache - resource value Begin ----", ""),
             ("WifiResourceCache - resource value End ----", ""),
-            ("WifiResourceCache - resource value End ----", "WifiResourceCache - resource value Begin ----"),
-            ("value: 0", "value: -1"), ("value: 0", "value: 2147483648"),
-            ("value: 0", "value: 1.0"), ("value: 0", "value: true"),
-            ("value: false", "value: False"), ("value: false", "value: 0"),
+            (
+                "WifiResourceCache - resource value End ----",
+                "WifiResourceCache - resource value Begin ----",
+            ),
+            ("value: 0", "value: -1"),
+            ("value: 0", "value: 2147483648"),
+            ("value: 0", "value: 1.0"),
+            ("value: 0", "value: true"),
+            ("value: false", "value: False"),
+            ("value: false", "value: 0"),
             ("value: false", "value: "),
-            ("Resource Name: config_wifiBridgedSoftApSupported, value: false", "Resource Name: config_wifiBridgedSoftApSupported, value: false\nResource Name: config_wifiBridgedSoftApSupported, value: false"),
-            ("Resource Name: config_wifiSoftApMaxNumberMLDSupported, value: 0", "Resource Name: config_wifiSoftApMaxNumberMLDSupported, value: 0\nResource Name: config_wifiSoftApMaxNumberMLDSupported, value: 2"),
+            (
+                "Resource Name: config_wifiBridgedSoftApSupported, value: false",
+                "Resource Name: config_wifiBridgedSoftApSupported, value: false\nResource Name: config_wifiBridgedSoftApSupported, value: false",
+            ),
+            (
+                "Resource Name: config_wifiSoftApMaxNumberMLDSupported, value: 0",
+                "Resource Name: config_wifiSoftApMaxNumberMLDSupported, value: 0\nResource Name: config_wifiSoftApMaxNumberMLDSupported, value: 2",
+            ),
             ("Resource Name: ", "Resource:"),
-        ] { variants.push(CACHE.replace(from, to)); }
+        ] {
+            variants.push(CACHE.replace(from, to));
+        }
         for text in variants {
             assert_eq!(
                 parse_resources(&text),
@@ -573,11 +611,13 @@ mod tests {
             let report = query_mlo_diagnostics("/test.dex", &exec);
             assert_eq!(report.ap_snapshot.state, state);
             assert_eq!(report.ap_snapshot.ap_interface_count, Some(count));
-            assert!(report
-                .ap_snapshot
-                .interfaces
-                .iter()
-                .all(|interface| interface.frequency_mhz.is_none()));
+            assert!(
+                report
+                    .ap_snapshot
+                    .interfaces
+                    .iter()
+                    .all(|interface| interface.frequency_mhz.is_none())
+            );
             assert_eq!(report.ap_mlo_runtime, MultiLinkRuntime::Unknown);
         }
         let exec = MockExecutor::new()

@@ -101,7 +101,7 @@ pub fn bonded_layout_5g(primary: u8, width: crate::domain::Bandwidth) -> Option<
         Bandwidth::W20 => {
             return BAND5_ALL
                 .contains(&primary)
-                .then_some((Band::B5G.frequency_of(primary), 0))
+                .then_some((Band::B5G.frequency_of(primary), 0));
         }
         Bandwidth::W40 => 2,
         Bandwidth::W80 => 4,

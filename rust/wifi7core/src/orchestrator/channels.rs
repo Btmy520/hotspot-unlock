@@ -1,9 +1,9 @@
 //! Intersect standard channel/width rules with the device's current SAP capabilities.
 
-use crate::domain::{channel, Band, ChannelPlanner, RadioProfile};
+use crate::domain::{Band, ChannelPlanner, RadioProfile, channel};
 use crate::exec::PrivilegeExecutor;
 
-use super::{bridge, BridgeRequest, OrchestratorError};
+use super::{BridgeRequest, OrchestratorError, bridge};
 
 #[derive(serde::Deserialize)]
 #[serde(untagged)]
@@ -221,7 +221,7 @@ mod tests {
 
     #[test]
     fn empty_api_permission_error_and_bad_reply_do_not_trigger_fallback() {
-        use crate::exec::{mock::MockExecutor, Output};
+        use crate::exec::{Output, mock::MockExecutor};
         let profile = RadioProfile {
             band: Band::B6G,
             ..Default::default()

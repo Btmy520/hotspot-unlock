@@ -12,7 +12,7 @@
 //!
 //! 推导为**纯函数**：相同输入永远得到相同策略，真值表可完整单测穷举。
 
-use crate::domain::{channel, Band, Bandwidth};
+use crate::domain::{Band, Bandwidth, channel};
 
 /// ACS 信道约束策略。
 ///

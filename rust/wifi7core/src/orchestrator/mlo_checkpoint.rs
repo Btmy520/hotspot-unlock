@@ -6,10 +6,10 @@ use super::bridge::bridge_command;
 use super::diagnostics::BoundedExecutor;
 use super::payload::BridgeRequest;
 use crate::domain::mlo_checkpoint::{
-    decode_checkpoint_response, CheckpointOperation, CheckpointResponse, CheckpointStatus,
+    CheckpointOperation, CheckpointResponse, CheckpointStatus, decode_checkpoint_response,
 };
 use crate::exec::PrivilegeExecutor;
-use crate::vendor::oplus_mlo_control::{probe_global_control, ControlStatus};
+use crate::vendor::oplus_mlo_control::{ControlStatus, probe_global_control};
 
 /// Checkpoint result plus independent native-control liveness, never activation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -98,7 +98,7 @@ fn call_bridge(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::exec::{mock::MockExecutor, Output};
+    use crate::exec::{Output, mock::MockExecutor};
 
     const CREATED: &str = r#"{"schema_version":1,"operation":"create","executor_uid":0,"status":"created","configuration_match":true,"parcel_bytes":1024}"#;
 
@@ -258,9 +258,11 @@ mod tests {
             let executor = MockExecutor::new().on("timeout ", output);
             let response = call_bridge(CheckpointOperation::Create, 0, "/test.dex", &executor);
             assert_eq!(response.status, expected);
-            assert!(!serde_json::to_string(&response)
-                .expect("failure")
-                .contains("password"));
+            assert!(
+                !serde_json::to_string(&response)
+                    .expect("failure")
+                    .contains("password")
+            );
             assert_eq!(executor.commands().len(), 1);
         }
     }

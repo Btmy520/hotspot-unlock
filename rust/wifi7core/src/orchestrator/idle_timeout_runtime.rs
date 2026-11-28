@@ -187,11 +187,7 @@ fn effective_timeout(map: &str) -> Option<i64> {
             count += 1;
         }
     }
-    if count == instances {
-        result
-    } else {
-        None
-    }
+    if count == instances { result } else { None }
 }
 
 #[cfg(test)]
@@ -253,7 +249,9 @@ mod tests {
             1,
         );
         assert_eq!(parse_runtime(&text).state, IdleRuntimeState::Unknown);
-        let between_graveyards = format!("Dump of WifiActiveModeWarden\nDump of ClientModeManager id=1\nDump of ConcreteClientModeManager.Graveyard\n{extra}Dump of ActiveModeWarden.Graveyard\n");
+        let between_graveyards = format!(
+            "Dump of WifiActiveModeWarden\nDump of ClientModeManager id=1\nDump of ConcreteClientModeManager.Graveyard\n{extra}Dump of ActiveModeWarden.Graveyard\n"
+        );
         assert_eq!(
             parse_runtime(&between_graveyards).state,
             IdleRuntimeState::Unknown
@@ -273,7 +271,17 @@ mod tests {
             effective_timeout("{a=SoftApInfo{mIdleShutdownTimeoutMillis= 0}}"),
             Some(0)
         );
-        assert_eq!(effective_timeout("{a=SoftApInfo{mIdleShutdownTimeoutMillis=600000}, b=SoftApInfo{mIdleShutdownTimeoutMillis=600000}}"), Some(600_000));
-        assert_eq!(effective_timeout("{a=SoftApInfo{mIdleShutdownTimeoutMillis=600000}, b=SoftApInfo{mIdleShutdownTimeoutMillis=1200000}}"), None);
+        assert_eq!(
+            effective_timeout(
+                "{a=SoftApInfo{mIdleShutdownTimeoutMillis=600000}, b=SoftApInfo{mIdleShutdownTimeoutMillis=600000}}"
+            ),
+            Some(600_000)
+        );
+        assert_eq!(
+            effective_timeout(
+                "{a=SoftApInfo{mIdleShutdownTimeoutMillis=600000}, b=SoftApInfo{mIdleShutdownTimeoutMillis=1200000}}"
+            ),
+            None
+        );
     }
 }

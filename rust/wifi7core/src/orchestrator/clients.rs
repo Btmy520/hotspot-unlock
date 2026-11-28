@@ -4,7 +4,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use crate::domain::client::ClientSnapshot;
 use crate::exec::PrivilegeExecutor;
-use crate::vendor::{detect_adapter, DeviceInfo};
+use crate::vendor::{DeviceInfo, detect_adapter};
 
 /// Collect real client measurements through the selected vendor adapter.
 /// The returned error state is serializable and contains no cached rates.

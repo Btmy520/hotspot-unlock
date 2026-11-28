@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use crate::domain::mlo_experiment::MloPhyObservation;
 
-use super::netlink::{attribute, attributes, u32_value, Netlink, NetlinkError};
+use super::netlink::{Netlink, NetlinkError, attribute, attributes, u32_value};
 
 // Stable Linux nl80211 UAPI, not vendor command numbers.
 const CMD_GET_WIPHY: u8 = 1;

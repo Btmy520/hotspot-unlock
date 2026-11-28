@@ -1,10 +1,10 @@
 //! One Root-only, manually requested AP-interface observation; never a radio write.
 
 use crate::domain::capabilities::CheckStatus;
-use crate::domain::links::{parse_ap_interfaces, LinksCheck, LinksReport, LinksSource, LinksState};
+use crate::domain::links::{LinksCheck, LinksReport, LinksSource, LinksState, parse_ap_interfaces};
 use crate::exec::PrivilegeExecutor;
 
-use super::diagnostics::{query_uid, read_output, BoundedExecutor};
+use super::diagnostics::{BoundedExecutor, query_uid, read_output};
 
 /// Observe current AP-role interfaces without inferring MLO/HBS or starting a hotspot.
 ///
@@ -59,7 +59,7 @@ mod tests {
     use super::super::diagnostics::MAX_OUTPUT_BYTES;
     use super::*;
     use crate::domain::links::MultiLinkRuntime;
-    use crate::exec::{mock::MockExecutor, Output};
+    use crate::exec::{Output, mock::MockExecutor};
 
     const ID: &str = "timeout -k 1 4 sh -c 'id -u'";
     const IW: &str = "timeout -k 1 4 sh -c 'iw dev'";
@@ -160,9 +160,11 @@ mod tests {
             assert_eq!(report.ap_interface_count, None);
             assert_eq!(report.interfaces, []);
             assert_eq!(report.checks[1].status, CheckStatus::CommandFailed);
-            assert!(!serde_json::to_string(&report)
-                .expect("JSON")
-                .contains("private-error"));
+            assert!(
+                !serde_json::to_string(&report)
+                    .expect("JSON")
+                    .contains("private-error")
+            );
         }
     }
 

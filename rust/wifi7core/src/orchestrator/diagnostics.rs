@@ -1,7 +1,7 @@
 //! Shared fail-closed execution for manually requested, read-only diagnostics.
 
 use crate::domain::capabilities::CheckStatus;
-use crate::exec::{shell_quote, ExecError, Output, PrivilegeExecutor};
+use crate::exec::{ExecError, Output, PrivilegeExecutor, shell_quote};
 
 const COMMAND_TIMEOUT_SECONDS: u8 = 4;
 const TIMEOUT_KILL_GRACE_SECONDS: u8 = 1;

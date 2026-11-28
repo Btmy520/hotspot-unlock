@@ -52,7 +52,7 @@ pub use mlo_diagnostics::query_mlo_diagnostics;
 pub use mlo_experiment::execute_mlo_experiment;
 
 /// Manage a private saved-configuration checkpoint without restoring or activating.
-pub use mlo_checkpoint::{execute_mlo_checkpoint, MloCheckpointReport};
+pub use mlo_checkpoint::{MloCheckpointReport, execute_mlo_checkpoint};
 
 /// Execute a Root-local saved-idle transaction without changing AP lifecycle.
 pub use config_transaction::execute_config_transaction;
