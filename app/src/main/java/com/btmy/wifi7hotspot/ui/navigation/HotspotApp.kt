@@ -600,18 +600,19 @@ fun HotspotApp(
                     } else {
                         AppSpacing.maxReadableContentWidth
                     }
-                    val bottomInset = if (usesRail) pagePadding else AppSpacing.cardGap
+                    val bottomInset = if (usesRail) pagePadding else AppSpacing.page
                     val spatialSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntSize>()
                     val fastEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
 
-                    // Smoothly scale the single persistent Start/Stop FAB between Classic (68dp) and Arc (80dp).
+                    // Smoothly scale the single persistent Start/Stop FAB between Classic
+                    // (64dp = FloatingToolbarDefaults.ContainerSize) and Arc (80dp).
                     val fabBtnSize by animateDpAsState(
-                        targetValue = if (isArcStyle) AppSpacing.arcDockFabSize else 68.dp,
+                        targetValue = if (isArcStyle) AppSpacing.arcDockFabSize else ClassicDockContainerHeight,
                         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
                         label = "Start FAB size",
                     )
                     val fabDiscSize by animateDpAsState(
-                        targetValue = if (isArcStyle) AppSpacing.arcDockFabShadowDiscSize else 58.dp,
+                        targetValue = if (isArcStyle) AppSpacing.arcDockFabShadowDiscSize else 54.dp,
                         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
                         label = "Start FAB disc size",
                     )
@@ -659,15 +660,15 @@ fun HotspotApp(
                                 else -> false
                             }
                             val configEndPadding = when {
-                                showLeftRail -> pagePadding + 68.dp + AppSpacing.cardGap
+                                showLeftRail -> pagePadding + ClassicDockContainerHeight + ClassicDockToFabGap
                                 isArcStyle && sideBySideConfigBar ->
                                     pagePadding + AppSpacing.arcDockClusterSize + AppSpacing.cardGap
                                 else -> pagePadding
                             }
                             val baseNavClearance = when {
                                 isArcStyle -> AppSpacing.arcDockClusterSize + bottomInset + AppSpacing.grid
-                                showLeftRail -> 68.dp + bottomInset + AppSpacing.grid
-                                else -> classicDockHeight.coerceAtLeast(72.dp) + bottomInset + AppSpacing.titleGap
+                                showLeftRail -> ClassicDockContainerHeight + bottomInset + AppSpacing.grid
+                                else -> classicDockHeight.coerceAtLeast(ClassicDockContainerHeight) + bottomInset + AppSpacing.titleGap
                             }
                             val configBottomPadding = if (sideBySideConfigBar) bottomInset else baseNavClearance
                             val targetPageClearance = if (sideBySideConfigBar) {
@@ -740,18 +741,18 @@ fun HotspotApp(
                                     .padding(start = pagePadding, end = pagePadding, bottom = bottomInset),
                             )
 
-                            // Layer 3: Classic bottom FloatingDock — sinks downward and fades out when
-                            // switching to Arc style, and rises back up when switching to Classic.
+                            // Layer 3: Classic bottom FloatingDock — aligned to MD3E FloatingToolbar
+                            // (64dp height, 8dp ToolbarToFabGap, 16dp ScreenOffset, max 312dp width).
                             Box(
                                 modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .widthIn(max = 560.dp)
+                                    .align(Alignment.BottomEnd)
                                     .fillMaxWidth()
                                     .padding(
                                         start = pagePadding,
-                                        end = pagePadding + 68.dp + AppSpacing.cardGap,
+                                        end = pagePadding + ClassicDockContainerHeight + ClassicDockToFabGap,
                                         bottom = bottomInset,
                                     ),
+                                contentAlignment = Alignment.CenterEnd,
                             ) {
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = !isArcStyle && !usesRail,
@@ -770,6 +771,7 @@ fun HotspotApp(
                                         onSelect = ::navigateTo,
                                         externalRevealKey = navLabelRevealKey,
                                         modifier = Modifier
+                                            .widthIn(max = ClassicDockMaxWidth)
                                             .fillMaxWidth()
                                             .onSizeChanged { classicDockHeightPx = it.height },
                                     )

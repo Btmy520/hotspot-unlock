@@ -12,10 +12,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.InteractionSource
@@ -27,6 +25,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,6 +34,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -82,7 +82,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -113,13 +112,22 @@ internal enum class DockDestination(val label: Int) {
     Settings(R.string.ui_dock_advanced),
 }
 
-/** Classic MD3E unified capsule dock (`联合胶囊`) containing 3 horizontal tab buttons.
- * - At rest (and after [NavLabelAutoHideDelayMs] = 2.2s): displays 3 pure icon buttons inside the
- *   unified stadium capsule.
- * - On page selection / swipe / tap: the sliding `primaryContainer` pill glides to the active
- *   button while expanding horizontally to reveal the page description to the right of its icon,
- *   then smoothly collapses back to 3 pure icon buttons after 2.2s with zero twitch.
+/**
+ * Material 3 Expressive floating capsule dock strictly aligned to [FloatingToolbarDefaults] specs:
+ * - Container: `64.dp` standard height (`FloatingToolbarDefaults.ContainerSize`), `8.dp` inner
+ *   content padding (`48.dp` M3 minimum touch target per tab), `4.dp` inter-item spacing,
+ *   full-pill container shape, borderless tonal `surfaceContainerHigh`, and `6.dp` shadow elevation.
+ * - Color roles: sliding `secondaryContainer` / `onSecondaryContainer` active indicator pill
+ *   preserving `primary` / `primaryContainer` hierarchy for the companion Start/Stop FAB.
+ * - Motion: spring-driven sliding indicator (0 recompositions via `drawBehind`) with right-side
+ *   `labelLarge` auto-hiding smoothly after [NavLabelAutoHideDelayMs] (2.2 s).
+ *
+ * 中文：严格遵循 Material 3 Expressive `FloatingToolbarDefaults` 规范的悬浮胶囊导航栏：
+ * `64.dp` 标准高度、`8.dp` 内边距（单项 `48.dp` 触摸目标）、`4.dp` 项间距、无硬描边
+ * `surfaceContainerHigh` 层次表面与 `secondaryContainer` 滑动指示胶囊，选中标签在 2.2 秒后
+ * 无抖动平滑收起。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun FloatingDock(
     selected: DockDestination,
@@ -137,7 +145,7 @@ internal fun FloatingDock(
             shape = BrandShapes.dockIndicator,
         )
     }
-    val indicatorColor = MaterialTheme.colorScheme.primaryContainer
+    val indicatorColor = MaterialTheme.colorScheme.secondaryContainer
     val positionState = animateFloatAsState(
         targetValue = selected.ordinal.toFloat(),
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
@@ -152,7 +160,7 @@ internal fun FloatingDock(
     }
 
     val largeFont = LocalDensity.current.fontScale >= DockLargeFontThreshold
-    val tabHeight = if (largeFont) 62.dp else 56.dp
+    val tabHeight = if (largeFont) ClassicDockLargeFontItemHeight else ClassicDockItemHeight
     // Critically-damped MD3E effects spring (dampingRatio = 1.0) prevents negative undershoot
     // rebound at 0, eliminating any end-of-animation icon twitch when returning to 3 pure buttons.
     val labelProgressSpec = if (reducedMotion) {
@@ -174,15 +182,14 @@ internal fun FloatingDock(
 
     Surface(
         modifier = modifier,
-        shape = AppPillShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-        shadowElevation = 3.dp,
+        shape = FloatingToolbarDefaults.ContainerShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = FloatingToolbarDefaults.ContainerExpandedElevation,
     ) {
-        val gap = 4.dp
+        val gap = ClassicDockBetweenSpace
         BoxWithConstraints(
             Modifier
-                .padding(6.dp)
+                .padding(ClassicDockContentPadding)
                 .drawBehind {
                     val count = destinations.size
                     val gapPx = gap.toPx()
@@ -222,7 +229,7 @@ internal fun FloatingDock(
                     )
                 },
         ) {
-            val labelStyle = if (maxWidth >= 272.dp) {
+            val labelStyle = if (maxWidth >= 232.dp) {
                 MaterialTheme.typography.labelLarge
             } else {
                 MaterialTheme.typography.labelMedium
@@ -236,7 +243,7 @@ internal fun FloatingDock(
                         val labelText = stringResource(destination.label)
                         val progressState = progressStates[idx]
                         val contentColor by animateColorAsState(
-                            targetValue = if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                            targetValue = if (active) MaterialTheme.colorScheme.onSecondaryContainer
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                             animationSpec = colorSpec,
                             label = "Dock content color",
@@ -335,7 +342,6 @@ private fun HorizontalDockTabItem(
                     text = labelText,
                     color = contentColor,
                     style = labelStyle,
-                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.graphicsLayer {
@@ -377,8 +383,15 @@ private fun HorizontalDockTabItem(
     }
 }
 
-private const val ActiveTabExtraWeight = 0.65f
-private val ClassicDockIconLabelGap = 7.dp
+private const val ActiveTabExtraWeight = 0.72f
+private val ClassicDockIconLabelGap = 6.dp
+internal val ClassicDockContainerHeight = 64.dp
+internal val ClassicDockContentPadding = 8.dp
+internal val ClassicDockItemHeight = 48.dp
+internal val ClassicDockLargeFontItemHeight = 52.dp
+internal val ClassicDockBetweenSpace = 4.dp
+internal val ClassicDockToFabGap = 8.dp
+internal val ClassicDockMaxWidth = 312.dp
 
 /**Adaptive vertical Navigation Rail paired with FloatingDock for Medium (foldables) and
  * Expanded (tablets) width classes. Shows icon-only on inactive tabs and smoothly reveals the
@@ -401,7 +414,7 @@ internal fun AdaptiveNavigationRail(
             shape = BrandShapes.dockIndicator,
         )
     }
-    val indicatorColor = MaterialTheme.colorScheme.primaryContainer
+    val indicatorColor = MaterialTheme.colorScheme.secondaryContainer
     val labelProgressSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val positionState = animateFloatAsState(
         targetValue = selected.ordinal.toFloat(),
@@ -423,8 +436,7 @@ internal fun AdaptiveNavigationRail(
     Surface(
         modifier = modifier.width(railWidth),
         shape = if (extended) BrandShapes.card else AppPillShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shadowElevation = 3.dp,
     ) {
         Box(
@@ -458,7 +470,7 @@ internal fun AdaptiveNavigationRail(
                         label = "Rail label progress",
                     )
                     val content by animateColorAsState(
-                        if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                        if (active) MaterialTheme.colorScheme.onSecondaryContainer
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                         label = "Rail content color",
@@ -542,7 +554,6 @@ private fun VerticalDockTabItem(
                     text = labelText,
                     color = contentColor,
                     style = labelStyle,
-                    fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                     maxLines = if (largeFont) 2 else 1,
                     softWrap = largeFont,
@@ -614,8 +625,7 @@ private fun HorizontalRailTabItem(
                 Text(
                     text = labelText,
                     color = contentColor,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.graphicsLayer {
@@ -657,15 +667,21 @@ private fun HorizontalRailTabItem(
     }
 }
 
-/** Three separate single-layer MD3E polygon buttons arranged on a 90° orbit around the Start button.
+/**
+ * Three separate single-layer MD3E polygon buttons arranged on a 90° orbit around the Start button,
+ * drawing dynamically from all 35 official Google [MaterialShapes] via a shuffle-bag dispenser.
  * - Split/retract animation: when [expanded] toggles, the 3 buttons emerge radially out of the
  *   Start button center `(cx, cy)` (or retract back inside it) via M3 MotionScheme springs.
- * - Clean single-layer polygon: each button morphs smoothly from a soft rounded Cookie6Sided
- *   (`surfaceContainerHighest`) into Cookie9Sided (`primaryContainer`) on selection.
- * - Ephemeral comet trail: dual M3 spatial springs streak a tapering wake across the air-gap when
- *   switching buttons, vanishing completely at rest so the 3 buttons float independently.
- * - Bottom small capsule: displays the localized module name at the bottom edge and auto-hides
- *   after 2.2s of inactivity.
+ * - Clean single-layer polygon: each button morphs smoothly between two distinct shapes from the
+ *   full 35-shape MD3E catalog (`surfaceContainerHigh` idle -> `secondaryContainer` active).
+ * - Ephemeral droplet sparks: dual M3 spatial springs leap discrete droplets across the air-gap
+ *   when switching buttons, vanishing completely at rest.
+ * - Bottom MD3E floating capsule: borderless `surfaceContainerHigh` pill (`40.dp` min height)
+ *   showing the localized module name and auto-hiding after 2.2 s of inactivity.
+ *
+ * 中文：环绕底部启停按钮 90° 轨道分布的三枚独立单层 MD3E 多边形导航按钮，通过洗牌袋机制
+ * 完整接入 Google 官方全部 35 个 [MaterialShapes] 形态并支持平滑变形与选中旋转；底部状态
+ * 胶囊严格遵循 MD3E 无硬描边悬浮材质，静止 2.2 秒后自动收起。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -687,9 +703,10 @@ internal fun ArcFloatingDock(
         )
     }
 
-    // Pre-warm official MD3E single-layer polygon Morph pairs off the UI thread.
+    // Shuffle-bag dispenser cycling evenly through all 35 official MD3E MaterialShapes.
+    val shapeDeck = remember { Md3eShapeDeck(Md3eSatelliteShapePool.size) }
     var shapeAssignments by remember {
-        mutableStateOf(pickDistinctMd3eShapePairs(previousIdleIndices = null))
+        mutableStateOf(shapeDeck.nextAssignments(DockDestination.entries.size, previousIdleIndices = null))
     }
     LaunchedEffect(shapeAssignments) {
         withContext(Dispatchers.Default) {
@@ -716,8 +733,9 @@ internal fun ArcFloatingDock(
         if (expanded == previousExpanded) return@LaunchedEffect
         previousExpanded = expanded
         if (expanded) {
-            // Pick a fresh set of distinct MD3E MaterialShapes for all 3 buttons on every summon!
-            shapeAssignments = pickDistinctMd3eShapePairs(
+            // Draw 3 fresh distinct MD3E polygons from the 35-shape shuffle bag on every summon.
+            shapeAssignments = shapeDeck.nextAssignments(
+                count = DockDestination.entries.size,
                 previousIdleIndices = shapeAssignments.map { it.first },
             )
         }
@@ -816,41 +834,40 @@ internal fun ArcFloatingDock(
                 ) + fadeOut(animationSpec = fastEffectsSpec),
                 label = "Arc bottom module capsule",
             ) {
-                Row(
+                Surface(
                     modifier = Modifier
                         .clearAndSetSemantics {}
-                        .shadow(3.dp, AppPillShape)
-                        .background(MaterialTheme.colorScheme.secondaryContainer, AppPillShape)
-                        .border(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                            AppPillShape,
-                        )
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .heightIn(min = 40.dp),
+                    shape = FloatingToolbarDefaults.ContainerShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shadowElevation = FloatingToolbarDefaults.ContainerCollapsedElevation,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .background(MaterialTheme.colorScheme.primary, CircleShape),
-                    )
-                    AnimatedContent(
-                        targetState = selected,
-                        transitionSpec = {
-                            fadeIn(animationSpec = fastEffectsSpec) togetherWith
-                                fadeOut(animationSpec = fastEffectsSpec)
-                        },
-                        label = "Bottom capsule text crossfade",
-                    ) { targetDest ->
-                        Text(
-                            text = stringResource(targetDest.label),
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .background(MaterialTheme.colorScheme.primary, CircleShape),
                         )
+                        AnimatedContent(
+                            targetState = selected,
+                            transitionSpec = {
+                                fadeIn(animationSpec = fastEffectsSpec) togetherWith
+                                    fadeOut(animationSpec = fastEffectsSpec)
+                            },
+                            label = "Bottom capsule text crossfade",
+                        ) { targetDest ->
+                            Text(
+                                text = stringResource(targetDest.label),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
@@ -948,13 +965,13 @@ internal fun ArcFloatingDock(
                 }
 
                 val containerColorState = animateColorAsState(
-                    targetValue = if (active) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surfaceContainerHighest,
+                    targetValue = if (active) MaterialTheme.colorScheme.secondaryContainer
+                    else MaterialTheme.colorScheme.surfaceContainerHigh,
                     animationSpec = colorSpec,
                     label = "Satellite container color",
                 )
                 val iconColorState = animateColorAsState(
-                    targetValue = if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                    targetValue = if (active) MaterialTheme.colorScheme.onSecondaryContainer
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     animationSpec = colorSpec,
                     label = "Satellite icon color",
@@ -1000,10 +1017,12 @@ internal fun ArcFloatingDock(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    // Inscribed convex CircleShape shadow disc hidden strictly inside all MD3E shapes.
+                    // Compact convex CircleShape shadow disc (0.40x) stays inscribed inside all 35
+                    // official MD3E polygons (including Pill, SemiCircle, Arrow, Triangle, Heart)
+                    // while avoiding concave clipPath shadows that trigger Android 16 Skia ANRs.
                     Box(
                         modifier = Modifier
-                            .size(satelliteSize * 0.54f)
+                            .size(satelliteSize * SatelliteShadowDiscRatio)
                             .shadow(elevation = 3.dp, shape = CircleShape)
                             .drawBehind { drawCircle(color = containerColorState.value) },
                     )
@@ -1017,8 +1036,9 @@ internal fun ArcFloatingDock(
 
                                 reusablePath.rewind()
                                 buttonMorph.toPath(progress = morphP, path = reusablePath)
+                                val uniformScale = minOf(size.width, size.height)
                                 polyMatrix.reset()
-                                polyMatrix.scale(size.width, size.height)
+                                polyMatrix.scale(uniformScale, uniformScale)
                                 reusablePath.transform(polyMatrix)
                                 reusablePath.translate(size.center - reusablePath.getBounds().center)
 
@@ -1029,7 +1049,7 @@ internal fun ArcFloatingDock(
                                     )
                                 }) {
                                     drawPath(path = reusablePath, color = containerColorState.value)
-                                    val borderAlpha = 0.35f * (1f - morphP)
+                                    val borderAlpha = 0.22f * (1f - morphP)
                                     if (borderAlpha > 0.01f) {
                                         drawPath(
                                             path = reusablePath,
@@ -1069,24 +1089,65 @@ internal fun ArcFloatingDock(
     }
 }
 
-/** Curated symmetric, optically-centered official Google MD3E MaterialShapes pool. */
+/**
+ * Complete catalog of all 35 official Google Material 3 Expressive [MaterialShapes] polygons
+ * (material3 1.5.0) powering the radial Arc Dock satellite buttons.
+ * 中文：完整收录 Material 3 Expressive（1.5.0）全部 35 个官方多边形形态，供环绕 Dock 卫星按钮
+ * 通过洗牌袋轮换使用。
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private val Md3eSatelliteShapePool: List<RoundedPolygon> by lazy {
+internal val Md3eSatelliteShapePool: List<RoundedPolygon> by lazy {
     listOf(
-        MaterialShapes.Cookie4Sided,
+        // Geometric fundamentals (11) / 基础几何（11）
+        MaterialShapes.Circle,
+        MaterialShapes.Square,
+        MaterialShapes.Slanted,
+        MaterialShapes.Arch,
+        MaterialShapes.Fan,
+        MaterialShapes.Arrow,
+        MaterialShapes.SemiCircle,
+        MaterialShapes.Oval,
+        MaterialShapes.Pill,
+        MaterialShapes.Triangle,
+        MaterialShapes.Diamond,
+        // Shells, gems & sun (5) / 贝壳、宝石与太阳（5）
+        MaterialShapes.ClamShell,
         MaterialShapes.Pentagon,
+        MaterialShapes.Gem,
+        MaterialShapes.Sunny,
+        MaterialShapes.VerySunny,
+        // Cookies, ghost & clovers (8) / 曲奇、幽灵与幸运草（8）
+        MaterialShapes.Cookie4Sided,
         MaterialShapes.Cookie6Sided,
         MaterialShapes.Cookie7Sided,
         MaterialShapes.Cookie9Sided,
+        MaterialShapes.Cookie12Sided,
+        MaterialShapes.Ghostish,
         MaterialShapes.Clover4Leaf,
-        MaterialShapes.Gem,
+        MaterialShapes.Clover8Leaf,
+        // Bursts, blossoms, clouds, pixels & playful (11) / 星爆、花朵、像素与趣味（11）
+        MaterialShapes.Burst,
+        MaterialShapes.SoftBurst,
+        MaterialShapes.Boom,
+        MaterialShapes.SoftBoom,
+        MaterialShapes.Flower,
+        MaterialShapes.Puffy,
         MaterialShapes.PuffyDiamond,
+        MaterialShapes.PixelCircle,
+        MaterialShapes.PixelTriangle,
+        MaterialShapes.Bun,
+        MaterialShapes.Heart,
     )
 }
 
-private val Md3eMorphCache = HashMap<Int, Morph>(64)
+internal const val Md3eMorphCacheCapacity = 64
 
-private fun md3eMorphFor(idleIdx: Int, activeIdx: Int): Morph {
+private val Md3eMorphCache = object : LinkedHashMap<Int, Morph>(Md3eMorphCacheCapacity, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Morph>?): Boolean =
+        size > Md3eMorphCacheCapacity
+}
+
+internal fun md3eMorphFor(idleIdx: Int, activeIdx: Int): Morph {
     val pool = Md3eSatelliteShapePool
     val safeIdle = idleIdx.coerceIn(0, pool.lastIndex)
     val safeActive = activeIdx.coerceIn(0, pool.lastIndex)
@@ -1098,28 +1159,62 @@ private fun md3eMorphFor(idleIdx: Int, activeIdx: Int): Morph {
     }
 }
 
-/** Picks 3 mutually distinct idle shapes (never repeating a button's previous summon shape)
- * plus a distinct active-selected MD3E target shape for each button.
+/**
+ * Bounded shuffle-bag dispenser guaranteeing that repeated Arc Dock summons evenly traverse all
+ * [poolSize] official MD3E polygons without adjacent per-slot repeats or duplicate buttons.
+ * 中文：35 形态洗牌袋抽签器：保证单次召唤的 3 枚按钮互不重样、相邻召唤同一按钮不重复，并在
+ * 连续召唤中均匀轮遍全部 35 个官方 MD3E 多边形。
  */
-private fun pickDistinctMd3eShapePairs(previousIdleIndices: List<Int>?): List<Pair<Int, Int>> {
-    val poolIndices = Md3eSatelliteShapePool.indices.toList()
-    val count = DockDestination.entries.size
-    var chosenIdle = poolIndices.shuffled(Random.Default).take(count)
-    if (previousIdleIndices != null && previousIdleIndices.size == count) {
-        repeat(6) {
-            if ((0 until count).none { idx -> chosenIdle[idx] == previousIdleIndices[idx] }) {
-                return@repeat
-            }
-            chosenIdle = poolIndices.shuffled(Random.Default).take(count)
+internal class Md3eShapeDeck(
+    private val poolSize: Int,
+    private val random: Random = Random.Default,
+) {
+    private val idleBag = ArrayDeque<Int>(poolSize)
+
+    init {
+        require(poolSize >= 4) { "poolSize must be >= 4, got $poolSize" }
+    }
+
+    fun nextAssignments(count: Int, previousIdleIndices: List<Int>?): List<Pair<Int, Int>> {
+        require(count in 1 until poolSize) { "count must be in 1..${poolSize - 1}" }
+        val chosenIdle = ArrayList<Int>(count)
+        for (slot in 0 until count) {
+            val prevForSlot = previousIdleIndices?.getOrNull(slot)
+            chosenIdle += drawNextIdle(forbidden = chosenIdle, avoidPrevious = prevForSlot)
+        }
+        return chosenIdle.map { idle ->
+            var active = random.nextInt(poolSize - 1)
+            if (active >= idle) active += 1
+            idle to active
         }
     }
-    return chosenIdle.map { idle ->
-        val activeCandidates = poolIndices.filter { it != idle }
-        val active = activeCandidates[Random.Default.nextInt(activeCandidates.size)]
-        idle to active
+
+    private fun drawNextIdle(forbidden: List<Int>, avoidPrevious: Int?): Int {
+        if (idleBag.size < 2) {
+            refillBag()
+        }
+        val bestIdx = idleBag.indexOfFirst { idx ->
+            idx !in forbidden && idx != avoidPrevious
+        }
+        if (bestIdx >= 0) {
+            return idleBag.removeAt(bestIdx)
+        }
+        // Bag only contains forbidden/previous entries: refill fresh deck and re-pick cleanly.
+        refillBag()
+        val retryIdx = idleBag.indexOfFirst { idx ->
+            idx !in forbidden && idx != avoidPrevious
+        }.takeIf { it >= 0 } ?: idleBag.indexOfFirst { it !in forbidden }
+        return idleBag.removeAt(retryIdx.coerceAtLeast(0))
+    }
+
+    private fun refillBag() {
+        val existing = idleBag.toHashSet()
+        val fresh = (0 until poolSize).filter { it !in existing }.shuffled(random)
+        fresh.forEach { idleBag.addLast(it) }
     }
 }
 
+private const val SatelliteShadowDiscRatio = 0.40f
 private val SatelliteIconSize = 25.dp
 private const val SplitStaggerStepMs = 38L
 private const val CollapseStaggerStepMs = 28L
