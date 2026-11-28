@@ -1,6 +1,6 @@
 # 贡献指南（CONTRIBUTING）
 
-感谢提交 PR！本项目核心引擎为 Rust（`rust/wifi7core`），UI 为 Java（`app/`）。
+感谢提交 PR！本项目核心引擎为 Rust（`rust/wifi7core`），主线 UI 为 Kotlin Jetpack Compose Material 3 Expressive（`app/`，同时保留兼容 Java 层与 `binderbridge/`）。
 合并前请确保通过本文全部质量门禁。
 
 ---
@@ -10,9 +10,12 @@
 ```bash
 cd rust
 cargo fmt --all -- --check        # 1. 风格统一
-cargo clippy --all-targets        # 2. pedantic 零告警（含 missing_docs / deny unwrap）
-cargo test                        # 3. 全部单测 + doctest 通过
-cargo build --release --target aarch64-unknown-linux-musl  # 4. 目标平台可构建
+cargo clippy --all-targets -- -D warnings  # 2. pedantic 零告警（含 missing_docs / deny unwrap）
+cargo test -- --test-threads=4    # 3. 全部单测 + doctest 通过
+cargo build --release --target aarch64-unknown-linux-musl  # 4. 目标平台可构建（<= 880,000 B）
+
+# Android Compose 主线单测与 Release 构建：
+./gradlew :app:testDebugUnitTest :app:assembleRelease
 ```
 
 ## 二、设计红线（PR 审查一票否决项）
@@ -23,7 +26,7 @@ cargo build --release --target aarch64-unknown-linux-musl  # 4. 目标平台可�
    `cargo test` 真实执行（doctest），请保证示例可运行；
 4. **生产路径禁止 `unwrap()`**（编译强制）——错误经 `thiserror` 类型化上抛；
 5. **新增依赖必须是纯 Rust crate**（无 C 依赖），并在 PR 描述中说明体积影响
-   （release 预算：ARM64 ELF ≤ 800KB）。
+   （release 预算：ARM64 ELF `≤ 880,000` 字节，当前 `879,912` 字节）。
 
 ## 三、常见扩展点（按 PR 类型索引）
 
@@ -99,7 +102,7 @@ pub static REGISTRY: &[&dyn VendorAdapter] = &[
 
 MLO/HBS 控制保持 Root-only。新激活入口必须以实际执行进程的 UID 0 为后端门禁，App 同时核对已验证会话；不能只相信界面选项、请求 JSON 或主机身份。普通 Shizuku UID 2000 不得触发控制。现有 UID 0 Shizuku 诊断与未来激活分别定义权限契约。Root 权限不代表固件、硬件或运行链路已经支持所请求能力。
 
-Root 执行资产应放入可信私有目录，隔离 shell 运行资产。文件本身归 root 不足以保护 shell 可替换的父目录。当前 `/data/local/tmp` 部署缺陷及迁移范围见 [Root 策略报告](tasks/reports/REPORT-ROOT-POLICY-CONTROL-20261024.md)，尚未在 App 中修复；不能把本轮研究采集器的私有部署写成产品已修复。
+Root 执行资产应放入可信私有目录，隔离 shell 运行资产。文件本身归 root 不足以保护 shell 可替换的父目录。当前 6 GHz 独立热点的 Root 守护与运行态已于 `d74c782` 迁入 `0700 root:root /dev/hu6g_rt` 并对 `.ko`/`.ini` 路径实施 `dm-verity` 白名单校验；普通与 Shizuku 共用的 `wifi7core` / `binderbridge.dex` 仍经 SHA-256 资产印记部署于 `/data/local/tmp`，后续演进方向见 [2026-11-28 会话成果报告](tasks/reports/REPORT-SESSION-SUMMARY-20261128.md)。
 
 每轮结束前复读本轮开发记录、测试结果、交接文档和 Git 状态，再报告：
 

@@ -1,13 +1,13 @@
 # hotspot unlock 项目接手说明
 
-更新：2026-10-24。本文依据当前工作树和项目内全部 Markdown 文档整理。下表主要记录接手基线；后续版本状态见文末各阶段报告。
+更新：2026-11-28。本文依据当前工作树和项目内全部 Markdown 文档整理。下方首表保留 2026-10 接手期基线；**最新产品形态（Compose MD3E + 独立 6 GHz 320 MHz + Root 安全隔离 + 动态权限收缩）以文末 `2026-11-22 ~ 11-28` 章节及 [`ARCHITECTURE.md`](ARCHITECTURE.md)、[`notes/CAPABILITY-MATRIX.md`](notes/CAPABILITY-MATRIX.md) 为准。**
 
 文档结构、阅读顺序与维护约定见 [文档导航](README.md)；面向人的完整读本见 [项目读本](GUIDE.md)。
 
 ## 名称与兼容边界
 
 - 项目及中英文应用显示名称：`hotspot unlock`。
-- 原目录：`/home/btmy520/RustroverProjects/wifi7hotspot`；Android 包名：`com.btmy.wifi7hotspot`。
+- 仓库目录名：`wifi7hotspot`；Android 包名：`com.btmy.wifi7hotspot`。
 - 保留 Rust crate/CLI `wifi7core`、Binder 类名、设备部署路径与脚本接口。
 - `./build.sh` 输出项目内 `hotspot-unlock.apk`，不再复制至作者固定的 home 路径；历史 APK 和实验文件名保留。
 - 接手改名时保留了大量早于本轮的未提交修改。2026-10-23 经用户确认，以 `2f66685` 记录现有 1.2.1 正式源码基线，再分功能提交 1.3.0；不改写历史，不纳入 scratch 实验文件。
@@ -222,3 +222,24 @@ link0 证据；停止后按 PID/starttime/socket/ifindex 清理并恢复基线�
 主机 19 个 App 脚本、6 项 mld-pair 测试和构建通过；真机后端 `start→status→stop` 通过并恢复
 基线；APK 已安装，App 内按钮由用户验收。完整过程、证据与限制见
 [报告](tasks/reports/REPORT-MLO-APP-CONTROL-20261024.md)。
+
+
+## 1.10.0 演进：Compose MD3E、独立 6 GHz 320 MHz、安全加固与多射频暂缓（2026-10-31 ~ 2026-11-28）
+
+在 `dev` 分支上完成四大里程碑并已通过原签名 R8 Release 包覆盖安装至 `PHY120`：
+
+1. **独立 6 GHz 热点与单播 DHCP 闭环（`949383f` → `5f4726a`）**：
+   - 针对国行 Framework `forbidden_6GHz` 限制，`rust/wifi7core/src/orchestrator/standalone_6g.rs` 实现内存 `tmpfs` bind-mount 覆盖 `WCNSS_qcom_cfg.ini` + 原厂 `/vendor/bin/hw/hostapd` 直接发射 + 内置原生单播 DHCP 服务端（`192.168.60.1/24`）+ 动态上游 NAT 转发；
+   - 实现高通无线模块（`qca_cld3_*` / `wlan`）与 `WCNSS_qcom_cfg.ini` 的通用动态发现，覆盖 `kiwi_v2` / `peach_v2` 等同家族芯片；在 `PHY120` 实测 6 GHz `320 MHz` 发射与客户端零配置直连。
+2. **Jetpack Compose Material 3 Expressive 正式接入（`8d35f06` → `f880300`）**：
+   - `ComposeMainActivity` 成为 Gradle 正式入口（保留 `MainActivity.java` 与 `AndroidManifest.xml` 兼容 `build.sh`）；
+   - 完成 Dashboard（`SignalHero` 频谱尺与客户端实测 PHY）、Profiles（`RadioDraftPolicy` / `RadioDraftStore` 持久化与运行漂移检测）、Settings（权限通道持久化、6 GHz 连接端监管区解锁、布局切换）、Classic 统一胶囊 & Arc 轨道双导航、折叠屏/平板自适应 Rail、R8 Release 混淆压缩与 ColorOS ART+ 图标。
+3. **稳定性、安全隔离与无 Root 动态权限收缩（`6d1d0ce` → `56acd09`）**：
+   - 修复 6 GHz 转发守护脚本嵌套 `EOF` 语法崩溃；
+   - 新增 Root「STA+AP 并发限制绕过（实验）」开关并在 `PHY120` 实测 `wlan0` + `swlan0` (6G 320MHz) 并发；修复 ColorOS `ActiveModeWarden` 异步关闭 Wi-Fi 竞态（`wait_wifi_off` + 二次复检 `ensure_wifi_on`）；
+   - 将 6 GHz Root 运行时与守护脚本迁出 `/data/local/tmp`，隔离至 `0700 root:root /dev/hu6g_rt`（`umask 0077`，`.ko`/`.ini` 路径实施 `dm-verity` 白名单校验）；
+   - 无已验证 Root 时动态隐藏所有 Root-only 控件（频段收缩为 `2.4 / 5 GHz` 两段胶囊，隐藏 6G 解锁、并发绕过与 `Wi-Fi 6E`）。
+4. **多射频双 AP 试验与干净关闭（`56acd09` → `6f0203e`）**：
+   - 完成 L2 网桥问题定位并重构为无网桥 L3 双子网（`192.168.60/61`），随后按决策经 `RadioDraftPolicy.MULTI_RADIO_FEATURE_ENABLED = false` 与 `MultiBandHotspotHelper.ENABLED = false` 全局关闭，保持单射频链路零开销。
+
+当前质量基线：`wifi7core` **879,912 / 880,000 B**，Rust **235 单测 + 8 doctest** 通过，Kotlin **57 / 57** 单测通过，EN/ZH **683 / 683** 文案键一致。详尽记录见 [2026-11-28 会话成果报告](tasks/reports/REPORT-SESSION-SUMMARY-20261128.md) 与 [多射频禁用说明](tasks/reports/REPORT-MULTIBAND-DISABLED-20261128.md)。

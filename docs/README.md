@@ -7,12 +7,16 @@
 
 ---
 
-## 最近整理（2026-10-24）
+## 最近整理（2026-11-28）
 
-- `docs/tasks/` 的 47 份任务文档按 `briefs/`、`designs/`、`reports/` 分类归档；
-- 两份长程日志移入 `docs/logs/`，旧的 `context-summary.md` 移入 `docs/history/`；
-- 新增 [项目读本](GUIDE.md)、[阅读须知](notes/READ-FIRST.md)、[术语表](notes/GLOSSARY.md)、[能力矩阵](notes/CAPABILITY-MATRIX.md)、[CLI 参考](notes/CLI.md)、[时间线](notes/TIMELINE.md)；
-- 根 README 重写为入口页；新增 [维护开发者阅读路线](MAINTAINER-GUIDE.md)、[MLO 射频启动方案](MLO-RF-STARTUP-SOLUTION.md)（给其他 agent 的执行版）与 [M3 Expressive 设计规范](design/M3-EXPRESSIVE-SPEC.md)（前端原创设计基准）；所有相对链接已批量重算并校验（仓库内 0 条断裂）。
+- 全面整理并重写五层系统架构文档 [ARCHITECTURE.md](ARCHITECTURE.md) 与项目入口 [README.md](../README.md)，对齐 Compose MD3E + 独立 6 GHz 320 MHz + Root `0700 /dev/hu6g_rt` 安全隔离 + 动态 Root 权限 UI 收缩；
+- 新增 [2026-11-28 会话成果与射频技术纪要](tasks/reports/REPORT-SESSION-SUMMARY-20261128.md) 与 [多射频暂缓禁用说明](tasks/reports/REPORT-MULTIBAND-DISABLED-20261128.md)；
+- 同步更新 [项目读本](GUIDE.md)、[项目接手说明](PROJECT-STATUS.md)、[能力矩阵](notes/CAPABILITY-MATRIX.md)、[CLI 参考](notes/CLI.md)、[时间线](notes/TIMELINE.md)、[阅读须知](notes/READ-FIRST.md) 与 [任务索引](tasks/README.md)，并完成全仓 0 断链与远端推送卫生核查。
+
+### 早期整理归档（2026-10-24）
+
+- `docs/tasks/` 的早期任务文档按 `briefs/`、`designs/`、`reports/` 分类归档，长程日志移入 `docs/logs/`，旧交接摘要移入 `docs/history/`；
+- 建立 [项目读本](GUIDE.md)、[阅读须知](notes/READ-FIRST.md)、[术语表](notes/GLOSSARY.md)、[能力矩阵](notes/CAPABILITY-MATRIX.md)、[CLI 参考](notes/CLI.md)、[时间线](notes/TIMELINE.md) 等核心导航体系。
 
 ---
 
@@ -28,6 +32,7 @@
 | 跑 CLI / 看命令 | [CLI 参考](notes/CLI.md) |
 | 分辨旧文档里的坑 | [阅读须知](notes/READ-FIRST.md) → [常见误解](GUIDE.md#11-常见误解读旧文档前先看) |
 | 启动/研究 MLO 射频 | [MLO 射频启动方案](MLO-RF-STARTUP-SOLUTION.md) |
+| 查本轮成果、安全加固与射频 Q&A 结论 | [2026-11-28 会话成果报告](tasks/reports/REPORT-SESSION-SUMMARY-20261128.md) · [多射频禁用说明](tasks/reports/REPORT-MULTIBAND-DISABLED-20261128.md) |
 | 接手当前三页 Compose UI | [UI 真实功能接入报告（2026-11-22）](tasks/reports/REPORT-COMPOSE-LIVE-INTEGRATION-20261122.md) · [前期 UI 交接（2026-11-20）](tasks/reports/HANDOFF-COMPOSE-UI-20261120.md) |
 | 做前端 / 设计系统 | [M3 Expressive 设计规范](design/M3-EXPRESSIVE-SPEC.md) |
 | 改桌面图标 / 适配 OPPO 四格双格 | [桌面图标适配](design/LAUNCHER-ICON.md) |
@@ -163,7 +168,7 @@ docs/
 2. **移动文件必须修链**：本仓库大量文档互相引用。移动后跑一次链接校验（见下），确保相对链接全部可解析。
 3. **不要删旧结论**：被推翻的结论保留原文，在顶部加"已被 X 报告取代"的横幅；证据链比整洁更重要。
 4. **区分事实与推断**：写"观察到 / 返回 / 读回"而不是"支持 / 解锁 / 成功"；不确定就写未知。
-5. **同步中英文**：改 App 文案时，中英各 452 条键必须保持一致；改 CLI 文案时同步 `i18n.rs`。
+5. **同步中英文**：改 App 文案时，中英资源键（当前各 683 条：`strings` 482 + `ui_home` 127 + `ui_legacy` 59 + `ui_nav` 15）必须保持完全一致；改 CLI 文案时同步 `i18n.rs`。
 6. **报告结束前复读**：开发记录、测试结果、交接文档、Git 状态，四项都过一遍再收尾。
 
 ### 链接校验

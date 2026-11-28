@@ -4,25 +4,25 @@
 > 它回答五个问题：这是什么、现在能做什么、为什么这样设计、怎么跑起来、接下来该看哪份文档。
 > 代码或设备状态变化时，请直接修改本文；修改前先读 [文档导航](README.md) 的维护约定。
 
-- 最后校对：2026-10-24，对应 App `1.9.0` / versionCode `12`，分支 `dev`，HEAD `c7b73e8`
+- 最后校对：**2026-11-28**，对应 App **`1.10.0`** / versionCode `13`，分支 `dev`（Compose MD3E 正式入口）
 - 当前测试设备：OPPO Find X7 Ultra（PHY120），Android 16 / ColorOS
-- 更细的历史状态：[项目接手说明](PROJECT-STATUS.md)；逐轮证据：[任务索引](tasks/README.md)
+- 系统架构全景：[架构文档](ARCHITECTURE.md)；本轮成果：[2026-11-28 会话报告](tasks/reports/REPORT-SESSION-SUMMARY-20261128.md)；逐轮证据：[任务索引](tasks/README.md)
 
 ---
 
 ## 1. 一分钟认识这个项目
 
-`hotspot unlock` 是一个给 OPPO / 一加高通旗舰机用的**热点调优工具**。它由两部分组成：
+`hotspot unlock` 是一个给 OPPO / 一加等高通旗舰机用的**Wi-Fi 7 热点调优与 6 GHz 解锁工具**。它由两部分核心组成：
 
-1. **Android App**（`app/`）：原生 Java + Material Design 3 界面，负责选择频段/频宽/信道/加密方式、启动和停止热点、显示状态与诊断。
-2. **`wifi7core`**（`rust/`）：约 780 KB 的 Rust 静态 ARM64 二进制，负责所有射频参数校验、编排、厂商适配和状态解析。它既能被 App 调用，也能在 `adb shell` 里单独跑。
+1. **Android App**（`app/`）：Kotlin Jetpack Compose + Material 3 Expressive 现代三页界面（保留旧版 Java `MainActivity` 兼容 `build.sh`），负责频段/频宽/信道/加密配置、启停热点、频谱可视化与权限管理。
+2. **`wifi7core`**（`rust/`）：约 880 KB（实测 879,912 B）的 Rust 静态 ARM64 二进制，负责全部射频参数校验、编排、厂商适配、状态解析，以及 6 GHz 独立热点所需的原生单播 DHCP 服务端。它既能被 App 调用，也能在 `adb shell` 里单独跑。
 
 App 本身没有系统权限。真正的特权操作通过两条通道之一执行：
 
-- **Shizuku / ADB（UID 2000）**：免 Root，手机端通过 Shizuku 授权，或电脑通过 `adb shell` 驱动。
-- **Root（UID 0）**：用于固件会覆盖的显式信道修正、6 GHz 门禁、MLO/HBS 研究等高级路径。
+- **Shizuku / ADB（UID 2000）**：免 Root，支持 2.4 / 5 GHz 热点控制与自动 ACS；无 Root 时 App 自动隐藏 6 GHz 与所有 Root 专属选项。
+- **Direct Root（UID 0）**：额外解锁 5 GHz 显式信道 CSA 修正、独立 6 GHz（最高 320 MHz + 内置单播 DHCP）、连接端 6 GHz 监管区解锁、实验性 STA+AP 并发绕过及客户端实测 PHY。
 
-一句话：**它把 ColorOS 藏在 Framework / 厂商 HAL 后面的热点参数，用可校验的方式暴露出来，并对"请求了"和"实际生效了"分别取证。**
+一句话：**它在不刷机、不改系统分区的前提下，把厂商藏在 Framework / 驱动背后的射频能力以可校验、内存覆盖、重启即还原的方式安全释放出来。**
 
 ---
 
@@ -30,22 +30,19 @@ App 本身没有系统权限。真正的特权操作通过两条通道之一执�
 
 | 能力 | 状态 | 说明 |
 |---|---|---|
-| 2.4 / 5 GHz 热点启停 | ✅ 可用 | 走标准 `TetheringRequestParcel` + `setSoftApConfiguration` 通路 |
-| 5 GHz 160 MHz 自动选信道 | ✅ 可用，但结果需核对 | 厂商可能把 160 MHz 降成 80/40/20 MHz；核心会连续两次采样，不符即报失败 |
-| 5 GHz 显式主信道 + 160 MHz | ⚠️ Root 可用 | PHY120 上 ADB UID 2000 会被固件覆盖；Root 模式用 hostapd CSA 修正，实测 36/40/48 可保持 160 MHz |
-| 2.4 GHz / 5 GHz 常规信道 | ✅ 可用 | 信道列表来自设备当前 SAP 能力，不是写死的理论表 |
-| WPA2-PSK / WPA2/WPA3 混合 / WPA3-SAE | ✅ 可用 | 1.9.0 起三模式明确区分，Android security 值分别为 1 / 2 / 3 |
-| Wi-Fi 7（802.11be / EHT）请求位 | ✅ 可下发 | **这是配置意图**，不代表客户端一定以 802.11be 关联，更不代表 2882 Mbps 实测 |
-| 空闲自动关闭（开关 + 时长） | ✅ 可用 | 手动读取/保存/回读；PHY120 已验证 1 分钟无人连接到期关闭 |
-| 客户端实时 PHY 卡片 | ⚠️ 仅 Root | 从 netlink/QCA 读真实最近帧速率，独立双向采样；不是吞吐量 |
-| 能力 / 链路 / MLO 诊断 | ⚠️ 能力查询非 Root 可用；链路/MLO 仅 Root | 只读，不改变射频、不创建链路；部分失败保留其他证据 |
-| Root 配置检查点（保存/查看/校验/清除） | ✅ 已验证 | 完整副本只留在手机 Root 私有目录，报告脱敏 |
-| Root 闲置开关事务（keep 全流程） | ✅ 已验证 | **只允许改空闲开关布尔值**；真实写入/恢复目前只有主机故障注入证据 |
-| 6 GHz 实际发射 | ❌ 未实现 | PHY120 当前固件 SAP 6 GHz 可用信道为空，请求在写入前被拒绝；Root 也不自动解锁 |
-| AP MLO / HBS（双链路并发） | ❌ 未实现 | 研究已创建单条 MLD 链路，但第二链路被驱动拒绝、双 AP 落在同信道；没有 App 开关 |
-| 电脑连接/握手问题的修复 | ❌ 未闭环 | 五组后端对照中电脑均未发现目标 SSID；WPA2 映射已修正，但不能说已修复 |
+| 2.4 / 5 GHz 热点启停与 160 MHz | ✅ 可用 | 经 `binderbridge.dex` 提交，启动后连续两次采样核对真实频段与频宽 |
+| 5 GHz 显式主信道 + 160 MHz | ⚠️ Root 可用 | PHY120 上 UID 2000 可能被固件覆盖；Root 模式用 `hostapd` CSA 修正（36/40/48 实测保持 160 MHz） |
+| 独立 6 GHz 热点（最高 320 MHz） | ✅ Root 可用 | 内存 `tmpfs` 覆盖 `WCNSS_qcom_cfg.ini` + 原厂 `hostapd` + 内置单播 DHCP + NAT，运行时隔离于 `0700 /dev/hu6g_rt` |
+| 6 GHz 连接端解锁 / STA+AP 并发绕过 | ✅ / ⚠️ Root | 均在内存中生效，重启自动还原；并发绕过已在 PHY120 实测 `wlan0` + `swlan0` (6G 320MHz) 并发 |
+| 无 Root 动态界面收缩 | ✅ 可用 | Shizuku / 无 Root 下频段自动收缩为 `2.4 / 5 GHz` 两段胶囊，自动隐藏 6G / 并发绕过 / Wi-Fi 6E |
+| WPA2-PSK / WPA2-WPA3 / WPA3-SAE | ✅ 可用 | 明确区分 Android security `1 / 2 / 3`，6 GHz 强制纯 WPA3-SAE + PMF |
+| Wi-Fi 7（802.11be / EHT）请求位 | ✅ 可下发 | 真实协议与速率仍以客户端实测 PHY 为准，不以理论峰值冒充实测吞吐 |
+| 客户端实时 PHY 卡片 | ⚠️ 仅 Root | 经 netlink/QCA 读取真实最近帧速率（非吞吐量），无客户端时标注理论估算 |
+| 空闲自动关闭 / 检查点 / 闲置事务 | ✅ / ⚠️ | CLI 与旧版调试面板完整可用；检查点与 keep 事务真机通过 |
+| 多射频双频并发（双 AP） | ⏸️ 已关闭 | 代码位于 `MULTI_RADIO_FEATURE_ENABLED = false` 休眠门禁后，详见 [禁用说明](tasks/reports/REPORT-MULTIBAND-DISABLED-20261128.md) |
+| AP MLO / HBS（同 MLD 双链路） | ❌ 未实现 | 单链路 MLD 研究已通，第二链路被 QCA `wlan_hdd_cfg80211_add_intf_link` 空实现阻断 |
 
-> 状态定义与证据分级见本文 [第 9 节](#9-能力边界与证据等级)，逐项证据见 [能力矩阵](notes/CAPABILITY-MATRIX.md)。
+> 完整分层架构见 [ARCHITECTURE.md](ARCHITECTURE.md)，逐项证据见 [能力矩阵](notes/CAPABILITY-MATRIX.md)。
 
 ---
 
@@ -167,9 +164,9 @@ wifi7hotspot/
 
 几个容易混淆的点：
 
-- **`app/build.gradle` 存在，但日常不用 Gradle。** 官方构建路径是 `./build.sh`，它直接调 AAPT2 / javac / D8 / uber-apk-signer。
-- **`app/src/main/assets/wifi7core` 和 `binderbridge.dex` 是构建产物，但被仓库跟踪。** `build.sh` 会覆盖它们；提交发布版本时要让它们与源码一致。
-- **`scratch/` 是未跟踪的本地研究残留**（反编译/实验二进制），不是产品源码，不要当依赖。
+- **主线构建使用 Gradle（`./gradlew :app:assembleRelease`）+ `uber-apk-signer`**，编译 Kotlin Compose MD3E 正式入口 `ComposeMainActivity`；旧版 `./build.sh` 仍保留用于兼容 Java `MainActivity` 及一键重编 `wifi7core` / `binderbridge.dex`。
+- **`app/src/main/assets/wifi7core` 和 `binderbridge.dex` 是随仓库跟踪的原生资产**，体积门禁 `wifi7core ≤ 880,000` 字节（当前 `879,912 B`）；修改 Rust/Bridge 源码后需同步重编并提交。
+- **`scratch/` 是本地忽略的研究残留**，已加入 `.gitignore`，不进入版本库。
 - **`tools/research/phy120-mlo/` 是研究原型**，不是 App 的激活后端；里面的 runner 有严格的操作边界。
 
 ---
@@ -178,36 +175,30 @@ wifi7hotspot/
 
 ### 6.1 前置条件
 
-- Linux 主机（当前开发机为 Fedora）
-- JDK 17（`build.sh` 优先用 `/opt/openjdk/jdk-17.0.2`，否则用 PATH 里的 `javac` / `java`）
-- Rust 工具链 + `aarch64-unknown-linux-musl` target
+- Linux 主机
+- JDK 21（Gradle Compose 构建）或 JDK 17（兼容 `./build.sh`）
+- Android SDK（`ANDROID_HOME`）与 Rust 工具链 + `aarch64-unknown-linux-musl` target
 - 已安装 `adb`（仅安装到手机时需要）
 
-### 6.2 只构建 APK
+### 6.2 构建 Compose Release APK（主线推荐）
 
 ```bash
-cd /home/btmy520/RustroverProjects/wifi7hotspot
-./build.sh
+./gradlew :app:testDebugUnitTest :app:assembleRelease
+java -jar tools/uber-apk-signer.jar \
+  --apks app/build/outputs/apk/release/app-release.apk \
+  --out app/build/outputs/apk/release-signed \
+  --allowResign
+adb install -r app/build/outputs/apk/release-signed/*-aligned-debugSigned.apk
 ```
 
-产物：`hotspot-unlock.apk`。
-
-构建过程会：
-
-1. AAPT2 编译/链接资源，生成 `R.java`；
-2. javac 编译 App 与 binderbridge；
-3. D8 生成 `classes.dex`；
-4. 交叉编译 `wifi7core`，**超过 800000 字节直接失败**；
-5. 把 ELF/dex 写入 assets；
-6. zipalign + v1/v2/v3 签名。
-
-当前 core 为 **799480 / 800000 字节**，只剩 520 字节余量。加功能前先想体积，不能偷偷放宽门槛。
-
-### 6.3 构建并安装
+### 6.3 兼容脚本与核心体积门禁
 
 ```bash
-./build.sh --install
+./build.sh              # 编译旧版 Java UI + 重编 wifi7core & binderbridge.dex
+./build.sh --install    # 构建并通过 adb 安装
 ```
+
+`build.sh` 交叉编译 `wifi7core`，**超过 880,000 字节直接失败**（当前 **879,912 / 880,000 字节**，余量 88 字节）。改动核心代码前请评估体积预算。
 
 ### 6.4 只跑核心
 

@@ -7,3 +7,5 @@ rust/target/
 .kotlin/
 local.properties
 app/.idea/
+scratch/
+*.rpm

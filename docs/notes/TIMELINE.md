@@ -1,6 +1,6 @@
 # 时间线
 
-> 把版本、研究轮次和分支放在一条线上，方便回答"这件事是什么时候发生的、当时是什么版本"。
+> 把版本、研究轮次和分支放在一条线上，方便回答“这件事是什么时候发生的、当时是什么版本”。
 > 所有日期按 Asia/Shanghai；没有精确日期的历史项只标月份阶段。
 
 ---
@@ -21,82 +21,62 @@
 | 1.8.0 | 2026-10-24 | 保存闲置设置事务、受保护恢复 | keep 全流程真机通过；真实写入仅主机故障注入 |
 | 1.8.1 | 2026-10-24 | WPA2→security=1 修复、原版后端对照 | 映射修复；电脑握手问题未闭环 |
 | 1.9.0 | 2026-10-24 | 三安全模式、149→36 改频定位 | 三模式真机验证；MLO/HBS 仍未实现 |
+| 1.10.0（阶段一） | 2026-10-24 | Root-only 单链路 MLO AP 控制、新应用图标 | 单链路 36/80 MLD 启停通过；双链路被 `add_intf_link` 空实现阻断 |
+| 1.10.0（阶段二） | 2026-10-31 | 独立 6 GHz 热点 + 内置单播 DHCP（`949383f`） | 解决 6 GHz 广播丢包，实现客户端零配置直连 |
+| 1.10.0（阶段三） | 2026-11-15 ~ 11-24 | Jetpack Compose MD3E 正式接入（`ComposeMainActivity`）、动态 QCA 模块/INI 发现、6 GHz 320 MHz 发射、连接端监管区解锁、Arc 轨道 & 折叠屏自适应导航、R8 Release 优化、ColorOS ART+ 图标 | 5 GHz/6 GHz 全链路打通，原签名覆盖安装至 `PHY120` |
+| 1.10.0（阶段四） | 2026-11-25 ~ 11-28 | 修复 6 GHz 守护脚本 heredoc 语法崩溃、Classic 统一胶囊 Dock、Root STA+AP 并发绕过、`ensure_wifi_on` 竞态修复、`0700 /dev/hu6g_rt` 安全隔离、无 Root 动态隐藏特权 UI、多射频双 AP 试验与干净关闭（`6f0203e`） | 6 GHz + STA 并发实机通过；多射频置为休眠门禁；架构与文档全面同步 |
 
 > 每个版本对应的详细报告见 [任务索引](../tasks/README.md)。
 
 ---
 
-## 二、研究线
+## 二、研究与演进线
 
-### 2026-10-11：第一轮集中研究
+### 2026-10-11 ~ 10-19：底层调研与 5 GHz CSA 闭环
 
-- 6 GHz 可行性、ColorOS 云控/驱动静态分析；
-- MLO/双频 bridged SoftAP 离线调查（Phase 1）；
-- 第三～五轮：能力报告、native 参数边界、OEM 命令、PoC 准备；
-- 大量设备采集与证据归档；当时尚未取得真实 MLO 运行证据。
+- 完成 6 GHz 监管限制与 MLO/双频 bridged SoftAP 离线分析、ADB 实机诊断校正（澄清 2882 Mbps 为理论峰值）；
+- 修复 5 GHz 主信道选择（`Acs160MPrimary`）并实现 Root `hostapd` CSA 修正、客户端 netlink/QCA 实时 PHY 与 6 GHz 完整信道表。
 
-### 2026-10-12：关键校正
+### 2026-10-22 ~ 10-24：渐进式 App 迭代与 MLO 内核阻断定位
 
-- ADB 实机诊断：系统未报告 bridged AP / SoftAP MLO；
-- 确认 2882 Mbps 是理论值，不是实测；
-- 修正 Android 版本/构建信息；
-- 双频实现报告的"成功"结论被降级为历史。
+- 连续发布 1.1.0 → 1.10.0：能力诊断、链路快照、闲置自动关闭、检查点、受保护配置事务、三安全模式、原版 1.0.0 共存包；
+- 真机 kprobe 定位 MLO 第二链路阻断：高通 `wlan_hdd_cfg80211_add_intf_link` 为空实现，同 netdev 第二 `START_AP` 复用 vdev2 返回 `-114`；验证整模块无参数重载可将 `enable_sbs` 由 `0→1→0` 读回。
 
-### 2026-10-19：射频与门禁
+### 2026-10-31 ~ 11-24：Compose MD3E 重构与独立 6 GHz 320 MHz 闭环
 
-- 5 GHz 主信道选择修复（`Acs160MPrimary`）；
-- Root hostapd CSA 修正：36/40/48 保持 160 MHz；
-- 客户端实时 PHY（netlink/QCA）；
-- 6 GHz 完整信道表 + 能力查询兼容；
-- 6 GHz 启动测试：SAP 列表为空，写入前拒绝；
-- Root 专用 6 GHz 门禁；移除 2.4+5 GHz 双频/MLO 产品入口。
+- 绕过国行 Framework `forbidden_6GHz` 限制：通过内存 `tmpfs` bind-mount 覆盖 `WCNSS_qcom_cfg.ini` + 直接拉起原厂 `hostapd` + 内置 Rust 原生单播 DHCP，在 `PHY120` 上打通独立 6 GHz 320 MHz 热点；
+- 通用化高通模块（`qca_cld3_*` / `wlan`）与 INI 发现逻辑；完成 Jetpack Compose + Material 3 Expressive 全量接入、R8 压缩与自适应折叠屏/Arc 导航。
 
-### 2026-10-22：App 起点
+### 2026-11-25 ~ 11-28：稳定性、安全加固、动态权限收缩与文档归档
 
-- App 1.1.0；
-- HBS/Magisk 系统集成可行性评估（暂不走系统模块路线）。
-
-### 2026-10-23：App 快速迭代 + 后端定位
-
-- 1.2.0 → 1.2.1 → 1.3.0 → 1.4.0 → 1.5.0；
-- AP MLO native 后端定位：hostapd MLD/link-add 路径、V1 `usesMlo` 缺口、OEM v9 虚拟设备入口被排除。
-
-### 2026-10-24：发布 + 深挖
-
-- 1.6.0、1.7.0、1.8.0、1.8.1、1.9.0 连续发布；
-- 原版 1.0.0 共存包与后端对照；
-- MLO 真机激活：单条 36/80 MLD 运行；
-- 第二链路 `-114` 定位：同 netdev 复用 vdev2 + 已有 beacon 检查；
-- 双 AP 对照：vdev2/3 不同，但 149 请求落在 36；
-- Root 策略读取：`gWlanMccToSccSwitchMode=3`、`enable_sbs=0`；
-- SBS 单键加载：整模块重载读回 0→1→0，有效位/并发未验证。
+- 修复 6 GHz 转发守护脚本嵌套 `EOF` 碰撞崩溃（`6d1d0ce`）；
+- 上线 Root「STA+AP 并发限制绕过」开关并在 `PHY120` 实测 `wlan0` + `swlan0`（6 GHz 320 MHz）并发（`975b6e0`）；
+- 修复 ColorOS `ActiveModeWarden` 异步关闭 Wi-Fi 竞态，并将 6 GHz Root 运行时迁移隔离至 `0700 root:root /dev/hu6g_rt` + `dm-verity` 路径白名单（`d74c782`）；
+- 实现无 Root 权限动态隐藏所有特权控件（频段收缩为 `2.4 / 5 GHz` 两段胶囊，隐藏 6G 解锁 / 并发绕过 / Wi-Fi 6E）（`56acd09`）；
+- 完成两轮多射频双 AP 试验（从 L2 网桥排查切换至 L3 双子网 `192.168.60/61`），并按需求将多射频功能整体置为休眠门禁（`MULTI_RADIO_FEATURE_ENABLED = false`，`6f0203e`），详见 [会话成果报告](../tasks/reports/REPORT-SESSION-SUMMARY-20261128.md) 与 [多射频禁用说明](../tasks/reports/REPORT-MULTIBAND-DISABLED-20261128.md)。
 
 ---
 
-## 三、分支与提交
+## 三、分支布局
 
 | 分支 | 状态 | 说明 |
 |---|---|---|
-| `dev` | **当前开发分支** | 从 `a1e96be` 创建，日常提交默认在此 |
-| `master` | 基线 | 保留 `a1e96be` |
-| `research/mlo-round5-poc` | 研究分支 | 第五轮 PoC 准备 |
-| `fix/live-softap-diagnostics` | 旧修复分支 | 离线 SoftAP 证据分析 |
-| `fix/offline-softap-diagnostics` | 旧修复分支 | 同上 |
-| `fix/on-demand-softap-status` | 旧修复分支 | 避免周期性完整 Wi-Fi 诊断采集 |
+| `dev` | **当前主开发分支** | 日常功能、修复与文档提交均在此分支 |
+| `feature/6ghz-standalone-hotspot` | 与 `dev` 同步 | 独立 6 GHz 特性演进分支 |
+| `master` | 历史基线 | 保留早期 `a1e96be` 基线 |
+| `backup/pre-unify-949383f` | 备份快照 | 保留单播 DHCP 合并前快照 |
+| `research/mlo-round5-poc` | 历史研究分支 | 第五轮 MLO PoC 准备 |
+| `fix/*` | 历史修复分支 | 离线/按需 SoftAP 诊断历史分支 |
 
-当前 HEAD：`c7b73e8`（2026-10-24，SBS 0→1 与回滚记录）。
+工作树与忽略规则：
 
-工作树注意事项：
-
-- `windows/*.bat` 的删除已暂存（用户/外部操作），后续提交保留；
-- `scratch/` 是未跟踪的本地研究残留，不纳入提交；
-- `build/`、`*.apk`、`rust/target/` 已在 `.gitignore`。
+- `build/`、`app/build/`、`*.apk`、`*.idsig`、`rust/target/`、`.gradle/`、`.kotlin/`、`local.properties`、`app/.idea/`、`scratch/`、`*.rpm` 均纳入 `.gitignore`，不会误提交至远程仓库；
+- `tools/research/phy120-mlo/` 下的 `sessions/`、`checks/` 与私有日志均已被子目录 `.gitignore` 排除。
 
 ---
 
 ## 四、把时间线用起来
 
 - 看到一份报告，先对一下它的日期和当时版本；
-- 同一主题的多份报告，**默认信最新**，除非旧报告提供了新的驱动/内核证据；
-- 版本号跳跃说明中间可能有多轮研究，不要只看发布说明；
-- 研究分支的提交不等于产品功能，合并前要看是否进入 `dev` 并发布。
+- 同一主题的多份报告，**默认信最新**，除非旧报告提供了独立的底层驱动/内核证据；
+- 研究分支或休眠门禁中的代码不等于已发布产品能力，须以 `CAPABILITY-MATRIX.md` 为准。

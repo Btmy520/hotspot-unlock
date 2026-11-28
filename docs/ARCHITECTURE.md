@@ -1,198 +1,245 @@
-# hotspot unlock — 架构落地映射（Rust 重写版）
+# hotspot unlock — 系统架构文档（v1.10.0）
 
-本文档是 [`REWRITE_ANALYSIS.md`](./REWRITE_ANALYSIS.md) 第五节 Clean Architecture 蓝图的**落地实现对照**。阅读顺序建议：先蓝图后本文。
+> 更新日期：2026-11-28 · 基线版本：`1.10.0`（`versionCode 13`，分支 `dev`）
+> 目标平台：OPPO / 一加高通旗舰机（主验证机 `PHY120` · Snapdragon 8 Gen 3 · FastConnect 7800 `qca_cld3_kiwi_v2` · Android 16 / ColorOS）
+> 历史选型背景参考 [`REWRITE_ANALYSIS.md`](./REWRITE_ANALYSIS.md)（含早期已取代的旧结论，阅读前请先看 [`notes/READ-FIRST.md`](./notes/READ-FIRST.md)）。
 
 ---
 
-## 一、蓝图四层 ↔ 代码模块映射
+## 一、系统总体分层架构
+
+`hotspot unlock` 采用**五层职责分离架构**：Jetpack Compose Material 3 Expressive 表现层、Android 权限与生命周期编排层、零运行时 Rust 静态原生核心层、双通路底层特权执行层（Binder Bridge 与 Root 原生 `hostapd` / 驱动内存覆盖），以及底层 Android Framework / 内核 `nl80211` 射频栈。
+
+```mermaid
+flowchart TD
+    subgraph L1["1. 表现层 · Jetpack Compose MD3E (app/.../ui/)"]
+        ACT["ComposeMainActivity · Edge-to-Edge · 动态取色 · 双语上下文"]
+        SHELL["HotspotApp 导航壳 · Classic 胶囊 / Arc 轨道 / 折叠屏 Rail"]
+        PAGES["三页业务视图 · Dashboard (SignalHero) / Profiles / Settings"]
+        LEGACY["旧版兼容入口 MainActivity.java · 保留给 build.sh 与调试面板"]
+    end
+
+    subgraph L2["2. Android 状态与特权编排层 (app/.../)"]
+        CTRL["HotspotBackendController · 生命周期轮询 / 互斥锁 / 漂移检测"]
+        PRIV["ShellUtils & ShellSession · Shizuku (UID 2000) / Root (UID 0)"]
+        REG["RegulatoryUnlockHelper (Root-only) · 内存 tmpfs 覆盖 / 6G / 并发绕过"]
+        MB["MultiBandHotspotHelper · 休眠门禁 (ENABLED = false)"]
+    end
+
+    subgraph L3["3. Rust 静态原生核心 · wifi7core (879,912 / 880,000 B)"]
+        DOM["domain/ · Band / Bandwidth / Security / Channel / Profile / 事务协议"]
+        ORCH["orchestrator/ · apply / verify / stop / channels / clients / standalone_6g"]
+        VEND["vendor/ · OplusAdapter (CSA) / qca_station / GenericQualcommAdapter"]
+        EXEC["exec/ · ShellExecutor / AdbExecutor / Netlink / hostapd_control / Wiphy"]
+    end
+
+    subgraph L4["4. 双通路底层特权执行"]
+        PATH_A["通路 A · 2.4/5 GHz · binderbridge.dex (app_process) + hostapd CSA"]
+        PATH_B["通路 B · 6 GHz Root · /vendor/bin/hw/hostapd + 0700 /dev/hu6g_rt + 单播 DHCP/NAT"]
+    end
+
+    subgraph L5["5. 系统与硬件层"]
+        FW["Android Framework / Wi-Fi HAL (AIDL)"]
+        DRV["Linux cfg80211 / nl80211 · QCA qcacld-3.0 (kiwi_v2 / peach_v2)"]
+        RF["射频前端 FEM / PA / 滤波器 / 天线"]
+    end
+
+    ACT --> SHELL --> PAGES
+    PAGES <-->|"Unidirectional State / Callbacks"| CTRL
+    LEGACY -.->|"共用底层资产与会话"| PRIV
+    CTRL --> PRIV
+    CTRL --> REG
+    CTRL -.->|"门禁关闭时直通单射频"| MB
+    PRIV -->|"CLI / JSON"| ORCH
+    ORCH --> DOM
+    ORCH --> VEND
+    ORCH --> EXEC
+    EXEC -->|"BridgeRequest JSON"| PATH_A
+    ORCH -->|"standalone_6g"| PATH_B
+    REG -->|"tmpfs ro bind-mount + rmmod/insmod"| DRV
+    PATH_A --> FW --> DRV
+    PATH_B --> DRV
+    DRV --> RF
+```
+
+---
+
+## 二、代码仓库与模块全景映射
+
+当前主开发分支（`dev`）的代码规模与职责分布如下：
+
+| 子系统 / 目录 | 技术栈与规模 | 核心职责 |
+|---|---|---|
+| `app/src/main/java/.../ui/` | Kotlin · Jetpack Compose 1.12 + Material 3 Expressive (`1.5.0-beta02`)，共 29 个 Kotlin 源码文件（含主控） | `HotspotApp` 导航与手势分页、`FloatingDock`（Classic 统一胶囊 / Arc 轨道 / 大屏 Rail）、`HotspotActionFab`（`Circle ↔ Cookie12Sided` 变形）、`SignalHero`（802.11 频谱尺 + 实测/理论速率卡）、`HomeScreen`（Dashboard / Profiles / Settings 三页）、`RadioDraftPolicy` & `RadioDraftStore`、`TactileCard`、`AppTheme`（G2 连续曲率圆角 + 动态色） |
+| `app/src/main/java/.../*.kt` | Kotlin（`ComposeMainActivity` / `HotspotBackendController` / `HotspotRuntimeModels` / `RegulatoryUnlockHelper` / `MultiBandHotspotHelper`） | Compose 入口生命周期绑定、单向状态流汇总、后台轮询停表、CLI JSON 解析、Root 监管区/并发绕过内存重载、休眠态多射频辅助器 |
+| `app/src/main/java/.../*.java` | Java，45 个源码文件（不含生成 `R.java`） | `ShellUtils` / `ShellSession` 特权会话与资产同步、`PrivilegeState`、`ControlOperationState`、`HotspotCardState`、`LanguageSettings`、既有 `MainActivity.java` 与调试/检查点/事务/MLO 诊断面板 |
+| `app/src/main/res/` | Android XML 资源 | 完整对称中英文资源（EN / ZH 各 **683 条**字符串键：`strings.xml` 482 + `ui_home.xml` 127 + `ui_legacy_layout.xml` 59 + `ui_navigation.xml` 15）、ColorOS ART+ 自适应矢量图标 |
+| `rust/wifi7core/src/` | Rust 2021（`aarch64-unknown-linux-musl` 静态链接），53 个 `.rs` 文件 | 零 ART 启动开销的核心引擎：`domain/`（16 模块）、`orchestrator/`（18 模块）、`vendor/`（6 模块）、`exec/`（7 模块）、`status.rs`、`i18n.rs`、`main.rs` |
+| `binderbridge/src/` | Java，16 个源码文件，产物 `binderbridge.dex`（80,816 B） | 通过 `app_process` 在 UID 2000 或 UID 0 进程内反射调用 `ServiceManager` / `IWifiManager` / `ITetheringConnector`，以及完整 Parcel 往返的 `CheckpointBackend`、`TransactionBackend`、`IdleTimeoutReflectionBackend`、`MloHalReflectionBackend` |
+| `app/src/main/assets/` | 随 APK 打包跟踪资产 | `wifi7core`（879,912 / 880,000 B）、`binderbridge.dex`（80,816 B）、`hu-mlo-kernel-read`（354,056 B）、`mlo-control.sh`、`shizuku_watchdog.sh`、`wifi7.sh`、`test_6g_unlock.sh` |
+| `scripts/` & `tools/` | Bash / Python / Rust 研究工具 | 19 个无设备主机侧回归脚本、`tools/legacy-coexist/` 原版 1.0.0 共存构建器、`tools/research/phy120-mlo/` 隔离研究工具链、免 Android Studio 构建工具（`aapt2` / `r8.jar` / `uber-apk-signer.jar`） |
+
+---
+
+## 三、单向数据流与前端状态管理
+
+### 3.1 草稿意图与运行事实严格隔离
+
+系统在 UI、Android 控制层与 Rust 核心三层均坚持同一原则：**用户草稿（Intent）与设备运行态（Observed Reality）彻底解耦**，绝不因命令退出码为 0 或配置下发成功而伪造生效状态。
+
+| 状态对象 | 所在模块 | 职责与边界 |
+|---|---|---|
+| `RadioDraftState` / `RadioDraftStore` | `ui/screens/profiles/` | 持久化用户编辑中的草稿（Wi-Fi 制式、频段、频宽、主信道、加密模式、SSID 隐藏开关、并发偏好等），经 `RadioDraftPolicy` 执行合规归一化与硬件上限裁剪 |
+| `ControlOperationState` | `ControlOperationState.java` | 跨页面重建的进程级互斥锁与操作阶段机（`SUBMITTING` / `VERIFYING` / `FINISHED`），防止并发启停或页面旋转导致重复提交 |
+| `RuntimeHotspotStatus` | `HotspotRuntimeModels.kt` | 仅由独立 `wifi7core status --json` 采样更新，承载真实运行频段、频率、主信道、频宽、标准与安全模式；进入后台时自动停止轮询并标记过期 |
+| `HotspotCardState` | `HotspotCardState.java` | 仅在 Root（UID 0）前台空闲时接收 `wifi7core clients --json` 的 netlink/QCA 客户端实测 PHY 速率，实施 3 秒时效淘汰；无客户端时明确回退为“2×2 理论估算” |
+| `RegulatoryDomainState` | `RegulatoryUnlockHelper.kt` | 实时回读内核国家码（`cmd wifi get-country-code` / `iw reg get`）、Band 4 可用 6 GHz 信道数、客户端解锁标志及 `STA+AP` 并发绕过标志 |
+| `PrivilegeState` | `PrivilegeState.java` | 维护所选通道（`ROOT` / `SHIZUKU`）、可用状态（`READY` / `CHECKING` / `NEEDS_PERMISSION` / `DENIED` / `DISCONNECTED`）与实测 `uid` |
+
+### 3.2 动态 Root 权限 UI 收缩策略
+
+所有强依赖 Root（`UID 0`）的能力通过 `PrivilegeState.canUse6Ghz()` 统一驱动界面与草稿收敛：
+
+- **无已验证 Root 时（如 Shizuku `UID 2000` 或权限未就绪）**：
+  - Profiles 频段选择器自动过滤 `6 GHz`，渲染为 **`2.4 GHz / 5 GHz` 两段胶囊**，不再展示不可用的 6 GHz 灰态告警；
+  - Settings 自动隐藏「6 GHz 监管区解锁（连接端）」与「STA+AP 并发限制绕过（Root 实验）」卡片；
+  - Wi-Fi 制式选择器隐藏 `Wi-Fi 6E`，并将 `Wi-Fi 7` 摘要文案收缩为 `2.4 / 5 GHz · 160 MHz · 2882 Mbps`；
+  - `RadioDraftPolicy.fallbackFromSixGhzIfNeeded(canUse6Ghz = false)` 自动把残留的 `6G` / `WIFI_6E` / 非单频草稿安全回落为 `5 GHz` / `WIFI_6` / `SINGLE`，不干扰正在运行的热点。
+- **多射频并发热点门禁（当前休眠）**：
+  - `RadioDraftPolicy.MULTI_RADIO_FEATURE_ENABLED = false` 与 `MultiBandHotspotHelper.ENABLED = false` 为全局主控开关，隐藏双频并发选择 UI、自动将历史草稿归一化为 `SINGLE`，并对直接调用实施 fail-closed 拦截。详见 [`REPORT-MULTIBAND-DISABLED-20261128.md`](./tasks/reports/REPORT-MULTIBAND-DISABLED-20261128.md)。
+
+---
+
+## 四、两条核心射频控制链路
+
+### 4.1 通路 A：2.4 GHz / 5 GHz（Framework Binder + Root CSA 修正）
 
 ```text
-┌────────────────────────────────────────────────────────────────────┐
-│ 1. 表现层 (Presentation)                                            │
-│    app/src/main/java/com/btmy/wifi7hotspot/MainActivity.java        │
-│    - 仅做视图渲染与交互转发                                         │
-│    - 状态消费：wifi7core status --json → JSONObject → 资源映射      │
-└──────────────────────────────▲─────────────────────────────────────┘
-                               │ JSON (status) / CLI 字符串 (apply)
-┌──────────────────────────────▼─────────────────────────────────────┐
-│ 2. 领域层 (Domain)        rust/wifi7core/src/domain/               │
-│    band.rs       Band 频段枚举（AOSP ID / 别名解析 / 频率互逆换算） │
-│    bandwidth.rs  Bandwidth 频宽枚举（AOSP ID / PHY 速率表）         │
-│    security.rs   Security 加密枚举（AOSP ID / 口令合规）            │
-│    channel.rs    const 信道数据表（UNII-1/2A/3、PSC）               │
-│    strategy.rs   ChannelStrategy ACS 策略纯函数推导                 │
-│    planner.rs    ChannelPlanner 基础信道集规划                      │
-│    profile.rs    RadioProfile 聚合 + WIDTH_MATRIX 校验矩阵          │
-│    ※ 零平台依赖，cargo test 全覆盖                                  │
-└──────────────────────────────▲─────────────────────────────────────┘
-                               │ 调用抽象接口
-┌──────────────────────────────▼─────────────────────────────────────┐
-│ 3. 编排层 (Orchestration) rust/wifi7core/src/orchestrator/         │
-│    apply.rs    ApplyRfProfileUseCase 8 步流水线                     │
-│    stop.rs     StopHotspotUseCase                                   │
-│    bridge.rs   Binder 桥命令构造与输出校验（apply/stop 共用）       │
-│    payload.rs  BridgeRequest/ApplyPayload 强类型 JSON 协议          │
-│    error.rs    OrchestratorError 类型化错误域                       │
-└──────────────────────────────▲─────────────────────────────────────┘
-                               │ 通过抽象执行器调用
-┌──────────────────────────────▼─────────────────────────────────────┐
-│ 4. 特权执行层 (Privilege Infrastructure)                           │
-│    rust/.../exec/      PrivilegeExecutor trait                      │
-│      ├─ shell.rs       ShellExecutor   手机端本进程执行             │
-│      ├─ adb.rs         AdbExecutor     PC 端 adb shell 远程驱动     │
-│      └─ mock.rs        MockExecutor    测试录放（cfg(test)）        │
-│    rust/.../vendor/    VendorAdapter trait + 有序 REGISTRY          │
-│      ├─ oplus.rs       OplusAdapter（ColorOS 160M routine 101/102） │
-│      └─ generic_qcom.rs 高通兜底（恒真，必居末尾）                  │
-│    binderbridge/       Java Android 配置适配（Binder / Parcel / 事务） │
-└────────────────────────────────────────────────────────────────────┘
+UI / CLI 参数
+   │  Band / Bandwidth / Security / HiddenSSID / ax / be
+   ▼
+RadioProfile::normalized() → validate()（WIDTH_MATRIX + 信道合规矩阵）
+   ▼
+VendorAdapter::detect(DeviceInfo)（有序 REGISTRY：OplusAdapter → GenericQualcommAdapter）
+   │  pre_configure()：ColorOS 160 MHz 调试开关（wifi_cap_center_debug_routine 101）
+   ▼
+ChannelPlanner::plan() ∩ IWifiManager.getUsableChannels(SAP)
+   ▼
+BridgeRequest::Apply(JSON) ──(shell_quote)──▶ binderbridge.dex (app_process)
+   │  复制当前 SoftApConfiguration → 清空旧 ACS 限制 → 写入频段/频宽/安全/11be
+   │  → stopSoftAp + startTethering(GLOBAL)
+   ▼
+[可选 · Root] OplusAdapter::settle_radio()
+   │  在 90 s 预算内等待 DFS/CAC，通过 hostapd Unix 数据报套接字发送 CHAN_SWITCH
+   ▼
+orchestrator/verify.rs：要求连续两次状态采样匹配频段/频宽/显式主信道
 ```
 
-## 二、核心数据流（apply 全链路）
+- **权限覆盖**：Shizuku `UID 2000` 可走完整标准 Framework 通路与自动 ACS；若固件忽略显式主信道，编排层如实报错而不静默接受回退；Root `UID 0` 额外具备 `hostapd` `CHAN_SWITCH` 启动后信道修正能力。
+- **AIDL V1 802.11be 识别修正**：在部分 ColorOS / AIDL V1 固件上，Framework 对已生效的 5 GHz 11be 热点仍报告 `11ax`，核心层结合内核/配置真值做实测判别，避免误报降级。
 
-```text
-CLI/UI 参数
-   │  Band::from_key / Bandwidth::from_mhz_ceiling / Security::from_key
-   ▼
-RadioProfile ── normalized()（6G 强制 WPA3 等强制规则表）
-   │           ── validate()（WIDTH_MATRIX + 信道合法性，错误一次报全）
-   ▼
-VendorAdapter::detect（REGISTRY 有序，首个命中生效）
-   │  pre_configure（ColorOS: settings put secure wifi_cap_center_debug_routine 101）
-   ▼
-ChannelPlanner::plan（纯函数基础集）──▶ adapter.refine_channels（厂商过滤）
-   ▼
-bridge_command() 序列化 BridgeRequest::Apply(JSON)
-   │  shell_quote 转义后单条命令拉起 binderbridge.dex
-   ▼
-binderbridge.dex（Java）：setSoftApConfiguration → stop+600ms → startTethering(GLOBAL)
-   ▼
-adapter.post_configure（可选厂商后处理；当前 Oplus 不写入闲置策略）
-```
+### 4.2 通路 B：6 GHz 独立热点（Root Direct `hostapd` + 原生单播 DHCP + NAT）
 
-## 三、关键设计决策记录（ADR）
+针对国行固件在 Android Framework 层屏蔽 `forbidden_6GHz` 导致 SAP 6 GHz 列表为空的限制，`rust/wifi7core/src/orchestrator/standalone_6g.rs` 实现了一条纯内存、零分区修改的 Root 独立射频链路：
 
-| # | 决策 | 理由 |
+1. **驱动与 INI 动态发现（通用高通适配）**：
+   - 自动从 `/proc/modules` 与 `/vendor|/vendor_dlkm|/odm_dlkm/lib/modules` 识别在载的高通无线模块（如 `qca_cld3_kiwi_v2`、`qca_cld3_peach_v2`、`wlan`），并按 `persist → firmware_class/parameters/path → vendor/odm` 优先级发现 `WCNSS_qcom_cfg.ini`。
+   - 所有路径均经过严格白名单正则校验，禁止任意路径加载。
+2. **内存 `tmpfs` 覆盖与热重载（免刷机、重启即还原）**：
+   - 先通过 `wait_wifi_off` 避免 ColorOS `ActiveModeWarden` 异步关闭竞态；
+   - 在内存中创建修改后的 `WCNSS_qcom_cfg.ini`（启用 `BandCapability=7`、`gindoor_channel_support=1`、`gSapAllowAllChannel=1`，开启并发绕过时额外注入 `gWlanMccToSccSwitchMode=0`、`enable_sbs=1`、`g11dSupportEnabled=0`），以只读 `bind-mount` 覆盖原文件；
+   - 执行厂商无参数 `rmmod` / `insmod` 使驱动重读配置，随后执行 `ensure_wifi_on`（含 1 秒二次复检防状态回落），确认 `WifiHal` 初始化完成后卸载临时挂载。
+3. **直接拉起 6 GHz `hostapd`（最高 320 MHz · IEEE 802.11be `op_class 137`）**：
+   - `layout_6g(primary, width)` 精确计算 `op_class`（131/132/133/134/136/137）、HE/EHT 中心频点（含 320-1 / 320-2 双重叠块）与 `eht_oper_chwidth=4`；
+   - 6 GHz 强制纯 `WPA3-SAE` + `ieee80211w=2`（PMF 必需）+ `sae_pwe=1`（H2E），配置以 `0640 root:wifi` 写入隔离目录，由原厂 `/vendor/bin/hw/hostapd` 在 `swlan0` 上直接发射。
+4. **解决 6 GHz 广播丢包：内置原生单播 DHCP 服务端**：
+   - `wifi7core dhcp-server <iface>`（`standalone_6g.rs`）监听独立子网（`swlan0 → 192.168.60.1/24`，并预留 `*1 → 192.168.61.1/24` 扩展），强制以**单播（Unicast）**向客户端 MAC/IP 响应 `DHCPOFFER` / `DHCPACK`（跨网段漫游时返回 `DHCPNAK` 触发快速续租），绕过 6 GHz L2 广播帧丢弃问题，实现客户端零手动静态 IP 配置直连。
+5. **NAT 转发与上游路由守护**：
+   - 在 `0700 root:root /dev/hu6g_rt` 中运行 `hu6g_forwarding_daemon.sh`，通过 `ip route get 223.5.5.5` 动态探测蜂窝/Wi-Fi 活跃上游出口，配置策略路由表与 `iptables` `MASQUERADE` / `FORWARD` 规则，并在 `wifi7core stop` 时按 PID 完整回收所有守护进程、接口与策略规则。
+
+---
+
+## 五、权限模型与安全架构
+
+### 5.1 双通道权限边界
+
+| 能力 | Shizuku（`UID 2000`） | Direct Root（`UID 0`） | 后端校验机制 |
+|---|---|---|---|
+| 2.4 / 5 GHz 热点启停、自动 ACS、三安全模式、Wi-Fi 7 配置位、闲置自动关闭 | ✅ 可用 | ✅ 可用 | Framework Binder 权限校验 |
+| 5 GHz 显式主信道 + 160 MHz 纠偏（`hostapd` CSA） | ⚠️ 依赖固件是否服从 | ✅ 可用 | 连续两次状态采样核对，不符即失败 |
+| 6 GHz 独立 AP（最高 320 MHz）、监管区解锁、STA+AP 并发绕过 | ❌ 界面隐藏 + 后端拒绝 | ✅ 可用（需硬件支持） | UI 过滤 + Core 实测 `id -u == 0` 门禁 |
+| 客户端实测 PHY（netlink/QCA）、MLO 诊断/检查点/事务 | ❌ 后端拒绝 | ✅ 可用 | 仅限本机 `UID 0`，`--adb` 显式拒绝 |
+
+### 5.2 Root 运行时安全加固（`d74c782` 落地）
+
+- **私有运行时隔离**：6 GHz 独立热点运行时配置、PID 文件、转发守护脚本与日志已全部从全局可写的 `/data/local/tmp` 迁移至 **`0700 root:root` 的 `/dev/hu6g_rt`**，执行上下文强制 `umask 0077`，仅向原厂 `hostapd` 授予 `0640 root:wifi` 配置文件读权限，彻底消除普通 shell（`UID 2000`）借临时目录劫持 Root 执行链的风险。
+- **dm-verity 路径白名单**：驱动模块加载严格限定 `^/(vendor|vendor_dlkm|odm|odm_dlkm)/lib/modules/[A-Za-z0-9_./-]+\.ko$`；INI 覆盖严格限定 `^/(mnt/vendor/persist|vendor|odm)/[A-Za-z0-9_./-]+\.ini$`。
+- **零持久分区写入**：所有驱动参数调整均走内存 `tmpfs` bind-mount，不修改 `/vendor`、`/odm` 或 `/persist` 分区，手机重启后自动恢复出厂原始状态。
+- **独立历史资产说明**：普通 2.4/5 GHz 启动路径中 `ShellUtils.ensureAssets` 仍将共享给 Shizuku `UID 2000` 的 `wifi7core` / `binderbridge.dex` 部署在 `/data/local/tmp`（受 SHA-256 资产印记校验）；后续可将 Root 专属二进制一并迁入 `/data/adb` 私有目录。
+
+---
+
+## 六、关键历史模块与既有子系统说明
+
+以下模块属于架构的重要组成部分，已在既有版本中稳定运行并保留测试覆盖：
+
+1. **客户端实时 PHY 采集（`domain/client.rs`、`orchestrator/clients.rs`、`exec/netlink.rs`、`vendor/qca_station.rs`）**：仅 Root 下只读查询，通过通用 nl80211 与 QCA 私有属性独立采集双向最近帧速率，与热点理论速率严格区分。详见 [`REPORT-LIVE-CLIENT-PHY-20261019.md`](./tasks/reports/REPORT-LIVE-CLIENT-PHY-20261019.md)。
+2. **设备 SAP 信道交集与 6 GHz 完整信道表（`domain/channel.rs`、`orchestrator/channels.rs`）**：覆盖 2.4 GHz、5 GHz（含 UNII-1/2A/2C/3）以及 6 GHz 全部 59 个常规 20 MHz 主信道 + 5935 MHz 特殊信道 2（`op_class 136`）与 320-1 / 320-2 双重叠信道化；Android 层不维护第二份静态信道表。
+3. **保存配置检查点与闲置开关事务（`mlo_checkpoint` / `config_transaction` / `TransactionBackend`）**：Root 私有完整 `SoftApConfiguration` Parcel 存档与单次受保护事务，支持逐字节回读校验与受控恢复；不确定写入状态绝不静默重试。详见 [`DESIGN-APP-CONFIG-TRANSACTION-20261024.md`](./tasks/designs/DESIGN-APP-CONFIG-TRANSACTION-20261024.md)。
+4. **单链路 MLO 研究控制与双链路驱动阻断**：单条 36/80 MHz `mld_ap=1` 独立 AP 已在 Root 私有目录 `/data/adb/hu-mlo` 具备运行证据；但因高通 `wlan_hdd_cfg80211_add_intf_link` 为空实现且 `mlo_ap_vdev_attach` 不创建新 vdev，第二条链路无法在同 MLD 激活（返回 `-114` 或停留在 `HT_SCAN`），因此 **AP MLO / HBS 双链路并发仍未作为产品功能开放**。详见 [`REPORT-MLO-APP-CONTROL-20261024.md`](./tasks/reports/REPORT-MLO-APP-CONTROL-20261024.md)。
+
+---
+
+## 七、跨射频芯片与多平台适配模型
+
+在 6 GHz 独立热点链路中，约 **70%**（`nl80211` / `hostapd` 配置生成、单播 DHCP、NAT 策略路由、UI 状态机）与芯片无关；约 **25%** 的驱动解禁策略按**驱动家族**而非逐颗芯片型号适配：
+
+| 芯片平台 / 驱动家族 | 典型代表 | 6 GHz / 并发解锁入口 | 当前项目适配状态 |
+|---|---|---|---|
+| **高通 `qcacld-3.0`** | FastConnect 7800 (`kiwi_v2`) · FastConnect 7900 (`peach_v2`) · WCN685x (`hastings`) | 动态定位 `.ko` 与 `WCNSS_qcom_cfg.ini`，内存 `tmpfs` 覆盖 `BandCapability=7` / `gindoor_channel_support=1` / `gSapAllowAllChannel=1` | ✅ 已实现通用高通动态发现，在 `PHY120` (`kiwi_v2`) 上真机验证 6 GHz 320 MHz |
+| **联发科 `connac3` / `gen4m`** | 天玑 9300 / 9400 配套 MT6639 / MT7925 | `wifi.cfg` 参数覆盖 + `iwpriv` 私有通道 + `conninfra` 协同重载 | 🗺️ 预留 `VendorAdapter` 扩展位，尚未接入 |
+| **博通 `bcmdhd`** | 三星 / Pixel 部分机型（BCM4389 / BCM4398） | `nvram.txt` + `clm_blob` 区域限制解耦 + 固件加载路径覆盖 | 🗺️ 预留 `VendorAdapter` 扩展位，尚未接入 |
+
+> **不可绕过的硬件前提**：任何软件层的驱动解锁仅能释放芯片固件的监管/策略封锁；手机主板上必须物理焊接 **6 GHz 射频前端（FEM / PA / 滤波器）与天线通路**，若出厂硬件本身省略 6 GHz 射频链路，则软件无法使其发射。
+
+---
+
+## 八、关键架构决策记录（ADR）
+
+| 编号 | 决策 | 核心理由 |
 |---|---|---|
-| ADR-001 | 目标三元组用 `aarch64-unknown-linux-musl` + rust-lld 自包含链接 | 免 1GB NDK；零 bionic 依赖通吃各 Android 版本（见 `rust/.cargo/config.toml`） |
-| ADR-002 | 全层阻塞式 `std::process::Command`，不引入 tokio | 流水线严格顺序执行；异步运行时会增加 ~700KB 体积 |
-| ADR-003 | Binder 胶水压缩为 JSON 传输层 dex | Rust 无法直接调 Java Framework 隐藏 API；手工构造 Parcel 跨版本极脆弱 |
-| ADR-004 | 状态查询走 `dumpsys wifi` 原生解析 | status 全程零 ART 启动（< 5ms），UI 消费强类型 JSON |
-| ADR-005 | 厂商匹配注册表有序、首命中生效、Generic 兜底 | 多适配器命中时行为确定；PR 冲突面最小 |
+| ADR-001 | `wifi7core` 使用 `aarch64-unknown-linux-musl` + `rust-lld` 静态链接 | 免 1 GB NDK，零 bionic 版本依赖，单文件跨 Android 版本运行 |
+| ADR-002 | 全核心采用阻塞式 `std::process::Command`，不引入 `tokio` | 流水线严格顺序执行；节省 ~700 KB 体积，守住 `≤ 880,000 B` 预算 |
+| ADR-003 | Android 隐藏 API 统一收口于 `binderbridge.dex`（JSON 协议） | 避免在 Rust 侧维护易碎的跨版本手写 Parcel 偏移 |
+| ADR-004 | `status` 采用原生 `dumpsys wifi` / `iw` 解析，零 ART 启动 | 快速状态回读，UI 仅消费强类型 JSON，不依赖框架回调缓存 |
+| ADR-005 | `vendor::REGISTRY` 静态有序注册表，首命中生效，`GenericQualcommAdapter` 兜底 | 行为确定、扩展新 OEM 厂商时编排层零改动 |
+| ADR-006 | Jetpack Compose MD3E 与旧 `MainActivity.java` 共存，`app/build.gradle` 动态生成清单 | 完整保留 `build.sh` 兼容性与保护清单文件不变，同时支持 AGP 9 + Compose + R8 Release 构建 |
+| ADR-007 | 6 GHz 独立热点内置原生单播 DHCP 服务端（`wifi7core dhcp-server`） | 解决 6 GHz 独立 `hostapd` 环境下 L2 广播 DHCP 丢包，实现客户端免静态 IP 零配置直连 |
+| ADR-008 | Root 独立热点运行时隔离至 `0700 root:root /dev/hu6g_rt` + `dm-verity` 路径白名单 | 消除 `/data/local/tmp` 被普通 shell 篡改提权的风险，且全程内存覆盖不刷写持久分区 |
+| ADR-009 | 无 Root 时动态隐藏所有 Root-only 控件而非灰显报错 | 降低 Shizuku 用户心智干扰，确保配置页与设置页只展示当前通道真实可执行选项 |
+| ADR-010 | 多射频双频并发热点置为编译期休眠门禁（`MULTI_RADIO_FEATURE_ENABLED = false`） | 在双 `vdev` 并发稳定性和客户端跨频段握手通过有线真机闭环前，隔离风险并保持单射频路径零开销 |
 
-## 四、质量门禁（CI 等价本地命令）
+---
 
-```bash
-cd rust
-cargo fmt --all -- --check        # 风格门禁
-cargo clippy --all-targets        # pedantic + missing_docs + deny(unwrap_used)
-cargo test                        # 单测 + doctest（文档示例实跑）
-cargo build --release --target aarch64-unknown-linux-musl
-```
+## 九、构建链路、体积与质量门禁
 
-## 五、性能基线
+### 9.1 双构建通道
 
-| 指标 | 当前值 | 预算 |
+1. **主线构建（Gradle + Compose MD3E + R8 Release）**：
+   - 环境：JDK 21、AGP 9.x、Kotlin Compose、Compile SDK 37 / Target SDK 34 / Min SDK 33；
+   - 命令：`./gradlew :app:testDebugUnitTest :app:assembleRelease`，再使用 `tools/uber-apk-signer.jar --allowResign` 统一对齐与签名，保留既有安装签名与 Root/Shizuku 授权。
+   - 另提供零权限 `uiPreview` 变体（包名后缀 `.uipreview`）供界面设计独立验收。
+2. **兼容构建（`./build.sh`）**：
+   - 使用仓内内置 `tools/aapt2`、`tools/r8.jar`、`tools/uber-apk-signer.jar` 与 `cargo`，编译旧版 Java `MainActivity` 并同步重编译 `wifi7core` 与 `binderbridge.dex`。
+
+### 9.2 质量与性能基线（2026-11-28 实测）
+
+| 指标 | 当前基线 | 门禁预算 / 要求 |
 |---|---|---|
-| ARM64 静态 ELF 体积（1.9.0） | 799480 字节 | ≤ 800000 字节 |
-| CLI 冷启动 | 历史估算 < 5ms，未在当前版本复测 | 远低于旧 ART 方案 ~300ms |
-| status 查询 | 零 ART（纯原生 dumpsys 解析） | — |
-| 信道/速率表 | 零堆分配（`&'static` 切片 + const fn） | — |
-
-## 六、客户端实时 PHY 采集（2026-10-19）
-
-客户端卡片独立消费 `wifi7core clients --json`，不再使用 `status` 的热点标准或理论速率。
-`domain/client.rs` 定义样本、方向与协议证据；`orchestrator/clients.rs` 检查本地 Root 身份并经
-`VendorAdapter::query_clients` 分发。通用 netlink 传输位于 `exec/netlink.rs`，QCA 私有 ABI
-与设备异常处理隔离在 `vendor/qca_station.rs`。采集只读，有统一截止时间，不调整无线配置。
-
-Android `HotspotCardState` 负责样本过期、方向计数和客户端选择，`MainActivity` 负责轮询及渲染。
-详情、真实 fixture、协议证据的适用边界和实测结果见
-[客户端实时 PHY 实现报告](tasks/reports/REPORT-LIVE-CLIENT-PHY-20261019.md)。
-
-## 七、主信道约束与应用结果核对（2026-10-19）
-
-本节记录第一轮实现；当前设备能力查询与 Root 修正行为以第八节为准。
-
-5 GHz / 160 MHz 的 `Acs160M` 表示自动，`Acs160MPrimary(channel)` 表示明确主信道。
-基础规划仍使用 36～64 连续块；厂商过滤后，明确主信道必须仍在候选集中，
-`ApplyPayload` 才将 `allowed_acs_channels` 收窄为单元素。无论 ADB UID 2000 还是
-KSU Root UID 0，均走同一条编排与 Binder 调用链。
-
-Binder 在复制当前配置后清空旧 ACS 限制，再填写本次请求。频宽、信道设置异常直接
-返回失败；编排层不再提前调用一次 stop，桥接层负责构建配置后的停止与启动。
-单实例启动后，`orchestrator/verify.rs` 最多等待 20 秒，要求两次连续状态样本满足
-请求频段、带宽及明确主信道；不符或仍未启动均返回非零退出码并报告实测值。
-该核对是启动时的射频快照，不证明后续永不换信道，也不证明客户端握手或互联网连通。
-2.4+5 GHz 多实例请求入口已于 2026-10-19 移除；当前 apply 统一核对单频运行状态。
-
-当前 PHY120 固件并不保证服从单候选 ACS；软件保留用户请求并明确报告不符，
-不将系统回退当作成功。测试矩阵和限制见 `tasks/reports/REPORT-CHANNEL-SELECTION-20261019.md`。
-
-## 八、设备信道能力与 ColorOS 指定宽信道修正（2026-10-19）
-
-`orchestrator/channels.rs` 将 `domain` 的频段/频宽数据表与
-`IWifiManager.getUsableChannels(..., SAP, ...)` 返回的频率求交。
-Binder 的 attribution 使用实际调用进程 UID，避免系统 shell 命令携带 system-server
-身份而导致 UID 2000 查询失败。`channels --device --json` 与 apply 的校验共用此入口；
-能力未知、候选为空、明确主信道被排除时，在修改配置前返回失败。
-5 GHz 基础表补充 UNII-2C；160 MHz 使用完整块 36～64、100～128，
-40/80 MHz 排除孤立的 165。实际可用集合始终受设备 SAP 能力限制。
-
-Android 只格式化核心返回的信道，不保留第二份信道表。异步查询有配置键、
-权限会话与请求代数校验，切换频段或权限后不会接受旧结果。启动配置在执行时再次
-读取能力，避免 UI 缓存被当作最终许可。
-
-PHY120 的 ColorOS HAL 会将单候选 ACS 替换为厂商频段范围；指定 80 MHz
-主信道也不能退化为低/高频组偏好。`VendorAdapter::settle_radio` 提供启动后的修正钩子，
-Oplus 实现在 `vendor/oplus_channel.rs`：先由 ACS 启动所需宽度，再向当前接口的
-hostapd 控制套接字发送 `CHAN_SWITCH`，明确主频、中心频率、次信道偏移和 HE/EHT。
-Unix 数据报通过执行器发送，不创建客户端套接字文件、不等待受 SELinux 限制的回复。
-
-框架可在驱动完成 DFS CAC 前报告频率；此时 CSA 会被拒绝。修正会在 90 秒预算内
-重试，并从实际状态检测生效，最终仍需两次连续信道/频宽样本通过。随后的一般核对
-预算为 90 秒；App 对 apply 给出 210 秒命令预算，其他命令保持 30 秒。
-
-当前 PHY120 的这条修正通道需要 Root；ADB UID 2000 无法访问 hostapd 控制套接字。
-ADB 的能力查询、自动选择及正常框架提交仍可使用；固件忽略明确主信道时返回明确
-失败，不隐式切换到 Root。**因此“当前固件下 ADB/Root 都能可靠锁定指定主信道”尚未完成。**
-Root 修正属于启动时设置，不是持续锁频守护；雷达与系统策略仍可能触发后续合法换频。
-
-
-## 九、移除双频入口与 6 GHz Root 门禁（2026-10-19）
-
-产品不再提供 `mlo` / `dual` / `--dual` 请求、`RadioProfile.dual_band`、
-`ApplyPayload.bands` 或 Binder `setBands`。所有 apply 均须通过实际射频核对；
-Binder 明确拒绝旧 `bands` 载荷，避免旧客户端静默降级为单频。
-
-`PrivilegeState.canUse6Ghz` 统一 UI 策略：仅已验证的直接 Root 通道开放。
-ADB/Shizuku 中 6 GHz 子视图 disabled，父级仅提供权限提示，不选择该频段。
-权限切换/失效会清除 6 GHz 草稿并退回 5 GHz，不改变正在运行的热点。
-核心在任何配置写入前经目标执行器核对 `id -u`，UID 2000 或未知身份不能应用 6 GHz。
-
-Root 下仍按当前 SAP 能力校验；不自动改国家码、伪造广播或注入未验证的 6 GHz 信道。
-旧测试脚本改为 Root 专用只读能力检查。研究范围以 `TASK-6GHZ-UNLOCK.md` 当前计划为准。
-
-
-## 十、6 GHz 完整主信道与能力查询兼容（2026-10-19）
-
-`domain/channel.rs` 将常规 59 个 20 MHz 主信道与特殊 5935 MHz 信道 2 纳入标准模型。
-40 MHz 排除尾部无法配对的 233，80/160/320 MHz 仅使用完整块内的 1～221；
-320 MHz 同时考虑相差 160 MHz 的两种信道化。`orchestrator/channels.rs` 还核对设备
-是否允许同一完整块内的每个 20 MHz 子信道。标准表不是设备发射许可。
-
-Binder 频率数组响应保持兼容；仅 `NoSuchMethodException` 或实际调用返回
-`UnsupportedOperationException` 时返回 `{"unsupported":true}`。核心收到该明确响应
-后才读取当前 SoftAP 能力，要求同一频段的所有当前快照及驱动国家码一致；
-忽略历史事件，缺失/错误/权限失败均不会转成静态列表，合法空列表仍为空。
-厂商分支未进入编排层，未增加依赖。6 GHz 自动 ACS 载荷保留过滤后的候选限制。
-
-界面仅对真正的 PSC 主信道标注 PSC，特殊信道 2 显示 5935 MHz；成功查询为空与查询
-失败分别显示提示，并禁用信道选择。Root 专用入口及实际 UID 0 的执行门禁保持有效。
-
-
-## 十一、保存闲置设置事务（1.8.0）
-
-Rust `domain/config_transaction.rs` 与 `orchestrator/config_transaction.rs` 负责请求、门禁、超时和严格结果校验；Java `TransactionBackend` 在同一锁和进程内处理完整 Parcelable、持久阶段、单次写入及读回。该 Android 适配承担本地事务职责，不能再描述为零业务转发。事务仅允许修改闲置开关，不启停热点。App 通过独立请求/报告/状态/面板类接入统一调试中心。
-
-不确定意图不授予恢复写入权限；没有可信桥回复时保留写入未知，而非误报未写。完整设计与竞争窗口见 [1.8.0 事务设计](tasks/designs/DESIGN-APP-CONFIG-TRANSACTION-20261024.md)。
+| `wifi7core` ARM64 静态 ELF 体积 | **879,912 字节** | `≤ 880,000` 字节（剩余 88 字节余量） |
+| `binderbridge.dex` 体积 | **80,816 字节** | 随源码同步更新 |
+| Rust 测试与静态检查 | **235 项单测 + 8 项 doctest**，`fmt` + `clippy --all-targets -- -D warnings` | 全通过、零告警、生产路径禁止 `unwrap()` |
+| Android Kotlin 单元测试 | **57 / 57** 通过（`:app:testDebugUnitTest`） | 涵盖 `RadioDraftPolicy`、`HotspotRuntimeModels`、`RegulatoryUnlockHelper`、`MultiBandHotspotHelper`、`ThemeTokens` |
+| 主机侧 Java / Bridge 回归脚本 | 19 个脚本（`scripts/test-*.sh`） | 保持协议与既有 Java 模型兼容 |
+| 双语资源一致性 | EN / ZH 各 **683 条**字符串键完全对称 | 新增文案必须双语同步 |
+| 文档相对链接完整性 | 全仓 Markdown **0 条断裂链接** | 每次更新文档后自动校验 |

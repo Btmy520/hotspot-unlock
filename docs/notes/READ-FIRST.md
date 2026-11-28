@@ -65,7 +65,7 @@ Root 只改变"谁在执行"，不改变：
 | "实测稳定握手 2882 Mbps" | `REWRITE_ANALYSIS.md`、旧 README、旧交接摘要 | 理论峰值，不是吞吐实测；Wi-Fi 7 请求 ≠ 运行协议 | [ADB 诊断报告](../tasks/reports/REPORT-MLO-ADB-CONNECTION-20261012.md) |
 | "Bridged AP / SoftAP MLO 已打通" | 2026-10-11 的双频实现报告 | 系统实际回退单 AP；没有 MLO | 同上 |
 | "BDF/OTP 把 6 GHz 硬件锁死" | 早期 6 GHz 分析 | 未被运行证据证明；只能说不开放 | [6 GHz 报告](../tasks/reports/REPORT-6GHZ-CHANNELS-STARTUP-20261019.md) |
-| "6 GHz 已解锁/可发射" | 部分历史任务书 | PHY120 SAP 6 GHz 列表为空，写入前拒绝 | 同上 |
+| "6 GHz 已解锁/可发射" | 部分历史任务书（2026-10-19 前） | **2026-11 重要区分**：Framework SAP 路径在国行固件上仍被 `forbidden_6GHz` 拦截；但 Root 独立 `hostapd` + 内存 `tmpfs` INI 覆盖 + 内置单播 DHCP 路径已在 `PHY120` 实测支持 6 GHz 320 MHz 发射与直连（Shizuku 无 Root 不可用） | [架构文档](../ARCHITECTURE.md) · [会话成果报告](../tasks/reports/REPORT-SESSION-SUMMARY-20261128.md) |
 | "ADB 也能锁定 160 MHz 主信道" | 早期信道文档 | PHY120 上会被固件覆盖；需 Root CSA | [信道修正报告](../tasks/reports/REPORT-CHANNEL-CORRECTION-20261019.md) |
 | "Android 14 / ColorOS 16" | 旧交接摘要 | 后期实测为 Android 16；以报告为准 | [ADB 诊断报告](../tasks/reports/REPORT-MLO-ADB-CONNECTION-20261012.md) |
 | "双频/MLO 产品入口已实现" | 旧 README | 2026-10-19 已移除，避免单 AP 回退冒充 MLO | [Root 门禁/MLO 移除报告](../tasks/reports/REPORT-ROOT-6G-GATE-MLO-REMOVAL-20261019.md) |
@@ -103,15 +103,12 @@ Root 只改变"谁在执行"，不改变：
 - 失败也要写清：退出码、恢复是否成功、临时文件是否清理。
 - 不自动修改国家码、SELinux、驱动文件；不伪造广播或注入未验证信道。
 
-### 5.2 Root 执行资产
+### 5.2 Root 执行资产与隔离现状
 
-当前 App 的 Root runtime 仍部署在 `/data/local/tmp`。该目录 shell 可写，属于**真实安全缺陷**：
+- **已修复部分（2026-11-27 `d74c782`）**：6 GHz 独立热点的 Root 运行时配置、PID、转发守护脚本与日志已全部迁移隔离至 **`0700 root:root` 的 `/dev/hu6g_rt`**（`umask 0077`，hostapd 配置 `0640 root:wifi`），并对 `.ko` / `.ini` 加载路径实施 `dm-verity` 目录白名单正则校验，不再向 `/data/local/tmp` 写入 Root 守护脚本；
+- **待进一步演进部分**：与 Shizuku `UID 2000` 共享的 `wifi7core` 与 `binderbridge.dex` 仍由 `ShellUtils.ensureAssets` 同步至 `/data/local/tmp`（受 SHA-256 资产印记核验），后续可将 Direct Root 通道执行的静态二进制独立部署至 Root 私有目录（如 `/data/adb`）。
 
-- 文件属主是 root 不代表父目录安全；
-- 研究工具已使用 Root 私有目录，但产品迁移尚未完成；
-- 不要把"研究采集器用了私有目录"写成"App 已修复"。
-
-详见 [Root 策略报告](../tasks/reports/REPORT-ROOT-POLICY-CONTROL-20261024.md)。
+历史背景见 [Root 策略报告](../tasks/reports/REPORT-ROOT-POLICY-CONTROL-20261024.md)，加固细节见 [2026-11-28 会话成果报告](../tasks/reports/REPORT-SESSION-SUMMARY-20261128.md)。
 
 ### 5.3 MLO / HBS
 

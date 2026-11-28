@@ -24,16 +24,16 @@
 |---|---|
 | [MLO 射频启动方案（Agent 执行版）](../MLO-RF-STARTUP-SOLUTION.md) | 把单链路证据推进到双链路/HBS 的分阶段执行方案；给其他 agent 的交接材料 |
 
-## 先读这 6 份（如果时间有限）
+## 先读这几份（如果时间有限）
 
 | 文档 | 为什么读 |
 |---|---|
-| [SBS 单键加载与恢复](reports/REPORT-SBS-SWITCH-20261024.md) | 最新一次研究：配置 0→1 怎么做到、为什么还不能说 HBS 可用 |
-| [Root 策略控制](reports/REPORT-ROOT-POLICY-CONTROL-20261024.md) | 读出 `enable_sbs` / SCC 策略，划清"能读"和"能控"的边界 |
-| [1.9.0 安全模式与 MLO 定位](reports/REPORT-SECURITY-MLO-20261024.md) | 当前产品版本；149→36 改频的真实写入位置 |
-| [MLO 运行时定位](reports/REPORT-MLO-RUNTIME-20261024.md) | 第二条链路 `-114` 的驱动内证据；双 AP 对照 |
-| [MLO 真机激活](reports/REPORT-MLO-ACTIVATION-20261024.md) | 单条 MLD 链路第一次真正跑起来的过程与边界 |
-| [1.8.0 配置事务](reports/REPORT-APP-CONFIG-TRANSACTION-20261024.md) | 当前最复杂的写入路径：keep-only、读回、恢复、失败语义 |
+| [2026-11-28 会话成果与射频技术纪要](reports/REPORT-SESSION-SUMMARY-20261128.md) | 最新完整里程碑：6 GHz 稳定性、STA+AP 并发绕过、`0700 /dev/hu6g_rt` 加固、无 Root UI 隐藏、HBS/MLO 与跨芯片技术纪要 |
+| [多射频双频并发禁用说明](reports/REPORT-MULTIBAND-DISABLED-20261128.md) | 双 AP 并发暂缓关闭的门禁位置、故障排查记录与后续复启清单 |
+| [Compose MD3E 正式接入报告](reports/REPORT-COMPOSE-LIVE-INTEGRATION-20261122.md) | Jetpack Compose 三页正式入口与底层引擎接入架构 |
+| [SBS 单键加载与恢复](reports/REPORT-SBS-SWITCH-20261024.md) | `enable_sbs` 0→1 重载读回方法与 HBS 边界 |
+| [MLO 运行时定位](reports/REPORT-MLO-RUNTIME-20261024.md) | 第二条链路 `-114` 的驱动内证据与双 AP 对照 |
+| [1.8.0 配置事务](reports/REPORT-APP-CONFIG-TRANSACTION-20261024.md) | 最复杂的保存配置写入路径：keep-only、读回、恢复与失败语义 |
 
 ---
 
@@ -107,12 +107,14 @@
 |---|---|---|
 | [REPORT-SECURITY-MLO-20261024](reports/REPORT-SECURITY-MLO-20261024.md) | ✅ | 三模式写入/读回真机通过；定位 `sap_validate_chan+0x358` 的 149→36 改频 |
 
-### 1.10.0 — Compose M3 Expressive UI 与真实功能接入
+### 1.10.0 — Compose M3 Expressive UI、独立 6 GHz 与安全加固
 
 | 文档 | 状态 | 一句话 |
 |---|---|---|
 | [HANDOFF-COMPOSE-UI-20261120](reports/HANDOFF-COMPOSE-UI-20261120.md) | 🕓 | 三页 Compose / Material 3 Expressive UI 预览阶段交接记录 |
-| [REPORT-COMPOSE-LIVE-INTEGRATION-20261122](reports/REPORT-COMPOSE-LIVE-INTEGRATION-20261122.md) | ⚠️ | 正式 Compose 入口 `ComposeMainActivity` 接入 Root/Shizuku、启停控制、实时状态、客户端 PHY 与动态信道，已原签名推送至 PHY120 |
+| [REPORT-COMPOSE-LIVE-INTEGRATION-20261122](reports/REPORT-COMPOSE-LIVE-INTEGRATION-20261122.md) | ✅ | 正式 Compose 入口 `ComposeMainActivity` 接入 Root/Shizuku、启停控制、实时状态、客户端 PHY 与动态信道，已原签名推送至 PHY120 |
+| [REPORT-MULTIBAND-DISABLED-20261128](reports/REPORT-MULTIBAND-DISABLED-20261128.md) | ✅ | 多射频双频并发（2.4+5 / 2.4+6 / 5+6 GHz）两轮排查记录与休眠门禁（`MULTI_RADIO_FEATURE_ENABLED = false`）禁用说明 |
+| [REPORT-SESSION-SUMMARY-20261128](reports/REPORT-SESSION-SUMMARY-20261128.md) | ✅ | 6 GHz 守护崩溃修复、STA+AP 并发绕过、`0700 /dev/hu6g_rt` 安全隔离、无 Root 动态隐藏特权 UI、射频技术纪要与架构文档同步 |
 
 ### 原版共存 / 可行性
 
@@ -144,7 +146,7 @@
 | [CLOSEOUT-6GHZ-UNLOCK](briefs/CLOSEOUT-6GHZ-UNLOCK.md) | 🕓 | 6 GHz 研究暂停、补丁导出与证据归档；不恢复设备实验 |
 | [LOG-6GHZ-UNLOCK](../logs/LOG-6GHZ-UNLOCK.md) | 🕓 | 6 GHz 五轮长程日志（在 `logs/`，不在本目录） |
 
-> 现状：PHY120 的 6 GHz 实际发射未实现；Root ≠ 设备支持；不要自动改国家码。
+> 现状更新（2026-11-28）：Android Framework SAP 路径上的国行 `forbidden_6GHz` 限制依然存在；但 Direct Root (`UID 0`) 下的**独立 6 GHz 热点链路**（内存 `tmpfs` 覆盖 `WCNSS_qcom_cfg.ini` + 原厂 `hostapd` + 内置单播 DHCP + NAT）已在 `PHY120` 实测支持最高 `320 MHz` 发射与客户端零配置直连。详见 [架构文档](../ARCHITECTURE.md#42-通路-b6-ghz-独立热点root-direct-hostapd--原生单播-dhcp--nat)。
 
 ---
 
