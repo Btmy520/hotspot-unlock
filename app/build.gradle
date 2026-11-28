@@ -56,8 +56,13 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_11
-        targetCompatibility JavaVersion.VERSION_11
+        sourceCompatibility JavaVersion.VERSION_25
+        targetCompatibility JavaVersion.VERSION_25
+    }
+
+    lint {
+        // Hard-fail if JDK 21-25 runtime-only APIs unavailable on Android 13+ (minSdk 33) are called.
+        error 'NewApi'
     }
 
     buildFeatures {
@@ -81,10 +86,10 @@ android {
 }
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(25)
     compilerOptions {
-        // Compose 1.12 inline APIs require JVM 11; the build JDK remains 21.
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
+        // Kotlin 2.4.21 targets JDK 25 natively; AGP 9 R8/D8 desugars bytecode down to minSdk 33.
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_25)
     }
 }
 

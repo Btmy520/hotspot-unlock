@@ -454,7 +454,7 @@ fun HotspotApp(
                 val canUse6Ghz = liveBindings?.canUse6Ghz ?: true
                 val privilegeReady = liveBindings?.privilegeState?.isReady ?: true
                 if (radioDraft.requiresRoot && !canUse6Ghz) {
-                    liveBindings?.onBlockedSixGhz?.invoke()
+                    liveBindings.onBlockedSixGhz()
                 } else if (radioDraft.usesSixGhz && privilegeReady) {
                     pendingSixGhzAction = PendingActionSaveRestart
                 } else {
