@@ -62,7 +62,7 @@ public final class RadioConfigTest {
             check(config.restoreDraft("5g", 80, 36, keys[i], false), "canonical security key restores");
             check(config.selectedSecurity == modes[i], "pure and mixed modes remain distinct");
             check(config.buildShellCommand().equals("/data/local/tmp/wifi7core apply --band 5g --width 80 --channel 36 --sec "
-                    + keys[i] + " --be false --lang en"), "CLI receives the exact selected security mode");
+                    + keys[i] + " --be false --lang en --hidden-ssid false"), "CLI receives the exact selected security mode");
             check(RadioConfig.Security.statusLabelResource(keys[i]) == labels[i], "runtime mode has its own label");
             check(RadioConfig.Security.statusDescriptionResource(keys[i]) == descriptions[i], "runtime mode has its own explanation");
             for (RadioConfig.Band band : RadioConfig.Band.values()) {

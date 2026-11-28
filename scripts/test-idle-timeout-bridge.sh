@@ -4,7 +4,7 @@ set -euo pipefail
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TEST_DIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_DIR"' EXIT
-javac --release 8 -d "$TEST_DIR/classes" \
+javac --release 17 -d "$TEST_DIR/classes" \
   "$PROJECT_DIR/binderbridge/src/com/btmy/wifi7hotspot/binderbridge/IdleTimeoutBridge.java" \
   "$PROJECT_DIR/binderbridge/src/com/btmy/wifi7hotspot/binderbridge/IdleTimeoutReflectionBackend.java" \
   "$PROJECT_DIR/binderbridge/test/com/btmy/wifi7hotspot/binderbridge/IdleTimeoutBridgeTest.java"

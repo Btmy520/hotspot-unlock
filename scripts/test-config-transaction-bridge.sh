@@ -6,7 +6,7 @@ TEST_DIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_DIR"' EXIT
 BRIDGE="$PROJECT_DIR/binderbridge/src/com/btmy/wifi7hotspot/binderbridge"
 TESTS="$PROJECT_DIR/binderbridge/test/com/btmy/wifi7hotspot/binderbridge"
-javac --release 8 -d "$TEST_DIR/classes" \
+javac --release 17 -d "$TEST_DIR/classes" \
   "$BRIDGE/CheckpointBridge.java" "$BRIDGE/CheckpointRecord.java" \
   "$BRIDGE/TransactionBridge.java" "$BRIDGE/TransactionRecord.java" \
   "$BRIDGE/TransactionBackend.java" "$BRIDGE/TransactionConfiguration.java" \

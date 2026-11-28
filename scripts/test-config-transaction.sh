@@ -5,7 +5,7 @@ PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TEST_DIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_DIR"' EXIT
 PACKAGE_DIR="$PROJECT_DIR/app/src/main/java/com/btmy/wifi7hotspot"
-javac --release 8 -d "$TEST_DIR/classes" \
+javac --release 17 -d "$TEST_DIR/classes" \
   "$PACKAGE_DIR/PrivilegeState.java" "$PACKAGE_DIR/FlatReportJson.java" \
   "$PACKAGE_DIR/TransactionRequest.java" "$PACKAGE_DIR/TransactionReport.java" \
   "$PACKAGE_DIR/TransactionState.java" \

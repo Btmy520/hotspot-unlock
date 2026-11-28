@@ -8,18 +8,26 @@ OUTPUT_APK="$PROJECT_DIR/hotspot-unlock.apk"
 
 echo "=== hotspot unlock (OPPO/OnePlus) Build Pipeline ==="
 
-# Check Java
-JAVA_BIN="/opt/openjdk/jdk-17.0.2/bin/java"
-JAVAC_BIN="/opt/openjdk/jdk-17.0.2/bin/javac"
-if [ ! -f "$JAVAC_BIN" ]; then
-    JAVAC_BIN="$(which javac || true)"
-    JAVA_BIN="$(which java || true)"
+# Resolve JDK (prefer JAVA_HOME, then JDK 25, then JDK 21/17, then PATH)
+JAVA_BIN=""
+JAVAC_BIN=""
+for candidate_home in "${JAVA_HOME:-}" "/usr/lib/jvm/java-25" "/opt/openjdk/jdk-21.0.2" "/opt/openjdk/jdk-17.0.2"; do
+    if [ -n "$candidate_home" ] && [ -x "$candidate_home/bin/javac" ] && [ -x "$candidate_home/bin/java" ]; then
+        JAVAC_BIN="$candidate_home/bin/javac"
+        JAVA_BIN="$candidate_home/bin/java"
+        break
+    fi
+done
+if [ -z "$JAVAC_BIN" ]; then
+    JAVAC_BIN="$(command -v javac || true)"
+    JAVA_BIN="$(command -v java || true)"
 fi
 
-if [ -z "$JAVAC_BIN" ]; then
+if [ -z "$JAVAC_BIN" ] || [ -z "$JAVA_BIN" ]; then
     echo "Error: Java compiler (javac) not found."
     exit 1
 fi
+echo "-> Using javac: $("$JAVAC_BIN" -version 2>&1)"
 
 rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR/classes"
@@ -42,8 +50,8 @@ echo "-> [2/6] Linking APK with AAPT2..."
   --auto-add-overlay \
   "$BUILD_DIR/resources.zip"
 
-echo "-> [3/6] Compiling Java sources..."
-"$JAVAC_BIN" -source 1.8 -target 1.8 \
+echo "-> [3/6] Compiling Java sources (--release 17)..."
+"$JAVAC_BIN" --release 17 \
   -cp "$TOOLS_DIR/android.jar:$TOOLS_DIR/shizuku-api/classes.jar:$TOOLS_DIR/shizuku-provider/classes.jar:$TOOLS_DIR/shizuku-aidl/classes.jar:$TOOLS_DIR/shizuku-shared/classes.jar" \
   -d "$BUILD_DIR/classes" \
   "$PROJECT_DIR/app/src/main/java/com/btmy/wifi7hotspot"/*.java
@@ -76,9 +84,9 @@ echo "-> wifi7core: $CORE_BYTES / 880000 bytes"
 cp -f "$CORE_ELF" "$PROJECT_DIR/app/src/main/assets/wifi7core"
 chmod 755 "$PROJECT_DIR/app/src/main/assets/wifi7core"
 
-echo "-> Compiling binderbridge.dex..."
+echo "-> Compiling binderbridge.dex (--release 17)..."
 mkdir -p "$BUILD_DIR/binderbridge_classes" "$BUILD_DIR/binderbridge_out"
-"$JAVAC_BIN" -source 1.8 -target 1.8 \
+"$JAVAC_BIN" --release 17 \
   -cp "$TOOLS_DIR/android.jar" \
   -d "$BUILD_DIR/binderbridge_classes" \
   "$PROJECT_DIR/binderbridge/src/com/btmy/wifi7hotspot/binderbridge/"*.java
@@ -99,7 +107,11 @@ echo "-> [5/6] Packaging dex and assets..."
 )
 
 echo "-> [6/6] Aligning & Signing APK with uber-apk-signer (v1/v2/v3)..."
-"$JAVA_BIN" -jar "$TOOLS_DIR/uber-apk-signer.jar" \
+SIGN_JAVA_OPTS=()
+if "$JAVA_BIN" -version 2>&1 | grep -Eq '"(2[4-9]|[3-9][0-9])'; then
+    SIGN_JAVA_OPTS+=(--enable-native-access=ALL-UNNAMED)
+fi
+"$JAVA_BIN" "${SIGN_JAVA_OPTS[@]}" -jar "$TOOLS_DIR/uber-apk-signer.jar" \
   --apks "$BUILD_DIR/unaligned.apk" \
   --out "$BUILD_DIR" \
   --allowResign > /dev/null
