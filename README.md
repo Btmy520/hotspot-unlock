@@ -15,7 +15,7 @@
 
 | 模块 / 能力 | 权限要求 | 当前状态 | 说明 |
 |---|---|---|---|
-| **Jetpack Compose MD3E 界面** | 任意 | ✅ 已上线 | 三页布局（Dashboard / Profiles / Settings）、自适应折叠屏 Rail、Classic 统一胶囊 & Arc 轨道双导航、中英双语（683/683 键） |
+| **Jetpack Compose MD3E 界面** | 任意 | ✅ 已上线 | Material 3 Expressive `1.5.0` 三页布局（Dashboard / Profiles / Settings）、严格对齐 `FloatingToolbarDefaults` 的 Classic / Arc 双胶囊导航（27 精选图形 + 2D 面积质心旋动）、大屏 Rail、中英双语（683/683 键） |
 | **动态 Root 权限界面收缩** | 无 Root / Shizuku | ✅ 已验证 | 无已验证 Root 时，频段胶囊自动收缩为 **`2.4 / 5 GHz`**，自动隐藏 6 GHz 监管区解锁、STA+AP 并发绕过及 Wi-Fi 6E 选项 |
 | **2.4 / 5 GHz 热点与 160 MHz** | Shizuku / Root | ✅ 可用 | 经 `binderbridge.dex` 提交，启动后连续两次采样核对真实频段与频宽，不符即报失败 |
 | **5 GHz 显式主信道 + 160 MHz** | Root（推荐） | ⚠️ 有条件 | Root 下经 `hostapd` CSA 修正可保持 160 MHz（36/40/48 已实测）；Shizuku UID 2000 可能被厂商 HAL 覆盖 |
@@ -38,7 +38,7 @@ ComposeMainActivity (Jetpack Compose · Material 3 Expressive)
    └─ HotspotBackendController ──▶ ShellUtils / ShellSession (Shizuku UID 2000 | Root UID 0)
                                  └─ RegulatoryUnlockHelper (Root 内存 tmpfs bind-mount)
           │ CLI / JSON
-wifi7core (Rust aarch64-unknown-linux-musl 静态 ELF · 879,912 / 880,000 B)
+wifi7core (Rust Edition 2024 · aarch64-unknown-linux-musl 静态 ELF · 879,704 / 880,000 B)
    ├─ domain/        Band · Bandwidth · Security · Channel · Profile · 事务协议（零平台依赖）
    ├─ orchestrator/  apply · verify · stop · channels · clients · standalone_6g (单播 DHCP) · 诊断/事务
    ├─ vendor/        OplusAdapter (ColorOS CSA) · qca_station · GenericQualcommAdapter
@@ -58,10 +58,10 @@ wifi7core (Rust aarch64-unknown-linux-musl 静态 ELF · 879,912 / 880,000 B)
 wifi7hotspot/
 ├── app/                          # Android App（Kotlin Compose MD3E + Java 特权/历史兼容层）
 │   ├── src/main/java/.../ui/     # Compose 主题、组件、FloatingDock、SignalHero、三页界面
-│   ├── src/main/assets/          # wifi7core (879 KB)、binderbridge.dex (80 KB)、兼容脚本
+│   ├── src/main/assets/          # wifi7core (879 KB)、binderbridge.dex (81 KB)、兼容脚本
 │   ├── src/main/res/             # 中英对称资源（各 683 键）、ColorOS ART+ 自适应图标
-│   └── src/test/java/            # 6 个 Kotlin + 19 个 Java 主机侧单元测试
-├── rust/wifi7core/               # Rust 静态原生核心（domain / orchestrator / vendor / exec）
+│   └── src/test/java/            # 7 个 Kotlin + 20 个 Java 主机侧单元测试（64 项 Gradle 单测 + 19 个主机脚本）
+├── rust/wifi7core/               # Rust Edition 2024 静态原生核心（domain / orchestrator / vendor / exec，100% 双语 API 文档）
 ├── binderbridge/                 # binderbridge.dex 源码与单元测试
 ├── scripts/                      # 19 个无设备主机侧回归脚本 + Android SDK 自动解析器
 ├── tools/                        # 图标生成脚本、原版 1.0.0 共存构建器与 phy120-mlo 研究工具（不含第三方 SDK 二进制）
@@ -133,7 +133,8 @@ adb shell /data/local/tmp/wifi7core stop
 | 主题 | 文档入口 |
 |---|---|
 | 系统架构、数据流、安全模型与 ADR | [系统架构文档](docs/ARCHITECTURE.md) |
-| 本轮开发成果与射频技术纪要（2026-11-28） | [会话成果与架构整理报告](docs/tasks/reports/REPORT-SESSION-SUMMARY-20261128.md) |
+| 全栈升级、MD3E 27 图形与开源合规里程碑（2026-11-29） | [2026-11-29 里程碑报告](docs/tasks/reports/REPORT-SESSION-SUMMARY-20261129.md) |
+| 6 GHz 稳定性、安全加固与射频技术纪要（2026-11-28） | [2026-11-28 会话成果报告](docs/tasks/reports/REPORT-SESSION-SUMMARY-20261128.md) |
 | 多射频双频并发暂缓与门禁说明 | [多射频禁用说明](docs/tasks/reports/REPORT-MULTIBAND-DISABLED-20261128.md) |
 | 项目全貌与新手读本 | [项目读本](docs/GUIDE.md) |
 | 当前能力 × 权限 × 证据分级 | [能力矩阵](docs/notes/CAPABILITY-MATRIX.md) |

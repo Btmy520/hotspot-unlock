@@ -7,11 +7,15 @@
 
 ---
 
-## 最近整理（2026-11-28）
+## 最近整理（2026-11-29）
+
+- 完成全栈工具链升级（Gradle 9.9.3 / AGP 9.5.3 / compileSdk 37.1 / JDK 25 / Kotlin 2.4.21 / Compose 1.13.0 / Material 3 1.5.0 / Rust Edition 2024）、MD3E `FloatingToolbarDefaults` 对齐与 27 精选图形质心旋动、全仓 142 源文件 100% 中英双语 API 文档及 GitHub 开源合规脱壳（MIT [LICENSE](../LICENSE) + 0 第三方 SDK 二进制）；
+- 新增 [2026-11-29 里程碑报告](tasks/reports/REPORT-SESSION-SUMMARY-20261129.md)，并同步 [README](../README.md)、[ARCHITECTURE.md](ARCHITECTURE.md)、[CODING-STANDARDS-AND-SECURITY.md](CODING-STANDARDS-AND-SECURITY.md)、[GUIDE.md](GUIDE.md)、[CONTRIBUTING.md](CONTRIBUTING.md)、[PROJECT-STATUS.md](PROJECT-STATUS.md)、[CAPABILITY-MATRIX.md](notes/CAPABILITY-MATRIX.md)、[TIMELINE.md](notes/TIMELINE.md) 与 [任务索引](tasks/README.md)。
+
+### 此前整理（2026-11-28）
 
 - 全面整理并重写五层系统架构文档 [ARCHITECTURE.md](ARCHITECTURE.md) 与项目入口 [README.md](../README.md)，对齐 Compose MD3E + 独立 6 GHz 320 MHz + Root `0700 /dev/hu6g_rt` 安全隔离 + 动态 Root 权限 UI 收缩；
-- 新增 [2026-11-28 会话成果与射频技术纪要](tasks/reports/REPORT-SESSION-SUMMARY-20261128.md) 与 [多射频暂缓禁用说明](tasks/reports/REPORT-MULTIBAND-DISABLED-20261128.md)；
-- 同步更新 [项目读本](GUIDE.md)、[项目接手说明](PROJECT-STATUS.md)、[能力矩阵](notes/CAPABILITY-MATRIX.md)、[CLI 参考](notes/CLI.md)、[时间线](notes/TIMELINE.md)、[阅读须知](notes/READ-FIRST.md) 与 [任务索引](tasks/README.md)，并完成全仓 0 断链与远端推送卫生核查。
+- 新增 [2026-11-28 会话成果与射频技术纪要](tasks/reports/REPORT-SESSION-SUMMARY-20261128.md) 与 [多射频暂缓禁用说明](tasks/reports/REPORT-MULTIBAND-DISABLED-20261128.md)。
 
 ### 早期整理归档（2026-10-24）
 
@@ -33,7 +37,7 @@
 | 跑 CLI / 看命令 | [CLI 参考](notes/CLI.md) |
 | 分辨旧文档里的坑 | [阅读须知](notes/READ-FIRST.md) → [常见误解](GUIDE.md#11-常见误解读旧文档前先看) |
 | 启动/研究 MLO 射频 | [MLO 射频启动方案](MLO-RF-STARTUP-SOLUTION.md) |
-| 查本轮成果、安全加固与射频 Q&A 结论 | [2026-11-28 会话成果报告](tasks/reports/REPORT-SESSION-SUMMARY-20261128.md) · [多射频禁用说明](tasks/reports/REPORT-MULTIBAND-DISABLED-20261128.md) |
+| 查最新成果、工具链升级、安全加固与开源合规 | [2026-11-29 里程碑报告](tasks/reports/REPORT-SESSION-SUMMARY-20261129.md) · [2026-11-28 会话成果报告](tasks/reports/REPORT-SESSION-SUMMARY-20261128.md) · [多射频禁用说明](tasks/reports/REPORT-MULTIBAND-DISABLED-20261128.md) |
 | 接手当前三页 Compose UI | [UI 真实功能接入报告（2026-11-22）](tasks/reports/REPORT-COMPOSE-LIVE-INTEGRATION-20261122.md) · [前期 UI 交接（2026-11-20）](tasks/reports/HANDOFF-COMPOSE-UI-20261120.md) |
 | 做前端 / 设计系统 | [M3 Expressive 设计规范](design/M3-EXPRESSIVE-SPEC.md) |
 | 改桌面图标 / 适配 OPPO 四格双格 | [桌面图标适配](design/LAUNCHER-ICON.md) |
@@ -75,10 +79,10 @@ docs/
 │   ├── LOG-6GHZ-UNLOCK.md ← 6 GHz 长程研究日志
 │   └── LOG-MLO-DUALBAND.md ← MLO/双频长程研究日志
 ├── tasks/
-│   ├── README.md          ← 47 份任务文档的分类索引
+│   ├── README.md          ← 任务文档分类索引
 │   ├── briefs/            ← 任务书、收束、分析、提案（6）
-│   ├── designs/           ← 设计与计划（9）
-│   ├── reports/           ← 逐轮实现/实验报告（31）
+│   ├── designs/           ← 设计与计划（11）
+│   ├── reports/           ← 逐轮实现/实验报告（53）
 │   └── evidence/          ← 脱敏机器证据 JSON（8）
 └── history/
     ├── README.md

@@ -1,6 +1,6 @@
 # hotspot unlock 项目接手说明
 
-更新：2026-11-28。本文依据当前工作树和项目内全部 Markdown 文档整理。下方首表保留 2026-10 接手期基线；**最新产品形态（Compose MD3E + 独立 6 GHz 320 MHz + Root 安全隔离 + 动态权限收缩）以文末 `2026-11-22 ~ 11-28` 章节及 [`ARCHITECTURE.md`](ARCHITECTURE.md)、[`notes/CAPABILITY-MATRIX.md`](notes/CAPABILITY-MATRIX.md) 为准。**
+更新：2026-11-29。本文依据当前工作树和项目内全部 Markdown 文档整理。下方首表保留 2026-10 接手期基线；**最新产品形态（Compose MD3E `1.5.0` + JDK 25 / Kotlin 2.4.21 / Rust 2024 + 独立 6 GHz 320 MHz + Root 安全隔离 + 开源合规）以文末 `2026-11-22 ~ 11-29` 章节及 [`ARCHITECTURE.md`](ARCHITECTURE.md)、[`notes/CAPABILITY-MATRIX.md`](notes/CAPABILITY-MATRIX.md) 为准。**
 
 文档结构、阅读顺序与维护约定见 [文档导航](README.md)；面向人的完整读本见 [项目读本](GUIDE.md)。
 
@@ -243,3 +243,14 @@ link0 证据；停止后按 PID/starttime/socket/ifindex 清理并恢复基线�
    - 完成 L2 网桥问题定位并重构为无网桥 L3 双子网（`192.168.60/61`），随后按决策经 `RadioDraftPolicy.MULTI_RADIO_FEATURE_ENABLED = false` 与 `MultiBandHotspotHelper.ENABLED = false` 全局关闭，保持单射频链路零开销。
 
 当前质量基线：`wifi7core` **879,912 / 880,000 B**，Rust **235 单测 + 8 doctest** 通过，Kotlin **57 / 57** 单测通过，EN/ZH **683 / 683** 文案键一致。详尽记录见 [2026-11-28 会话成果报告](tasks/reports/REPORT-SESSION-SUMMARY-20261128.md) 与 [多射频禁用说明](tasks/reports/REPORT-MULTIBAND-DISABLED-20261128.md)。
+
+## 1.10.0 演进：全栈工具链升级、MD3E 27 图形质心旋动、全仓双语 API 文档与开源合规（2026-11-29）
+
+在 `dev` 分支上分 6 步推进并逐阶段在 `PHY120` 实机验收通过：
+
+1. **全栈升级**：Gradle `9.9.3`、AGP `9.5.3`、`compileSdk 37.1`、OpenJDK `25.0.5`（`JVM_25` + `NewApi` Lint 硬门禁）、Kotlin `2.4.21`、Compose UI `1.13.0`、Material 3 Expressive `1.5.0`、Rust Edition `2024`（`wifi7core` 降至 `879,704 / 880,000 B`）；`build.sh` 与 19 个主机回归脚本统一迁移至 JDK 25 `--release 17`。
+2. **MD3E 胶囊导航与 27 精选图形质心旋动**：Classic / Arc / Rail 严格对齐官方 `FloatingToolbarDefaults`；精选 27 个旋转均衡 `MaterialShapes`，引入 Shoelace 2D 面积质心旋动枢轴与 64 项 LRU 缓存。
+3. **全仓 100% 双语 API 文档**：在不改动任何可执行逻辑、严守 `AndroidManifest.xml` 与 `MainActivity.java` 受保护的前提下，完成 142 个 Rust / Kotlin / App Java / BinderBridge 源文件的中英双语公开 API 文档补齐，并定稿 [代码规范与安全红线](CODING-STANDARDS-AND-SECURITY.md)。
+4. **GitHub 开源合规与历史脱壳**：新增 MIT [LICENSE](../LICENSE)，补齐无线电监管合规声明与独立开源商标免责声明，新增 `scripts/_resolve-android-sdk.sh` 实现纯净克隆态本机 SDK 自动解析，并从 `dev` 全部历史彻底抹除第三方 SDK/JAR 二进制（洁净推送体积 ~9.8 MB，本地保留备份分支 `backup/pre-oss-purge-4242e27`）。
+
+最新质量基线（2026-11-29）：`wifi7core` **879,704 / 880,000 B**，`binderbridge.dex` **81,148 B**，Rust **235 单测 + 8 CLI + 11 集成 + 8 doctest**，Android Gradle **64 / 64** 单测 + **0** Lint Error，主机 **19 / 19** 回归脚本 + **68** Python 单测，EN/ZH **683 / 683** 键一致。详见 [2026-11-29 里程碑报告](tasks/reports/REPORT-SESSION-SUMMARY-20261129.md)。

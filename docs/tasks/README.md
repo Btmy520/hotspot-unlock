@@ -1,6 +1,6 @@
 # 任务文档索引
 
-本目录保存"一轮工作"的完整记录：任务书、设计、计划、报告和脱敏证据。共 **47 份 Markdown + 8 份 JSON 证据**。
+本目录保存"一轮工作"的完整记录：任务书、设计、计划、报告和脱敏证据。共 **73 份 Markdown（含索引与交接）+ 8 份 JSON 证据**。
 
 > 读之前先记住：**报告里的"完成"是当时那一轮的范围，不等于今天的 App 能力。**
 > 当前产品状态以 [项目读本](../GUIDE.md) 和 [项目接手说明](../PROJECT-STATUS.md) 末尾几轮为准。
@@ -28,7 +28,8 @@
 
 | 文档 | 为什么读 |
 |---|---|
-| [2026-11-28 会话成果与射频技术纪要](reports/REPORT-SESSION-SUMMARY-20261128.md) | 最新完整里程碑：6 GHz 稳定性、STA+AP 并发绕过、`0700 /dev/hu6g_rt` 加固、无 Root UI 隐藏、HBS/MLO 与跨芯片技术纪要 |
+| [2026-11-29 全栈升级、MD3E 27 图形与开源合规里程碑](reports/REPORT-SESSION-SUMMARY-20261129.md) | 最新完整里程碑：Gradle 9.9.3 / AGP 9.5.3 / compileSdk 37.1 / JDK 25 / Kotlin 2.4.21 / Compose 1.13.0 / Material 3 1.5.0 / Rust 2024、MD3E 胶囊对齐与 27 图形质心旋动、全仓双语 API 文档及开源历史脱壳 |
+| [2026-11-28 会话成果与射频技术纪要](reports/REPORT-SESSION-SUMMARY-20261128.md) | 6 GHz 稳定性、STA+AP 并发绕过、`0700 /dev/hu6g_rt` 加固、无 Root UI 隐藏、HBS/MLO 与跨芯片技术纪要 |
 | [多射频双频并发禁用说明](reports/REPORT-MULTIBAND-DISABLED-20261128.md) | 双 AP 并发暂缓关闭的门禁位置、故障排查记录与后续复启清单 |
 | [Compose MD3E 正式接入报告](reports/REPORT-COMPOSE-LIVE-INTEGRATION-20261122.md) | Jetpack Compose 三页正式入口与底层引擎接入架构 |
 | [SBS 单键加载与恢复](reports/REPORT-SBS-SWITCH-20261024.md) | `enable_sbs` 0→1 重载读回方法与 HBS 边界 |
@@ -115,6 +116,7 @@
 | [REPORT-COMPOSE-LIVE-INTEGRATION-20261122](reports/REPORT-COMPOSE-LIVE-INTEGRATION-20261122.md) | ✅ | 正式 Compose 入口 `ComposeMainActivity` 接入 Root/Shizuku、启停控制、实时状态、客户端 PHY 与动态信道，已原签名推送至 PHY120 |
 | [REPORT-MULTIBAND-DISABLED-20261128](reports/REPORT-MULTIBAND-DISABLED-20261128.md) | ✅ | 多射频双频并发（2.4+5 / 2.4+6 / 5+6 GHz）两轮排查记录与休眠门禁（`MULTI_RADIO_FEATURE_ENABLED = false`）禁用说明 |
 | [REPORT-SESSION-SUMMARY-20261128](reports/REPORT-SESSION-SUMMARY-20261128.md) | ✅ | 6 GHz 守护崩溃修复、STA+AP 并发绕过、`0700 /dev/hu6g_rt` 安全隔离、无 Root 动态隐藏特权 UI、射频技术纪要与架构文档同步 |
+| [REPORT-SESSION-SUMMARY-20261129](reports/REPORT-SESSION-SUMMARY-20261129.md) | ✅ | 全栈工具链升级（JDK 25 / Kotlin 2.4.21 / Rust 2024 / Material 3 1.5.0）、MD3E 27 图形质心旋动、全仓 100% 双语 API 文档、MIT `LICENSE` 与 `dev` 历史第三方 SDK 二进制脱壳 |
 
 ### 原版共存 / 可行性
 

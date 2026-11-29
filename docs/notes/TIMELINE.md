@@ -25,6 +25,7 @@
 | 1.10.0（阶段二） | 2026-10-31 | 独立 6 GHz 热点 + 内置单播 DHCP（`949383f`） | 解决 6 GHz 广播丢包，实现客户端零配置直连 |
 | 1.10.0（阶段三） | 2026-11-15 ~ 11-24 | Jetpack Compose MD3E 正式接入（`ComposeMainActivity`）、动态 QCA 模块/INI 发现、6 GHz 320 MHz 发射、连接端监管区解锁、Arc 轨道 & 折叠屏自适应导航、R8 Release 优化、ColorOS ART+ 图标 | 5 GHz/6 GHz 全链路打通，原签名覆盖安装至 `PHY120` |
 | 1.10.0（阶段四） | 2026-11-25 ~ 11-28 | 修复 6 GHz 守护脚本 heredoc 语法崩溃、Classic 统一胶囊 Dock、Root STA+AP 并发绕过、`ensure_wifi_on` 竞态修复、`0700 /dev/hu6g_rt` 安全隔离、无 Root 动态隐藏特权 UI、多射频双 AP 试验与干净关闭（`6f0203e`） | 6 GHz + STA 并发实机通过；多射频置为休眠门禁；架构与文档全面同步 |
+| 1.10.0（阶段五） | 2026-11-29 | 全栈现代工具链升级（Gradle 9.9.3 / AGP 9.5.3 / compileSdk 37.1 / JDK 25 / Kotlin 2.4.21 / Compose 1.13.0 / Material 3 1.5.0 / Rust 2024）、MD3E `FloatingToolbarDefaults` 严格对齐与 27 精选图形 2D 质心旋动、全仓 142 源码文件 100% 双语 API 文档、GitHub 开源合规（MIT `LICENSE` + 无线电/商标声明 + `dev` 历史彻底抹除第三方 SDK/JAR 二进制） | 逐阶段实机复核通过；`wifi7core` 879,704 B；`dev` 洁净推送包 ~9.8 MB |
 
 > 每个版本对应的详细报告见 [任务索引](../tasks/README.md)。
 
@@ -55,14 +56,23 @@
 - 实现无 Root 权限动态隐藏所有特权控件（频段收缩为 `2.4 / 5 GHz` 两段胶囊，隐藏 6G 解锁 / 并发绕过 / Wi-Fi 6E）（`56acd09`）；
 - 完成两轮多射频双 AP 试验（从 L2 网桥排查切换至 L3 双子网 `192.168.60/61`），并按需求将多射频功能整体置为休眠门禁（`MULTI_RADIO_FEATURE_ENABLED = false`，`6f0203e`），详见 [会话成果报告](../tasks/reports/REPORT-SESSION-SUMMARY-20261128.md) 与 [多射频禁用说明](../tasks/reports/REPORT-MULTIBAND-DISABLED-20261128.md)。
 
+### 2026-11-29：全栈工具链升级、MD3E 胶囊与 27 图形质心旋动、全仓双语 API 文档及开源合规
+
+- 升级至 **Gradle `9.9.3` / AGP `9.5.3` / `compileSdk 37.1` / OpenJDK `25.0.5`（`JVM_25` + `NewApi` Lint 硬门禁）/ Kotlin `2.4.21` / Compose `1.13.0` / Material 3 Expressive `1.5.0` / Rust Edition `2024`**，`wifi7core` 静态体积缩减至 `879,704 / 880,000 B`；
+- 升级 `build.sh` 与 19 个主机回归脚本至 JDK 25 `--release 17`，并新增 `scripts/_resolve-android-sdk.sh` 实现无第三方二进制的纯净克隆态构建；
+- 严格对齐 `FloatingToolbarDefaults` 规范并精选 27 个旋转均衡 MD3E 图形，引入 Shoelace 2D 面积质心旋动枢轴与 64 项 LRU 变形缓存；
+- 补齐全仓 142 个源文件 100% 中英双语公开 API 文档（零逻辑改动）；
+- 完成 GitHub 开源合规：新增 MIT [LICENSE](../../LICENSE)、在 `README.md` 落地无线电监管与商标免责声明，并重写 `dev` 历史彻底抹除全部第三方 SDK/JAR 二进制（保留本地备份分支 `backup/pre-oss-purge-4242e27`），详见 [2026-11-29 里程碑报告](../tasks/reports/REPORT-SESSION-SUMMARY-20261129.md)。
+
 ---
 
 ## 三、分支布局
 
 | 分支 | 状态 | 说明 |
 |---|---|---|
-| `dev` | **当前主开发分支** | 日常功能、修复与文档提交均在此分支 |
+| `dev` | **当前主开发分支** | 日常功能、修复与文档提交均在此分支（已完成第三方 SDK 二进制历史脱壳，洁净推送 ~9.8 MB） |
 | `feature/6ghz-standalone-hotspot` | 与 `dev` 同步 | 独立 6 GHz 特性演进分支 |
+| `backup/pre-oss-purge-4242e27` | 本地只读备份 | 开源脱壳重写前的原始 `dev` 快照（**仅保留本地，切勿推送至公开远端**） |
 | `master` | 历史基线 | 保留早期 `a1e96be` 基线 |
 | `backup/pre-unify-949383f` | 备份快照 | 保留单播 DHCP 合并前快照 |
 | `research/mlo-round5-poc` | 历史研究分支 | 第五轮 MLO PoC 准备 |

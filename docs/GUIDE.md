@@ -165,7 +165,7 @@ wifi7hotspot/
 几个容易混淆的点：
 
 - **主线构建使用 Gradle（`./gradlew :app:assembleRelease`）**，编译 Kotlin Compose MD3E 正式入口 `ComposeMainActivity`（如需复用历史 `uber-apk-signer` 调试签名可另行调用本机 `uber-apk-signer`）；旧版 `./build.sh` 仍保留用于兼容 Java `MainActivity` 及一键重编 `wifi7core` / `binderbridge.dex`，并自动从本机 `ANDROID_HOME` 解析 SDK 工具，不再随仓库分发 `android.jar` 等第三方二进制。
-- **`app/src/main/assets/wifi7core` 和 `binderbridge.dex` 是随仓库跟踪的原生资产**，体积门禁 `wifi7core ≤ 880,000` 字节（当前 `879,912 B`）；修改 Rust/Bridge 源码后需同步重编并提交。
+- **`app/src/main/assets/wifi7core` 和 `binderbridge.dex` 是随仓库跟踪的自研原生资产**，体积门禁 `wifi7core ≤ 880,000` 字节（当前 `879,704 B`，Rust Edition `2024`；`binderbridge.dex` `81,148 B`）；修改 Rust/Bridge 源码后需同步重编并提交。
 - **`scratch/` 是本地忽略的研究残留**，已加入 `.gitignore`，不进入版本库。
 - **`tools/research/phy120-mlo/` 是研究原型**，不是 App 的激活后端；里面的 runner 有严格的操作边界。
 
@@ -176,8 +176,8 @@ wifi7hotspot/
 ### 6.1 前置条件
 
 - Linux 主机
-- JDK 21（Gradle Compose 构建）或 JDK 17（兼容 `./build.sh`）
-- Android SDK（`ANDROID_HOME`）与 Rust 工具链 + `aarch64-unknown-linux-musl` target
+- **JDK 25**（Gradle 9.9.3 + AGP 9.5.3 + Kotlin 2.4.21 主线构建，同时兼容 `./build.sh` 与 19 个主机回归脚本的 `--release 17` 编译）
+- Android SDK（`ANDROID_HOME` 或 `local.properties`）与 Rust Edition `2024` 工具链 + `aarch64-unknown-linux-musl` target
 - 已安装 `adb`（仅安装到手机时需要）
 
 ### 6.2 构建 Compose Release APK（主线推荐）
@@ -199,7 +199,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ./build.sh --install    # 构建并通过 adb 安装
 ```
 
-`build.sh` 交叉编译 `wifi7core`，**超过 880,000 字节直接失败**（当前 **879,912 / 880,000 字节**，余量 88 字节）。改动核心代码前请评估体积预算。
+`build.sh` 自动从本机 `ANDROID_HOME` 与 Gradle 缓存解析 `android.jar` / `aapt2` / `d8.jar` / `zipalign` / `apksigner` 及 Shizuku AAR，并交叉编译 `wifi7core`，**超过 880,000 字节直接失败**（当前 **879,704 / 880,000 字节**，余量 296 字节）。改动核心代码前请评估体积预算。
 
 ### 6.4 只跑核心
 

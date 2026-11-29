@@ -14,19 +14,23 @@ cargo clippy --all-targets -- -D warnings  # 2. pedantic 零告警（含 missing
 cargo test -- --test-threads=4    # 3. 全部单测 + doctest 通过
 cargo build --release --target aarch64-unknown-linux-musl  # 4. 目标平台可构建（<= 880,000 B）
 
-# Android Compose 主线单测与 Release 构建：
-./gradlew :app:testDebugUnitTest :app:assembleRelease
+# Android Compose 主线单测、NewApi Lint 与 Release 构建（JDK 25 + Kotlin 2.4.21）：
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
+
+# 主机侧 19 项回归脚本（自动解析本机 ANDROID_HOME 中的 android.jar）：
+for s in scripts/test-*.sh; do bash "$s"; done
 ```
 
 ## 二、设计红线（PR 审查一票否决项）
 
 1. **禁止裸数值业务判断**（如 `if bw_id == 6`）——一律走 `domain` 枚举查表；
 2. **厂商私有逻辑只能出现在 `vendor/` 适配器**——编排流水线零厂商分支；
-3. **所有 pub API 必须有 `///` 文档注释**（编译强制）；文档中的代码示例会被
+3. **所有公开 API 必须提供中英双语文档注释**（Rust `///` + Kotlin KDoc + Java Javadoc：英文主述 + `中文：...`）；Rust 文档中的代码示例会被
    `cargo test` 真实执行（doctest），请保证示例可运行；
 4. **生产路径禁止 `unwrap()`**（编译强制）——错误经 `thiserror` 类型化上抛；
 5. **新增依赖必须是纯 Rust crate**（无 C 依赖），并在 PR 描述中说明体积影响
-   （release 预算：ARM64 ELF `≤ 880,000` 字节，当前 `879,912` 字节）。
+   （release 预算：ARM64 ELF `≤ 880,000` 字节，当前 `879,704` 字节）；
+6. **严禁向仓库提交 Google Android SDK 或第三方工具二进制**（如 `android.jar`、`aapt2`、`r8.jar` 等）。
 
 ## 三、常见扩展点（按 PR 类型索引）
 

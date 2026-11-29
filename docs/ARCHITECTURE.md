@@ -70,13 +70,13 @@ flowchart TD
 
 | 子系统 / 目录 | 技术栈与规模 | 核心职责 |
 |---|---|---|
-| `app/src/main/java/.../ui/` | Kotlin · Jetpack Compose 1.12 + Material 3 Expressive (`1.5.0-beta02`)，共 29 个 Kotlin 源码文件（含主控） | `HotspotApp` 导航与手势分页、`FloatingDock`（Classic 统一胶囊 / Arc 轨道 / 大屏 Rail）、`HotspotActionFab`（`Circle ↔ Cookie12Sided` 变形）、`SignalHero`（802.11 频谱尺 + 实测/理论速率卡）、`HomeScreen`（Dashboard / Profiles / Settings 三页）、`RadioDraftPolicy` & `RadioDraftStore`、`TactileCard`、`AppTheme`（G2 连续曲率圆角 + 动态色） |
-| `app/src/main/java/.../*.kt` | Kotlin（`ComposeMainActivity` / `HotspotBackendController` / `HotspotRuntimeModels` / `RegulatoryUnlockHelper` / `MultiBandHotspotHelper`） | Compose 入口生命周期绑定、单向状态流汇总、后台轮询停表、CLI JSON 解析、Root 监管区/并发绕过内存重载、休眠态多射频辅助器 |
-| `app/src/main/java/.../*.java` | Java，45 个源码文件（不含生成 `R.java`） | `ShellUtils` / `ShellSession` 特权会话与资产同步、`PrivilegeState`、`ControlOperationState`、`HotspotCardState`、`LanguageSettings`、既有 `MainActivity.java` 与调试/检查点/事务/MLO 诊断面板 |
+| `app/src/main/java/.../ui/` | Kotlin `2.4.21` · Jetpack Compose `1.13.0` + Material 3 Expressive `1.5.0`（29 个 Kotlin 源码文件，含主控） | `HotspotApp` 导航与手势分页、`FloatingDock`（严格对齐 `FloatingToolbarDefaults` 的 Classic / Arc 胶囊与大屏 Rail，27 个精选 MD3E 图形 + Shoelace 2D 面积质心旋动）、`HotspotActionFab`（`Circle ↔ Cookie12Sided` 变形）、`SignalHero`（802.11 频谱尺 + 实测/理论速率卡）、`HomeScreen`（Dashboard / Profiles / Settings 三页）、`RadioDraftPolicy` & `RadioDraftStore`、`TactileCard`、`AppTheme`（G2 连续曲率圆角 + 动态色） |
+| `app/src/main/java/.../*.kt` | Kotlin `2.4.21`（`ComposeMainActivity` / `HotspotBackendController` / `HotspotRuntimeModels` / `RegulatoryUnlockHelper` / `MultiBandHotspotHelper`） | Compose 入口生命周期绑定、单向状态流汇总、后台轮询停表、CLI JSON 解析、Root 监管区/并发绕过内存重载、休眠态多射频辅助器 |
+| `app/src/main/java/.../*.java` | Java（JDK 25 / D8 脱糖至 `minSdk 33`），46 个源码文件（含 `compat/Jdk25SyntaxContract.java`，不含生成 `R.java`） | `ShellUtils` / `ShellSession` 特权会话与资产同步、`PrivilegeState`、`ControlOperationState`、`HotspotCardState`、`LanguageSettings`、既有 `MainActivity.java` 与调试/检查点/事务/MLO 诊断面板 |
 | `app/src/main/res/` | Android XML 资源 | 完整对称中英文资源（EN / ZH 各 **683 条**字符串键：`strings.xml` 482 + `ui_home.xml` 127 + `ui_legacy_layout.xml` 59 + `ui_navigation.xml` 15）、ColorOS ART+ 自适应矢量图标 |
-| `rust/wifi7core/src/` | Rust 2021（`aarch64-unknown-linux-musl` 静态链接），53 个 `.rs` 文件 | 零 ART 启动开销的核心引擎：`domain/`（16 模块）、`orchestrator/`（18 模块）、`vendor/`（6 模块）、`exec/`（7 模块）、`status.rs`、`i18n.rs`、`main.rs` |
-| `binderbridge/src/` | Java，16 个源码文件，产物 `binderbridge.dex`（80,816 B） | 通过 `app_process` 在 UID 2000 或 UID 0 进程内反射调用 `ServiceManager` / `IWifiManager` / `ITetheringConnector`，以及完整 Parcel 往返的 `CheckpointBackend`、`TransactionBackend`、`IdleTimeoutReflectionBackend`、`MloHalReflectionBackend` |
-| `app/src/main/assets/` | 随 APK 打包跟踪资产 | `wifi7core`（879,912 / 880,000 B）、`binderbridge.dex`（80,816 B）、`hu-mlo-kernel-read`（354,056 B）、`mlo-control.sh`、`shizuku_watchdog.sh`、`wifi7.sh`、`test_6g_unlock.sh` |
+| `rust/wifi7core/src/` | Rust Edition `2024`（`aarch64-unknown-linux-musl` 静态链接），53 个 `.rs` 文件 | 零 ART 启动开销的核心引擎：`domain/`（16 模块）、`orchestrator/`（20 模块）、`vendor/`（6 模块）、`exec/`（7 模块）、`status.rs`、`i18n.rs`、`main.rs`（100% 中英双语 API 文档） |
+| `binderbridge/src/` | Java（JDK 25 `--release 17`），16 个源码文件，产物 `binderbridge.dex`（81,148 B） | 通过 `app_process` 在 UID 2000 或 UID 0 进程内反射调用 `ServiceManager` / `IWifiManager` / `ITetheringConnector`，以及完整 Parcel 往返的 `CheckpointBackend`、`TransactionBackend`、`IdleTimeoutReflectionBackend`、`MloHalReflectionBackend` |
+| `app/src/main/assets/` | 随 APK 打包跟踪资产 | `wifi7core`（879,704 / 880,000 B）、`binderbridge.dex`（81,148 B）、`hu-mlo-kernel-read`（354,056 B）、`mlo-control.sh`、`shizuku_watchdog.sh`、`wifi7.sh`、`test_6g_unlock.sh` |
 | `scripts/` & `tools/` | Bash / Python / Rust 研究工具 | 19 个无设备主机侧回归脚本、`scripts/_resolve-android-sdk.sh` 本机 Android SDK 自动解析器、`tools/legacy-coexist/` 原版 1.0.0 共存构建器、`tools/research/phy120-mlo/` 隔离研究工具链（不含第三方 SDK 二进制） |
 
 ---
@@ -232,14 +232,14 @@ orchestrator/verify.rs：要求连续两次状态采样匹配频段/频宽/显�
 2. **兼容构建（`./build.sh`）**：
    - 通过 `scripts/_resolve-android-sdk.sh` 自动复用本机 `ANDROID_HOME` 中的 `android.jar`、`aapt2`、`d8.jar`、`zipalign` / `apksigner` 及 Gradle 缓存中的 Shizuku AAR 与 `cargo`，编译旧版 Java `MainActivity` 并同步重编译 `wifi7core` 与 `binderbridge.dex`。
 
-### 9.2 质量与性能基线（2026-11-28 实测）
+### 9.2 质量与性能基线（2026-11-29 实测）
 
 | 指标 | 当前基线 | 门禁预算 / 要求 |
 |---|---|---|
-| `wifi7core` ARM64 静态 ELF 体积 | **879,912 字节** | `≤ 880,000` 字节（剩余 88 字节余量） |
-| `binderbridge.dex` 体积 | **80,816 字节** | 随源码同步更新 |
-| Rust 测试与静态检查 | **235 项单测 + 8 项 doctest**，`fmt` + `clippy --all-targets -- -D warnings` | 全通过、零告警、生产路径禁止 `unwrap()` |
-| Android Kotlin 单元测试 | **57 / 57** 通过（`:app:testDebugUnitTest`） | 涵盖 `RadioDraftPolicy`、`HotspotRuntimeModels`、`RegulatoryUnlockHelper`、`MultiBandHotspotHelper`、`ThemeTokens` |
-| 主机侧 Java / Bridge 回归脚本 | 19 个脚本（`scripts/test-*.sh`） | 保持协议与既有 Java 模型兼容 |
-| 双语资源一致性 | EN / ZH 各 **683 条**字符串键完全对称 | 新增文案必须双语同步 |
-| 文档相对链接完整性 | 全仓 Markdown **0 条断裂链接** | 每次更新文档后自动校验 |
+| `wifi7core` ARM64 静态 ELF 体积 | **879,704 字节**（Rust Edition `2024`） | `≤ 880,000` 字节（剩余 296 字节余量） |
+| `binderbridge.dex` 体积 | **81,148 字节**（SDK `d8.jar` 编译） | 随源码同步更新 |
+| Rust 测试与静态检查 | **235 单测 + 8 CLI + 11 集成 + 8 doctest**，`fmt` + `clippy --all-targets -- -D warnings` | 全通过、零告警、生产路径禁止 `unwrap()` |
+| Android Gradle 单元测试与 Lint | **64 / 64** 通过（`:app:testDebugUnitTest`）+ `:app:lintDebug`（0 Error） | 涵盖 `FloatingDockShapesTest`、`Jdk25CompatibilityTest`、`RadioDraftPolicy`、`HotspotRuntimeModels`、`RegulatoryUnlockHelper`、`MultiBandHotspotHelper`、`ThemeTokens`；`NewApi` 硬门禁 |
+| 主机侧 Java / Bridge 回归脚本与 Python 测试 | **19 / 19** 脚本（JDK 25 `--release 17`，自动解析 SDK）+ **68** 项 Python 单测 | 纯净克隆态全通过 |
+| 双语资源与公开 API 文档 | EN / ZH 各 **683 条**字符串键完全对称；142 个源文件公开 API **100%** 中英双语文档 | 新增文案与公开 API 必须双语同步 |
+| 开源合规与文档链接 | MIT `LICENSE`、`dev` 历史 **0** 第三方 SDK/JAR 对象（推送包 ~9.8 MB）、全仓 Markdown **0** 断链 | 每次发版前自动校验 |

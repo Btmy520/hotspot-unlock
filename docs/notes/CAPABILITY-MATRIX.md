@@ -2,7 +2,7 @@
 
 > 一句话：**这张表只写“当前产品/当前证据”，不写“研究里曾经做到过什么”。**
 > 研究能力单独列在第二节，避免和 App 产品功能混在一起。
-> 最后校对：**2026-11-28**，App **`1.10.0` / `versionCode 13`**（分支 `dev`，Compose MD3E 正式入口）。
+> 最后校对：**2026-11-29**，App **`1.10.0` / `versionCode 13`**（分支 `dev`，Compose MD3E `1.5.0` 正式入口，JDK 25 / Kotlin 2.4.21 / Rust 2024）。
 
 ---
 
@@ -23,7 +23,7 @@
 | 11 | Wi-Fi 5 / 6 / 6E / 7 制式与 802.11be 请求 | Shizuku / Root | ✅ 配置意图 | L1/L3 | App / CLI | 映射 `--ax` / `--be`；5 GHz 修正 AIDL V1 报告 11ax 误判；真实对端速率仍需客户端 PHY 证据 |
 | 12 | WPA2-PSK / WPA2-WPA3 混合 / WPA3-SAE | Shizuku / Root | ✅ | L2 | App / CLI | Android security `1 / 2 / 3` 完整区分；6 GHz 强制纯 SAE + PMF (`ieee80211w=2`) |
 | 13 | SSID 广播 / 隐藏开关 | Shizuku / Root | ✅ | L2 | App / CLI | `--hidden-ssid` 贯通草稿、持久化、Binder 与 6 GHz `hostapd` |
-| 14 | Jetpack Compose MD3E 三页界面与双 Dock | 任意 | ✅ | 主机 + 真机 | App UI | Dashboard (`SignalHero`) / Profiles / Settings、Classic 统一胶囊 & Arc 轨道 Dock、折叠屏/平板 Rail、ColorOS ART+ 图标 |
+| 14 | Jetpack Compose MD3E 三页界面与双 Dock | 任意 | ✅ | 主机 + 真机 | App UI | Material 3 Expressive `1.5.0`：Dashboard (`SignalHero`) / Profiles / Settings、严格对齐 `FloatingToolbarDefaults` 的 Classic & Arc 胶囊 Dock（27 精选图形 + 2D 面积质心旋动）、大屏 Rail、ColorOS ART+ 图标 |
 | 15 | 配置保存、运行态漂移检测与热重启 | Shizuku / Root | ✅ | 主机 + 真机 | App UI | `RadioDraftStore` 持久化、检测运行态与草稿不一致并支持一键重启热点 |
 | 16 | 空闲自动关闭（读取 / 开关 / 时长） | Shizuku / Root | ✅ | L2 | Legacy App / CLI | 保留/系统默认/1/10/30/60 分钟；`PHY120` 实测 1 分钟无人连接约第 66 秒关闭 |
 | 17 | 客户端实时 PHY 速率 | Direct Root | ⚠️ | L3 | App / CLI | netlink/QCA 采样最近帧速率（非吞吐量），3 s 时效淘汰 |
@@ -51,19 +51,19 @@
 
 ---
 
-## 三、质量与构建基线（2026-11-28）
+## 三、质量与构建基线（2026-11-29）
 
 | 项目 | 当前实测值 | 预算 / 要求 |
 |---|---|---|
-| App 版本 | `1.10.0` / `versionCode 13` | `ComposeMainActivity` 默认入口（保留 `MainActivity.java` 兼容） |
-| `wifi7core` ELF 体积 | **879,912 字节** | `≤ 880,000` 字节（余量 88 字节） |
-| `binderbridge.dex` 体积 | **80,816 字节** | 随源码同步 |
-| Rust 测试与静态门禁 | **235 项单测 + 8 项 doctest**，`fmt` + `clippy -D warnings` | 全过、零告警 |
-| Android Kotlin 单元测试 | **57 / 57** 通过（`:app:testDebugUnitTest`） | 全过 |
-| 主机侧回归脚本 | 19 个脚本（`scripts/test-*.sh`） | 保持既有协议兼容 |
-| 双语字符串键 | EN / ZH 各 **683 条**（`strings` 482 + `ui_home` 127 + `ui_legacy` 59 + `ui_nav` 15） | 键完全一致 |
-| 主线构建方式 | `./gradlew :app:assembleRelease` + `uber-apk-signer`（R8 混淆压缩） | 另兼容 `./build.sh` |
-| 真机安装验收 | `PHY120` 原签名覆盖安装 + `ComposeMainActivity` 冷启动通过 | 逐次发布核验 |
+| App 版本与工具链 | `1.10.0` / `versionCode 13`（Gradle `9.9.3` · AGP `9.5.3` · `compileSdk 37.1` · JDK `25.0.5` · Kotlin `2.4.21` · Compose `1.13.0` · Material 3 `1.5.0`） | `ComposeMainActivity` 默认入口（保留 `MainActivity.java` 兼容） |
+| `wifi7core` ELF 体积 | **879,704 字节**（Rust Edition `2024`） | `≤ 880,000` 字节（余量 296 字节） |
+| `binderbridge.dex` 体积 | **81,148 字节**（SDK `d8.jar` 编译） | 随源码同步 |
+| Rust 测试与静态门禁 | **235 单测 + 8 CLI + 11 集成 + 8 doctest**，`fmt` + `clippy -D warnings` | 全过、零告警 |
+| Android Gradle 单元测试与 Lint | **64 / 64** 通过（`:app:testDebugUnitTest`）+ `:app:lintDebug`（0 Error） | `NewApi` 硬门禁，0 告警 |
+| 主机侧回归脚本与 Python 测试 | **19 / 19** 脚本（JDK 25 `--release 17`）+ **68** 项 Python 单测 | 纯净克隆态通过 |
+| 双语资源与公开 API 文档 | EN / ZH 各 **683 条**键一致；全仓 142 源码文件公开 API **100%** 中英双语文档 | 同步维护 |
+| 开源合规与构建方式 | MIT `LICENSE`、`dev` 历史 **0** 第三方 SDK/JAR 二进制（推送包 ~9.8 MB）；`./gradlew :app:assembleRelease`（兼容 `./build.sh` 自动解析本机 SDK） | 公开开源合规 |
+| 真机安装验收 | `PHY120` 原签名覆盖安装 + `ComposeMainActivity` 冷启动 + `binderbridge.dex` 实测通过 | 逐阶段实机核验 |
 
 ---
 
