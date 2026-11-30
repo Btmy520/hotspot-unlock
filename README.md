@@ -221,9 +221,9 @@ wifi7core (Rust Edition 2024 · aarch64-unknown-linux-musl 静态 ELF · 879,704
 ## 兼容性与权限要求
 
 - **已实测设备**：
-  - OPPO Find X7 Ultra Satellite Edition（`PHY120`，Snapdragon 8 Gen 3 / FastConnect 7800 `kiwi_v2`，Android 16 / ColorOS）
+  - OPPO Find X7 Ultra Satellite Edition
   - OnePlus Ace 6T
-  - realme GT6 Pro
+  - Realme GT6 Pro
 - **其他高通芯片与后续计划**：`qcacld-3.0` 模块和 INI 的动态查找逻辑兼容 FastConnect 7900（`peach_v2`）等同系列芯片，但各家固件策略不同，其他 SoC 仍需实机验证；后续计划推进 FastConnect 8800 及联发科（MTK）平台适配。
 - **硬件前提**：主板必须本身带有 **6 GHz 射频前端（FEM / PA / 滤波器）与天线通路**；如果硬件上没有 6 GHz 通路，软件也没法开启发射。
 
@@ -234,16 +234,25 @@ wifi7core (Rust Edition 2024 · aarch64-unknown-linux-musl 静态 ELF · 879,704
 | 独立 6 GHz 热点（最高 320 MHz + 单播 DHCP + NAT） | ❌ | ✅ |
 | 2.4 GHz / 5 GHz / 6 GHz 连接端监管区解锁 / STA+AP 并发绕过 / 客户端实时 PHY | ❌ | ✅ |
 
-<sub>图例：✅ 支持 · ⚠️ 有条件（受厂商 HAL 策略影响） · ❌ 不支持（界面自动隐藏且后端拒绝）</sub>
+<sub>图例：✅ 支持 · ⚠️ 受厂商 HAL 策略影响有条件开启 · ❌ 不支持</sub>
 
 ---
 
 <a id="quick-start"></a>
 ## 快速上手
 
+### 环境版本兼容范围
+
+| 工具链 | 兼容范围 | 实测版本 / 说明 |
+| --- | --- | --- |
+| **Rust** | `1.85+`（Edition `2024`） | 实测 `1.99.0`，需安装 `aarch64-unknown-linux-musl` target |
+| **Java（Gradle 主线构建）** | `JDK 25` | 实测 OpenJDK `25.0.5`（`app/build.gradle` 要求 `VERSION_25` / `jvmToolchain(25)`） |
+| **Java（`./build.sh` & 主机回归脚本）** | `JDK 17 ~ 25` | 统一通过 `javac --release 17` 编译旧版 Java UI、`binderbridge.dex` 与 19 个回归脚本 |
+| **Android SDK** | `compileSdk 37.1` / `build-tools 36.0.0+` | 需配置 `ANDROID_HOME` 或 `local.properties` 中的 `sdk.dir`（产物支持 Android 13+ / `minSdk 33`） |
+
 ### 1. 编译 Rust 核心
 
-需要 Linux、Rust `2024` 工具链与 `aarch64-unknown-linux-musl` target：
+需要 Linux、Rust `1.85+` 与 `aarch64-unknown-linux-musl` target（`rustup target add aarch64-unknown-linux-musl`）：
 
 ```bash
 cd rust
@@ -252,14 +261,14 @@ cargo clippy --all-targets -- -D warnings
 cargo test -- --test-threads=4
 cargo build --release --target aarch64-unknown-linux-musl
 
-# 检查体积（需 <= 880,000 字节）并同步到 App 资产目录
+# 检查体积并同步到 App 资产目录
 wc -c target/aarch64-unknown-linux-musl/release/wifi7core
 cp target/aarch64-unknown-linux-musl/release/wifi7core ../app/src/main/assets/wifi7core
 ```
 
 ### 2. 构建 Android App
 
-需要 **JDK 25** 与本地 Android SDK（配置 `ANDROID_HOME` 或在 `local.properties` 写明 `sdk.dir`）。仓库不自带 `android.jar` / `aapt2` / `r8.jar` 等 SDK 文件，构建脚本会自动从本地 SDK 查找：
+主线构建需要 **JDK 25** 与本地 Android SDK（配置 `ANDROID_HOME` 或在 `local.properties` 写明 `sdk.dir`）。仓库不自带 `android.jar` / `aapt2` / `r8.jar` 等 SDK 文件，构建脚本会自动从本地 SDK 查找：
 
 ```bash
 # 跑主机单测、Lint 并打 Release 包
