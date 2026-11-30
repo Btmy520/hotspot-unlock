@@ -27,7 +27,7 @@
 | 1.10.0（阶段四） | 2026-11-25 ~ 11-28 | 修复 6 GHz 守护脚本 heredoc 语法崩溃、Classic 统一胶囊 Dock、Root STA+AP 并发绕过、`ensure_wifi_on` 竞态修复、`0700 /dev/hu6g_rt` 安全隔离、无 Root 动态隐藏特权 UI、多射频双 AP 试验与干净关闭（`6f0203e`） | 6 GHz + STA 并发实机通过；多射频置为休眠门禁；架构与文档全面同步 |
 | 1.10.0（阶段五） | 2026-11-29 | 全栈现代工具链升级（Gradle 9.9.3 / AGP 9.5.3 / compileSdk 37.1 / JDK 25 / Kotlin 2.4.21 / Compose 1.13.0 / Material 3 1.5.0 / Rust 2024）、MD3E `FloatingToolbarDefaults` 严格对齐与 27 精选图形 2D 质心旋动、全仓 142 源码文件 100% 双语 API 文档、GitHub 开源合规（MIT `LICENSE` + 无线电/商标声明 + `dev` 历史彻底抹除第三方 SDK/JAR 二进制） | 逐阶段实机复核通过；`wifi7core` 879,704 B；`dev` 洁净推送包 ~9.8 MB |
 
-> 每个版本对应的详细报告见 [任务索引](../tasks/README.md)。
+> 各功能当前证据分级见 [能力矩阵](CAPABILITY-MATRIX.md)，架构细节见 [系统架构文档](../ARCHITECTURE.md)。
 
 ---
 
@@ -54,7 +54,7 @@
 - 上线 Root「STA+AP 并发限制绕过」开关并在 `PHY120` 实测 `wlan0` + `swlan0`（6 GHz 320 MHz）并发（`975b6e0`）；
 - 修复 ColorOS `ActiveModeWarden` 异步关闭 Wi-Fi 竞态，并将 6 GHz Root 运行时迁移隔离至 `0700 root:root /dev/hu6g_rt` + `dm-verity` 路径白名单（`d74c782`）；
 - 实现无 Root 权限动态隐藏所有特权控件（频段收缩为 `2.4 / 5 GHz` 两段胶囊，隐藏 6G 解锁 / 并发绕过 / Wi-Fi 6E）（`56acd09`）；
-- 完成两轮多射频双 AP 试验（从 L2 网桥排查切换至 L3 双子网 `192.168.60/61`），并按需求将多射频功能整体置为休眠门禁（`MULTI_RADIO_FEATURE_ENABLED = false`，`6f0203e`），详见 [会话成果报告](../tasks/reports/REPORT-SESSION-SUMMARY-20261128.md) 与 [多射频禁用说明](../tasks/reports/REPORT-MULTIBAND-DISABLED-20261128.md)。
+- 完成两轮多射频双 AP 试验（从 L2 网桥排查切换至 L3 双子网 `192.168.60/61`），并按需求将多射频功能整体置为休眠门禁（`MULTI_RADIO_FEATURE_ENABLED = false`）。
 
 ### 2026-11-29：全栈工具链升级、MD3E 胶囊与 27 图形质心旋动、全仓双语 API 文档及开源合规
 
@@ -62,7 +62,7 @@
 - 升级 `build.sh` 与 19 个主机回归脚本至 JDK 25 `--release 17`，并新增 `scripts/_resolve-android-sdk.sh` 实现无第三方二进制的纯净克隆态构建；
 - 严格对齐 `FloatingToolbarDefaults` 规范并精选 27 个旋转均衡 MD3E 图形，引入 Shoelace 2D 面积质心旋动枢轴与 64 项 LRU 变形缓存；
 - 补齐全仓 142 个源文件 100% 中英双语公开 API 文档（零逻辑改动）；
-- 完成 GitHub 开源合规：新增 MIT [LICENSE](../../LICENSE)、在 `README.md` 落地无线电监管与商标免责声明，并重写 `dev` 历史彻底抹除全部第三方 SDK/JAR 二进制（保留本地备份分支 `backup/pre-oss-purge-4242e27`），详见 [2026-11-29 里程碑报告](../tasks/reports/REPORT-SESSION-SUMMARY-20261129.md)。
+- 完成 GitHub 开源合规：新增 MIT [LICENSE](../../LICENSE)、在 `README.md` 落地无线电监管与商标免责声明，并重写 `dev` 历史彻底抹除全部第三方 SDK/JAR 二进制（保留本地备份分支 `backup/pre-oss-purge-4242e27`）。
 
 ---
 

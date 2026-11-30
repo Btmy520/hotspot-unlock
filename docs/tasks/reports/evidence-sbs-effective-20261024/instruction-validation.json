@@ -1,9 +1,0 @@
-{
-  "module_sha256": "e600a28ee8c4f5e3dd50b33237c278f776cce3d7d2cb4a58dde0e570f8825185",
-  "three_instruction_bytes_match": [
-    "init_before",
-    "init_after",
-    "capable_snapshot"
-  ],
-  "four_probe_definitions_match": true
-}

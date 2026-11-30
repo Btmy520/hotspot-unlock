@@ -62,16 +62,16 @@ Root 只改变"谁在执行"，不改变：
 
 | 旧说法 | 出现位置 | 当前结论 | 依据 |
 |---|---|---|---|
-| "实测稳定握手 2882 Mbps" | `REWRITE_ANALYSIS.md`、旧 README、旧交接摘要 | 理论峰值，不是吞吐实测；Wi-Fi 7 请求 ≠ 运行协议 | [ADB 诊断报告](../tasks/reports/REPORT-MLO-ADB-CONNECTION-20261012.md) |
-| "Bridged AP / SoftAP MLO 已打通" | 2026-10-11 的双频实现报告 | 系统实际回退单 AP；没有 MLO | 同上 |
-| "BDF/OTP 把 6 GHz 硬件锁死" | 早期 6 GHz 分析 | 未被运行证据证明；只能说不开放 | [6 GHz 报告](../tasks/reports/REPORT-6GHZ-CHANNELS-STARTUP-20261019.md) |
-| "6 GHz 已解锁/可发射" | 部分历史任务书（2026-10-19 前） | **2026-11 重要区分**：Framework SAP 路径在国行固件上仍被 `forbidden_6GHz` 拦截；但 Root 独立 `hostapd` + 内存 `tmpfs` INI 覆盖 + 内置单播 DHCP 路径已在 `PHY120` 实测支持 6 GHz 320 MHz 发射与直连（Shizuku 无 Root 不可用） | [架构文档](../ARCHITECTURE.md) · [会话成果报告](../tasks/reports/REPORT-SESSION-SUMMARY-20261128.md) |
-| "ADB 也能锁定 160 MHz 主信道" | 早期信道文档 | PHY120 上会被固件覆盖；需 Root CSA | [信道修正报告](../tasks/reports/REPORT-CHANNEL-CORRECTION-20261019.md) |
-| "Android 14 / ColorOS 16" | 旧交接摘要 | 后期实测为 Android 16；以报告为准 | [ADB 诊断报告](../tasks/reports/REPORT-MLO-ADB-CONNECTION-20261012.md) |
-| "双频/MLO 产品入口已实现" | 旧 README | 2026-10-19 已移除，避免单 AP 回退冒充 MLO | [Root 门禁/MLO 移除报告](../tasks/reports/REPORT-ROOT-6G-GATE-MLO-REMOVAL-20261019.md) |
-| "MLO/HBS 只要加个开关" | 外部推测 | 驱动生命周期、vdev 映射、SBS 策略均未闭合 | [MLO 运行时报告](../tasks/reports/REPORT-MLO-RUNTIME-20261024.md) |
-| "无人连接超时关闭未验证" | 1.3.0 报告 | 1.4.0 已在 PHY120 确认 1 分钟到期关闭 | [1.4.0 报告](../tasks/reports/REPORT-APP-IDLE-DURATION-LANGUAGE-20261023.md) |
-| "WPA2 问题已修复" | 1.8.1 解读 | 只修复了 security 映射；电脑仍扫不到目标 SSID | [对照报告](../tasks/reports/REPORT-LEGACY-COMPARE-20261024.md) |
+| "实测稳定握手 2882 Mbps" | 早期宣传与旧记录 | 理论峰值，不是吞吐实测；Wi-Fi 7 请求 ≠ 运行协议 | [能力矩阵](CAPABILITY-MATRIX.md) |
+| "Bridged AP / SoftAP MLO 已打通" | 早期双频尝试 | 系统实际回退单 AP；AP MLO 尚未实现 | [系统架构文档](../ARCHITECTURE.md) |
+| "BDF/OTP 把 6 GHz 硬件锁死" | 早期 6 GHz 推测 | 未被运行证据证明；只能说固件策略默认不开放 | [系统架构文档](../ARCHITECTURE.md) |
+| "6 GHz 已解锁/可发射" | 早期任务记录（2026-10-19 前） | **2026-11 重要区分**：Framework SAP 路径在国行固件上仍被 `forbidden_6GHz` 拦截；但 Root 独立 `hostapd` + 内存 `tmpfs` INI 覆盖 + 内置单播 DHCP 路径已在 `PHY120` 实测支持 6 GHz 320 MHz 发射与直连（Shizuku 无 Root 不可用） | [系统架构文档](../ARCHITECTURE.md) · [能力矩阵](CAPABILITY-MATRIX.md) |
+| "ADB 也能锁定 160 MHz 主信道" | 早期信道说明 | PHY120 上可能被固件覆盖；需 Root CSA 修正 | [能力矩阵](CAPABILITY-MATRIX.md) |
+| "Android 14 / ColorOS 16" | 早期设备记录 | 实测系统为 Android 16 / ColorOS | [时间线](TIMELINE.md) |
+| "双频/MLO 产品入口已实现" | 早期 README | 多射频双频并发已置为 `MULTI_RADIO_FEATURE_ENABLED = false` 关闭，AP MLO 未实现 | [能力矩阵](CAPABILITY-MATRIX.md) |
+| "MLO/HBS 只要加个开关" | 外部推测 | 驱动 `wlan_hdd_cfg80211_add_intf_link` 为空实现，vdev 生命周期与 SBS 策略均未闭合 | [系统架构文档](../ARCHITECTURE.md) |
+| "无人连接超时关闭未验证" | 1.3.0 阶段 | 1.4.0 已在 PHY120 确认 1 分钟到期关闭 | [时间线](TIMELINE.md) |
+| "WPA2 问题已修复" | 1.8.1 阶段 | 修复了 Android security 映射；1.9.0 起已支持 WPA2/WPA3 三安全模式 | [能力矩阵](CAPABILITY-MATRIX.md) |
 
 > 历史文档保留原文，是为了保留证据链。**引用前先找"后续更新/已被取代"横幅。**
 
@@ -108,7 +108,7 @@ Root 只改变"谁在执行"，不改变：
 - **已修复部分（2026-11-27 `d74c782`）**：6 GHz 独立热点的 Root 运行时配置、PID、转发守护脚本与日志已全部迁移隔离至 **`0700 root:root` 的 `/dev/hu6g_rt`**（`umask 0077`，hostapd 配置 `0640 root:wifi`），并对 `.ko` / `.ini` 加载路径实施 `dm-verity` 目录白名单正则校验，不再向 `/data/local/tmp` 写入 Root 守护脚本；
 - **待进一步演进部分**：与 Shizuku `UID 2000` 共享的 `wifi7core` 与 `binderbridge.dex` 仍由 `ShellUtils.ensureAssets` 同步至 `/data/local/tmp`（受 SHA-256 资产印记核验），后续可将 Direct Root 通道执行的静态二进制独立部署至 Root 私有目录（如 `/data/adb`）。
 
-历史背景见 [Root 策略报告](../tasks/reports/REPORT-ROOT-POLICY-CONTROL-20261024.md)，加固细节见 [2026-11-28 会话成果报告](../tasks/reports/REPORT-SESSION-SUMMARY-20261128.md)。
+加固细节与安全边界见 [系统架构文档](../ARCHITECTURE.md) 与 [代码规范与安全红线](../CODING-STANDARDS-AND-SECURITY.md)。
 
 ### 5.3 MLO / HBS
 
@@ -129,10 +129,9 @@ Root 只改变"谁在执行"，不改变：
 
 1. 本文
 2. [项目读本](../GUIDE.md)
-3. [项目接手说明](../PROJECT-STATUS.md) 的"当前可信开发基线"
-4. [任务索引](../tasks/README.md) 的"先读这 6 份"
-5. 具体主题的最近报告
-6. [时间线](TIMELINE.md)（需要把事件串起来时）
+3. [能力矩阵](CAPABILITY-MATRIX.md)
+4. [系统架构文档](../ARCHITECTURE.md)
+5. [时间线](TIMELINE.md)（需要把版本演进串起来时）
 
 ---
 

@@ -2,7 +2,7 @@
 
 > 更新日期：2026-11-28 · 基线版本：`1.10.0`（`versionCode 13`，分支 `dev`）
 > 目标平台：OPPO / 一加高通旗舰机（主验证机 `PHY120` · Snapdragon 8 Gen 3 · FastConnect 7800 `qca_cld3_kiwi_v2` · Android 16 / ColorOS）
-> 历史选型背景参考 [`REWRITE_ANALYSIS.md`](./REWRITE_ANALYSIS.md)（含早期已取代的旧结论，阅读前请先看 [`notes/READ-FIRST.md`](./notes/READ-FIRST.md)）。
+> 早期结论校正与证据分级说明请参阅 [`notes/READ-FIRST.md`](./notes/READ-FIRST.md)。
 
 ---
 
@@ -106,7 +106,7 @@ flowchart TD
   - Wi-Fi 制式选择器隐藏 `Wi-Fi 6E`，并将 `Wi-Fi 7` 摘要文案收缩为 `2.4 / 5 GHz · 160 MHz · 2882 Mbps`；
   - `RadioDraftPolicy.fallbackFromSixGhzIfNeeded(canUse6Ghz = false)` 自动把残留的 `6G` / `WIFI_6E` / 非单频草稿安全回落为 `5 GHz` / `WIFI_6` / `SINGLE`，不干扰正在运行的热点。
 - **多射频并发热点门禁（当前休眠）**：
-  - `RadioDraftPolicy.MULTI_RADIO_FEATURE_ENABLED = false` 与 `MultiBandHotspotHelper.ENABLED = false` 为全局主控开关，隐藏双频并发选择 UI、自动将历史草稿归一化为 `SINGLE`，并对直接调用实施 fail-closed 拦截。详见 [`REPORT-MULTIBAND-DISABLED-20261128.md`](./tasks/reports/REPORT-MULTIBAND-DISABLED-20261128.md)。
+  - `RadioDraftPolicy.MULTI_RADIO_FEATURE_ENABLED = false` 与 `MultiBandHotspotHelper.ENABLED = false` 为全局主控开关，隐藏双频并发选择 UI、自动将历史草稿归一化为 `SINGLE`，并对直接调用实施 fail-closed 拦截。状态分级见 [`notes/CAPABILITY-MATRIX.md`](./notes/CAPABILITY-MATRIX.md)。
 
 ---
 
@@ -183,10 +183,10 @@ orchestrator/verify.rs：要求连续两次状态采样匹配频段/频宽/显�
 
 以下模块属于架构的重要组成部分，已在既有版本中稳定运行并保留测试覆盖：
 
-1. **客户端实时 PHY 采集（`domain/client.rs`、`orchestrator/clients.rs`、`exec/netlink.rs`、`vendor/qca_station.rs`）**：仅 Root 下只读查询，通过通用 nl80211 与 QCA 私有属性独立采集双向最近帧速率，与热点理论速率严格区分。详见 [`REPORT-LIVE-CLIENT-PHY-20261019.md`](./tasks/reports/REPORT-LIVE-CLIENT-PHY-20261019.md)。
+1. **客户端实时 PHY 采集（`domain/client.rs`、`orchestrator/clients.rs`、`exec/netlink.rs`、`vendor/qca_station.rs`）**：仅 Root 下只读查询，通过通用 nl80211 与 QCA 私有属性独立采集双向最近帧速率，与热点理论速率严格区分。
 2. **设备 SAP 信道交集与 6 GHz 完整信道表（`domain/channel.rs`、`orchestrator/channels.rs`）**：覆盖 2.4 GHz、5 GHz（含 UNII-1/2A/2C/3）以及 6 GHz 全部 59 个常规 20 MHz 主信道 + 5935 MHz 特殊信道 2（`op_class 136`）与 320-1 / 320-2 双重叠信道化；Android 层不维护第二份静态信道表。
-3. **保存配置检查点与闲置开关事务（`mlo_checkpoint` / `config_transaction` / `TransactionBackend`）**：Root 私有完整 `SoftApConfiguration` Parcel 存档与单次受保护事务，支持逐字节回读校验与受控恢复；不确定写入状态绝不静默重试。详见 [`DESIGN-APP-CONFIG-TRANSACTION-20261024.md`](./tasks/designs/DESIGN-APP-CONFIG-TRANSACTION-20261024.md)。
-4. **单链路 MLO 研究控制与双链路驱动阻断**：单条 36/80 MHz `mld_ap=1` 独立 AP 已在 Root 私有目录 `/data/adb/hu-mlo` 具备运行证据；但因高通 `wlan_hdd_cfg80211_add_intf_link` 为空实现且 `mlo_ap_vdev_attach` 不创建新 vdev，第二条链路无法在同 MLD 激活（返回 `-114` 或停留在 `HT_SCAN`），因此 **AP MLO / HBS 双链路并发仍未作为产品功能开放**。详见 [`REPORT-MLO-APP-CONTROL-20261024.md`](./tasks/reports/REPORT-MLO-APP-CONTROL-20261024.md)。
+3. **保存配置检查点与闲置开关事务（`mlo_checkpoint` / `config_transaction` / `TransactionBackend`）**：Root 私有完整 `SoftApConfiguration` Parcel 存档与单次受保护事务，支持逐字节回读校验与受控恢复；不确定写入状态绝不静默重试。
+4. **单链路 MLO 研究控制与双链路驱动阻断**：单条 36/80 MHz `mld_ap=1` 独立 AP 已在 Root 私有目录 `/data/adb/hu-mlo` 具备运行证据；但因高通 `wlan_hdd_cfg80211_add_intf_link` 为空实现且 `mlo_ap_vdev_attach` 不创建新 vdev，第二条链路无法在同 MLD 激活（返回 `-114` 或停留在 `HT_SCAN`），因此 **AP MLO / HBS 双链路并发仍未作为产品功能开放**。
 
 ---
 

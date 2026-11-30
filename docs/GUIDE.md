@@ -6,7 +6,7 @@
 
 - 最后校对：**2026-11-28**，对应 App **`1.10.0`** / versionCode `13`，分支 `dev`（Compose MD3E 正式入口）
 - 当前测试设备：OPPO Find X7 Ultra（PHY120），Android 16 / ColorOS
-- 系统架构全景：[架构文档](ARCHITECTURE.md)；本轮成果：[2026-11-28 会话报告](tasks/reports/REPORT-SESSION-SUMMARY-20261128.md)；逐轮证据：[任务索引](tasks/README.md)
+- 系统架构全景：[架构文档](ARCHITECTURE.md)；能力对照：[能力矩阵](notes/CAPABILITY-MATRIX.md)；版本时间线：[时间线](notes/TIMELINE.md)
 
 ---
 
@@ -39,7 +39,7 @@ App 本身没有系统权限。真正的特权操作通过两条通道之一执�
 | Wi-Fi 7（802.11be / EHT）请求位 | ✅ 可下发 | 真实协议与速率仍以客户端实测 PHY 为准，不以理论峰值冒充实测吞吐 |
 | 客户端实时 PHY 卡片 | ⚠️ 仅 Root | 经 netlink/QCA 读取真实最近帧速率（非吞吐量），无客户端时标注理论估算 |
 | 空闲自动关闭 / 检查点 / 闲置事务 | ✅ / ⚠️ | CLI 与旧版调试面板完整可用；检查点与 keep 事务真机通过 |
-| 多射频双频并发（双 AP） | ⏸️ 已关闭 | 代码位于 `MULTI_RADIO_FEATURE_ENABLED = false` 休眠门禁后，详见 [禁用说明](tasks/reports/REPORT-MULTIBAND-DISABLED-20261128.md) |
+| 多射频双频并发（双 AP） | ⏸️ 已关闭 | 代码位于 `MULTI_RADIO_FEATURE_ENABLED = false` 休眠门禁后，详见 [能力矩阵](notes/CAPABILITY-MATRIX.md) |
 | AP MLO / HBS（同 MLD 双链路） | ❌ 未实现 | 单链路 MLD 研究已通，第二链路被 QCA `wlan_hdd_cfg80211_add_intf_link` 空实现阻断 |
 
 > 完整分层架构见 [ARCHITECTURE.md](ARCHITECTURE.md)，逐项证据见 [能力矩阵](notes/CAPABILITY-MATRIX.md)。
@@ -71,7 +71,7 @@ AP 侧 MLO（Multi-Link Operation）需要：
 3. 厂商驱动为第二个 link 分配**不同的 vdev**，并允许并发；
 4. 固件/硬件真的支持双频或同频并发（HBS / SBS）。
 
-PHY120 的现状是：第 1～2 步在原生实验里能走通一条链路，但第二条 `START_AP` 到达 QCA 后仍复用第一个 vdev，被"已有 beacon"检查拒绝（`-114`）；两个独立 AP 的对照又都落在 36 信道。也就是说，**问题不在"App 没做开关"，而在驱动/固件生命周期还没闭合**。详见 [MLO 运行时报告](tasks/reports/REPORT-MLO-RUNTIME-20261024.md) 和 [MLO 激活报告](tasks/reports/REPORT-MLO-ACTIVATION-20261024.md)。
+PHY120 的现状是：第 1～2 步在原生实验里能走通一条链路，但第二条 `START_AP` 到达 QCA 后仍复用第一个 vdev，被"已有 beacon"检查拒绝（`-114`）；两个独立 AP 的对照又都落在 36 信道。也就是说，**问题不在"App 没做开关"，而在驱动/固件生命周期还没闭合**。详见 [系统架构文档](ARCHITECTURE.md) 与 [能力矩阵](notes/CAPABILITY-MATRIX.md)。
 
 ---
 
@@ -261,7 +261,7 @@ adb shell su -c '/data/local/tmp/wifi7core mlo-diagnostics --json'
 
 ### 7.4 原版 1.0.0 共存包
 
-`tools/legacy-coexist/` 可以从接手前的原 APK 生成独立包 `com.btmy.wifi7hotspot.legacy`（显示名 "Wi-Fi7 原版 1.0"），用于 A/B 对照。它与当前包资产名、桥接路径独立，不会覆盖当前 App。来源哈希固定，构建器有 12 项回归。详见 [共存报告](tasks/reports/REPORT-LEGACY-COEXIST-20261024.md)。
+`tools/legacy-coexist/` 可以从接手前的原 APK 生成独立包 `com.btmy.wifi7hotspot.legacy`（显示名 "Wi-Fi7 原版 1.0"），用于 A/B 对照。它与当前包资产名、桥接路径独立，不会覆盖当前 App。来源哈希固定，构建器有 12 项回归。详见 [tools/legacy-coexist/README.md](../tools/legacy-coexist/README.md)。
 
 ---
 
@@ -359,18 +359,12 @@ done
 3. `enable_sbs` 配置文件可以改成 1，但有效固件位/双高频并发未验证；
 4. 共同 AP MLD 的 link 生命周期（创建、成对销毁、失败恢复）没有闭合。
 
-这些都不是"UI 没做"能解决的。在证据闭合前，产品不显示"开启成功"。
-
-给其他 agent 的完整执行方案见 [MLO 射频启动方案](MLO-RF-STARTUP-SOLUTION.md)：包含阶段、决策树、工具、验收门和禁止事项。
+这些都不是"UI 没做"能解决的。在证据闭合前，产品不显示"开启成功"。相关底层实验脚本保存在 `tools/research/phy120-mlo/`。
 
 ### 10.3 6 GHz
 
-- 国行固件受监管/区域码限制，默认不开放；
-- 产品只在"直接 Root + READY + UID 0 + 设备 SAP 可用信道非空"时允许请求；
-- PHY120 在 2026-10-19 的所有频宽 SAP 6 GHz 列表为空，20 MHz 请求在写入前被拒绝；
-- 标准信道表补全 ≠ 设备解锁；Root ≠ 射频能力。
-
-详见 [6 GHz 信道与启动报告](tasks/reports/REPORT-6GHZ-CHANNELS-STARTUP-20261019.md) 与 [6 GHz 任务书](tasks/briefs/TASK-6GHZ-UNLOCK.md)。
+- 国行固件 Framework SAP 路径受监管/区域码限制，默认拦截 6 GHz；
+- 产品在 Direct Root（`UID 0`）下通过内存 `tmpfs` bind-mount 覆盖 `WCNSS_qcom_cfg.ini` + 原厂 `hostapd` + 内置单播 DHCP 实现独立 6 GHz（最高 320 MHz）热点，详见 [系统架构文档](ARCHITECTURE.md)。
 
 ---
 
@@ -391,35 +385,23 @@ done
 
 ---
 
-## 12. 文档体系：以后往哪写
+## 12. 文档体系
 
 ```text
 docs/
-├── README.md            # 文档总入口 + 维护约定
-├── GUIDE.md             # 本文：人读的项目读本
-├── ARCHITECTURE.md      # 架构落地映射与 ADR
-├── CONTRIBUTING.md      # 贡献/提交/质量门禁
-├── PROJECT-STATUS.md    # 接手基线 + 逐版本状态流水
-├── REWRITE_ANALYSIS.md  # 历史技术选型分析（含已过时结论）
-├── notes/               # 须知、术语、能力矩阵、CLI、时间线
-├── design/              # M3 Expressive 设计规范（前端）
-├── logs/                # 长期研究日志（追加式）
-├── tasks/
-│   ├── README.md        # 48 份任务文档的分类索引
-│   ├── briefs/          # 任务书、收束、分析、提案
-│   ├── designs/         # 设计与计划
-│   ├── reports/         # 逐轮实现/实验报告
-│   └── evidence/        # 脱敏机器证据（JSON）
-└── history/             # 已被取代但保留原文的交接材料
+├── README.md                        # 文档总入口 + 维护约定
+├── GUIDE.md                         # 本文：人读的项目读本
+├── ARCHITECTURE.md                  # 架构落地映射与 ADR
+├── CODING-STANDARDS-AND-SECURITY.md # 代码规范与安全红线（S1–S10）
+├── CONTRIBUTING.md                  # 贡献/提交/质量门禁
+├── MAINTAINER-GUIDE.md              # 维护开发者阅读路线
+├── RUST-READING-GUIDE.md            # Rust 核心阅读路线
+├── design/                          # M3 Expressive 设计规范与图标适配
+├── notes/                           # 须知、术语、能力矩阵、CLI、时间线
+└── assets/screenshots/              # README 真机展示截图
 ```
 
-写新文档时：
-
-- **一轮开发/实验 = 一份 REPORT**，放 `tasks/reports/`，文件名带日期；
-- 动手前的设计放 `tasks/designs/`，任务授权/边界放 `tasks/briefs/`；
-- 长期追加的观察放 `logs/`，不要把所有轮次塞进一份报告；
-- 新增/移动文档后更新 [任务索引](tasks/README.md) 和 [文档导航](README.md)；
-- 旧结论不要删，加"已被 X 报告取代"的横幅，保留证据链。
+维护文档时只需同步更新 [文档导航](README.md) 并确保全仓相对链接无断裂。
 
 ---
 
@@ -460,11 +442,11 @@ docs/
 
 ## 15. 我该从哪读起
 
-- **第一次接触**：本文 → [ARCHITECTURE.md](ARCHITECTURE.md) → [项目接手说明](PROJECT-STATUS.md)
-- **作为维护者**：[维护开发者阅读路线](MAINTAINER-GUIDE.md)（4 小时地图 + 1 周上手）
-- **要改代码**：[CONTRIBUTING.md](CONTRIBUTING.md) → `rust/wifi7core/src/` → [任务索引](tasks/README.md) 里对应的设计/报告
+- **第一次接触**：本文 → [ARCHITECTURE.md](ARCHITECTURE.md) → [能力矩阵](notes/CAPABILITY-MATRIX.md)
+- **作为维护者**：[维护开发者阅读路线](MAINTAINER-GUIDE.md)
+- **要改代码**：[CONTRIBUTING.md](CONTRIBUTING.md) → [代码规范与安全红线](CODING-STANDARDS-AND-SECURITY.md) → `rust/wifi7core/src/`
 - **要做前端**：[M3 Expressive 设计规范](design/M3-EXPRESSIVE-SPEC.md) → [项目读本](#4-运行时架构)
-- **刚学 Rust**：[Rust 阅读路线](RUST-READING-GUIDE.md)（5 天从 domain 到 apply）
-- **要碰设备**：[阅读须知](notes/READ-FIRST.md) → 最近一份相关 REPORT → 确认授权与恢复方案
-- **要查历史**：[时间线](notes/TIMELINE.md) → [日志索引](logs/README.md) → [历史材料](history/README.md)
+- **刚学 Rust**：[Rust 阅读路线](RUST-READING-GUIDE.md)
+- **要碰设备**：[阅读须知](notes/READ-FIRST.md) → 确认授权与恢复方案
+- **要查版本演进**：[时间线](notes/TIMELINE.md)
 - **只想用**：[第 6 节构建](#6-构建与安装) + [第 7 节使用](#7-怎么用)

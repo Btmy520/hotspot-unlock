@@ -29,7 +29,12 @@ Kotlin + Jetpack Compose (Material 3 Expressive) Android App + Rust 核心
 [兼容性](#compatibility) ·
 [合规声明](#compliance)
 
+<sub>**简体中文** ｜ English README（后续补充）</sub>
+
 </div>
+
+> [!NOTE]
+> **开发方式说明**：本项目使用 AI Agent 工具辅助开发与重构，所有关键改动均经过人工审查、本地单元测试及真机实测验证。
 
 ---
 
@@ -158,7 +163,7 @@ Kotlin + Jetpack Compose (Material 3 Expressive) Android App + Rust 核心
       <td><strong>多射频双频并发（双 AP）</strong></td>
       <td align="center">Direct Root <code>UID 0</code></td>
       <td align="center"><code>&nbsp;禁&#8288;用&nbsp;</code></td>
-      <td>代码保留在 <code>MULTI_RADIO_FEATURE_ENABLED = false</code> 开关之后，详见 <a href="docs/tasks/reports/REPORT-MULTIBAND-DISABLED-20261128.md">禁用说明</a></td>
+      <td>代码保留在 <code>MULTI_RADIO_FEATURE_ENABLED = false</code> 开关之后，详见 <a href="docs/notes/CAPABILITY-MATRIX.md">能力矩阵</a></td>
     </tr>
     <tr>
       <td><strong>AP MLO / HBS（同 MLD 双链路）</strong></td>
@@ -178,9 +183,9 @@ Kotlin + Jetpack Compose (Material 3 Expressive) Android App + Rust 核心
 | --- | --- | --- |
 | **前端 UI** | Kotlin `2.4.21` · Jetpack Compose `1.13.0` · Material 3 Expressive `1.5.0` | `ComposeMainActivity` 三页界面、Classic / Arc 双风格导航栏、大屏自适应 Rail |
 | **Android 控制 & 兼容层** | OpenJDK `25.0.5`（D8/R8 脱糖至 `minSdk 33`） · Shizuku `13.1.5` | `HotspotBackendController`、Shizuku / Root 会话管理、`NewApi` Lint 检查；保留旧版 `MainActivity.java` 兼容 |
-| **原生核心** | Rust Edition `2024` · `aarch64-unknown-linux-musl` 静态 ELF（`rust-lld`） | 免 NDK、零 bionic 依赖，单文件约 `880 KB`（当前 `879,704 B`），不引入 `tokio` |
+| **原生核心** | Rust Edition `2024` · `aarch64-unknown-linux-musl` 静态 ELF（`rust-lld`） | 免 NDK、零 bionic 依赖，不引入 `tokio` |
 | **系统 API 桥接** | Java（JDK 25 `--release 17`）→ `binderbridge.dex`（`81,148 B`） | 通过 `app_process` 反射调用 `IWifiManager` / `ITetheringConnector` 及配置事务接口 |
-| **底层射频与网络** | `nl80211` / QCA vendor · `tmpfs` bind-mount · 原厂 `hostapd` · 自写单播 DHCP & `iptables` NAT | 全程内存生效不改分区；单播 DHCP 绕过 6 GHz 广播丢包；Root 文件隔离在 `/dev/hu6g_rt` |
+| **底层射频与网络** | `nl80211` / QCA vendor · `tmpfs` bind-mount · 原厂 `hostapd` · 自写单播 DHCP & `iptables` NAT | 内存生效；单播 DHCP 绕过 6 GHz 广播丢包；Root 文件隔离在 `/dev/hu6g_rt` |
 | **构建与测试** | Gradle `9.9.3` · AGP `9.5.3` · `compileSdk 37.1` · R8 | Rust 单测/集成测试 + Gradle 单测 + 19 个宿主机回归脚本 + Python 工具测试 |
 
 ---
@@ -189,29 +194,31 @@ Kotlin + Jetpack Compose (Material 3 Expressive) Android App + Rust 核心
 ## 架构与实现思路
 
 ```text
-ComposeMainActivity (Jetpack Compose 1.13.0 · Material 3 Expressive 1.5.0)
-   ├─ Dashboard (SignalHero 频谱尺) · Profiles (RadioDraftPolicy) · Settings
-   └─ HotspotBackendController ──▶ ShellUtils / ShellSession (Shizuku UID 2000 | Root UID 0)
-                                 └─ RegulatoryUnlockHelper (Root 内存 tmpfs bind-mount)
-          │ CLI / JSON
-wifi7core (Rust Edition 2024 · aarch64-unknown-linux-musl 静态 ELF · 879,704 / 880,000 B)
-   ├─ domain/        Band · Bandwidth · Security · Channel · Profile · 事务协议
-   ├─ orchestrator/  apply · verify · stop · channels · clients · standalone_6g (单播 DHCP)
-   ├─ vendor/        OplusAdapter (ColorOS CSA) · qca_station · GenericQualcommAdapter
-   └─ exec/          ShellExecutor · AdbExecutor · Netlink · hostapd_control · Wiphy
+Android 应用层（Jetpack Compose · Material 3 Expressive）
+   ├─ 界面三页：仪表盘（实时频谱尺 / 客户端速率）· 配置页（参数草稿校验）· 设置页
+   └─ 后台控制层 ──▶ 特权会话管理（Shizuku UID 2000 / Root UID 0）
+                 └─ 监管区与并发绕过辅助（Root 内存 tmpfs 临时挂载）
+          │ 命令行参数 / JSON 状态回传
+Rust 原生核心（wifi7core · ARM64 musl 静态程序 · 约 880 KB）
+   ├─ 领域模型层（domain）        频段 · 频宽 · 加密模式 · 信道表 · 配置校验与事务协议
+   ├─ 业务编排层（orchestrator）  启动下发 · 两次回读核验 · 停止清理 · 信道查询 · 独立 6 GHz 与单播 DHCP
+   ├─ 厂商适配层（vendor）        OPPO/一加 ColorOS 信道修正 · QCA 客户端速率 · 高通通用适配
+   └─ 系统执行层（exec）          本地 Shell · 远程 ADB · Netlink 内核查询 · hostapd 控制 · 无线硬件查询
           │
-          ├─ [2.4 / 5 GHz] ──▶ binderbridge.dex (app_process) ──▶ Android Framework / HAL
-          └─ [6 GHz Root]  ──▶ /vendor/bin/hw/hostapd + 0700 /dev/hu6g_rt + 内置单播 DHCP & NAT
+          ├─ [2.4 / 5 GHz 常规路径] ──▶ 系统接口反射桥（binderbridge.dex）──▶ Android 系统框架 / Wi-Fi HAL
+          └─ [6 GHz Root 独立路径]  ──▶ 原厂 hostapd 进程 + /dev/hu6g_rt 隔离目录 + 内置单播 DHCP & NAT 转发
 ```
 
-### 核心实现点
+### 核心实现思路
 
-1. **内存挂载的独立 6 GHz（320 MHz）热点**
-   运行时自动找当前加载的高通无线模块（`qca_cld3_*` / `wlan`）和 `WCNSS_qcom_cfg.ini`，在内存中用只读 `tmpfs` bind-mount 临时覆盖配置并无参数重载驱动，再直接拉起原厂 `hostapd` 发射 `op_class 137` 320 MHz 热点。不碰系统分区，重启手机就还原。
-2. **用自写单播 DHCP 解决 6 GHz 广播丢包**
-   独立拉起 6 GHz `hostapd` 时，客户端收不到 L2 广播的 DHCP 回包。核心里直接内置了 `wifi7core dhcp-server`（`192.168.60.1/24`），改用单播回复 `DHCPOFFER` / `DHCPACK`，连上就能直接分配 IP 上网，不用手动配静态地址。
-3. **Root 运行目录隔离与启动结果核对**
-   6 GHz 的守护脚本、配置文件和 PID 都放在 `0700 root:root /dev/hu6g_rt` 里，加载的 `.ko` / `.ini` 路径也做了白名单限制；热点启停后会独立回读实际状态，不会只看命令返回 `0` 就当成开启成功。
+1. **双路径分层控制（常规频段走系统接口，6 GHz 走独立进程）**
+   2.4 GHz 和 5 GHz 热点走 Android 系统标准接口（通过轻量级 `binderbridge.dex` 调用隐藏配置接口），免 Root 的 Shizuku 也能直接使用；而国行固件在系统层屏蔽了 6 GHz 热点，因此在拥有 Root 权限时改由底层直接接管驱动配置与原厂 `hostapd` 发射。
+2. **内存挂载的独立 6 GHz（320 MHz）热点**
+   运行时自动查找当前加载的高通无线驱动模块（如 `qca_cld3_*` / `wlan`）与配置文件 `WCNSS_qcom_cfg.ini`，在内存中通过只读 `tmpfs` 挂载临时替换配置并重载驱动，再直接拉起原厂 `hostapd` 开启 320 MHz 热点；不改系统持久分区，关闭热点或重启手机即还原默认。
+3. **内置单播 DHCP 解决 6 GHz 广播丢包**
+   独立拉起 6 GHz `hostapd` 时，连接设备常收不到二层广播的 DHCP 分配包导致连上无网。Rust 核心内置了单播 DHCP 服务（默认 `192.168.60.1/24`），直接以单播方式给客户端下发地址与网关，配合 NAT 转发实现连接即上网、无需手动配置静态 IP。
+4. **Root 运行目录隔离与启动结果核对**
+   6 GHz 相关的守护脚本、配置文件和进程 PID 均隔离在仅 Root 可读写的 `/dev/hu6g_rt`（`0700`）目录中，加载的驱动与配置路径均做白名单限制；热点每次启停后都会独立回读真实频段、信道和频宽，不会只看命令返回 `0` 就误报开启成功。
 
 > 更详细的架构分层、状态流转与跨芯片适配说明见 [系统架构文档（docs/ARCHITECTURE.md）](docs/ARCHITECTURE.md)。
 
@@ -234,7 +241,7 @@ wifi7core (Rust Edition 2024 · aarch64-unknown-linux-musl 静态 ELF · 879,704
 | 独立 6 GHz 热点（最高 320 MHz + 单播 DHCP + NAT） | ❌ | ✅ |
 | 2.4 GHz / 5 GHz / 6 GHz 连接端监管区解锁 / STA+AP 并发绕过 / 客户端实时 PHY | ❌ | ✅ |
 
-<sub>图例：✅ 支持 · ⚠️ 受厂商 HAL 策略影响有条件开启 · ❌ 不支持</sub>
+<sub>✅ 支持 · ⚠️ 受厂商 HAL 策略影响有条件开启 · ❌ 不支持</sub>
 
 ---
 
@@ -286,7 +293,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 <summary><b>展开查看：<code>wifi7core</code> CLI 直接调用示例</b></summary>
 
 ```bash
-# 5 GHz 160 MHz + WPA3 + Wi-Fi 7（Shizuku / ADB UID 2000 或 Root 均可）
+# 5 GHz 160 MHz + WPA3 + Wi-Fi 7（Shizuku / ADB UID 2000 或 Root / UID 0 均可）
 adb shell /data/local/tmp/wifi7core apply --band 5g --width 160 --channel 0 --sec wpa3 --be true
 
 # 独立 6 GHz 320 MHz 热点（仅限 Direct Root UID 0 + 支持 6 GHz 硬件）
@@ -329,17 +336,14 @@ wifi7hotspot/
 | 主题 | 文档入口 |
 | --- | --- |
 | 系统架构、数据流与跨芯片适配 | [系统架构文档](docs/ARCHITECTURE.md) |
-| 2026-11-29 工具链升级与合规整理记录 | [2026-11-29 阶段报告](docs/tasks/reports/REPORT-SESSION-SUMMARY-20261129.md) |
-| 2026-11-28 6 GHz 修复与安全隔离记录 | [2026-11-28 阶段报告](docs/tasks/reports/REPORT-SESSION-SUMMARY-20261128.md) |
-| 多射频双频并发禁用原因 | [多射频禁用说明](docs/tasks/reports/REPORT-MULTIBAND-DISABLED-20261128.md) |
 | 从零看懂本项目 | [项目读本](docs/GUIDE.md) |
 | 各功能实测状态对照 | [能力矩阵](docs/notes/CAPABILITY-MATRIX.md) |
-| 版本记录与接手说明 | [项目接手说明](docs/PROJECT-STATUS.md) · [时间线](docs/notes/TIMELINE.md) |
+| 版本演进记录 | [时间线](docs/notes/TIMELINE.md) |
 | `wifi7core` 命令行参数 | [CLI 参考](docs/notes/CLI.md) |
-| 早期旧文档勘误 | [阅读须知](docs/notes/READ-FIRST.md) |
+| 早期旧结论说明与安全边界 | [阅读须知](docs/notes/READ-FIRST.md) |
 | 代码规范与安全约束 | [代码规范与安全红线](docs/CODING-STANDARDS-AND-SECURITY.md) |
 | 开发与提交说明 | [贡献指南](docs/CONTRIBUTING.md) |
-| 全部文档索引 | [文档导航](docs/README.md) · [任务文档索引](docs/tasks/README.md) |
+| 全部文档索引 | [文档导航](docs/README.md) |
 
 ---
 
@@ -364,7 +368,7 @@ wifi7hotspot/
 <summary><b>3. 为什么双频并发热点和 AP MLO 目前不能用？</b></summary>
 
 - **AP MLO（同 MLD 双链路）**：在 `PHY120` 上实测发现高通驱动里的 `wlan_hdd_cfg80211_add_intf_link` 是空实现，第二条链路无法加入同一个 MLD。
-- **多射频双 AP 并发**：虽然已经做了无网桥 L3 双子网原型，但在客户端稳定握手之前先用开关 `MULTI_RADIO_FEATURE_ENABLED = false` 关掉了，具体见 [多射频禁用说明](docs/tasks/reports/REPORT-MULTIBAND-DISABLED-20261128.md)。
+- **多射频双 AP 并发**：虽然已经做了无网桥 L3 双子网原型，但在客户端稳定握手之前先用开关 `MULTI_RADIO_FEATURE_ENABLED = false` 关掉了，具体状态见 [能力矩阵](docs/notes/CAPABILITY-MATRIX.md)。
 
 </details>
 
@@ -377,8 +381,8 @@ wifi7hotspot/
 > **无线电监管合规声明（Radio Regulatory Notice）**：6 GHz 频段（5925–7125 MHz）及部分 5 GHz DFS 信道在不同国家/地区受无线电管理法规约束；本应用内置合规风险提示与显式确认弹窗，不会静默篡改设备监管配置。**本项目仅供有合法授权地区及个人技术研究使用，使用者自行遵守当地无线电法规。**（*For personal technical research and lawfully authorized jurisdictions only. Users are solely responsible for complying with local radio spectrum regulations.*）
 
 - **不改持久分区**：所有射频与驱动调优均在内存中生效，**不修改系统或 vendor 持久分区**，重启设备后恢复默认状态。
-- **开源协议与第三方依赖**：本项目源码基于 [**MIT License**](LICENSE) 开源；仓库不随源码再分发 Google Android SDK 二进制（如 `android.jar`、`aapt2`、`d8`），相关工具由本机 Android SDK 自动提供。应用图标基于 Android 机器人形象改编，遵循 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) 署名要求。
-- **商标免责声明（Trademark Disclaimer）**：**本项目为独立开源项目，与 OPPO、一加、高通（Qualcomm）及 Wi-Fi Alliance 无官方关联。**文中提及的厂商、产品与标准名称仅用于兼容性说明，其商标权归各自权利人所有。
+- **开源协议与第三方依赖**：本项目源码基于 [**MIT License**](LICENSE) 开源；相关工具由本机 Android SDK 自动提供。应用图标基于 Android 机器人形象改编，遵循 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) 。
+- **商标免责声明（Trademark Disclaimer）**：**本项目为独立开源项目，与 OPPO、OnePlus 、Qualcomm 及 Wi-Fi Alliance 无官方关联。**文中提及的厂商、产品与标准名称仅用于兼容性说明，其商标权归各司所有。
 
 ---
 

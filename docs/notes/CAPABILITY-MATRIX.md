@@ -31,7 +31,7 @@
 | 19 | 语言切换（跟随系统 / 中文 / English） | 任意 | ✅ | 主机 + 真机 | App Settings | 仅切换 App 语言并保留草稿；EN/ZH 各 683 键完全一致 |
 | 20 | 能力查询 / AP 接口快照 / MLO 只读诊断 | 能力非 Root；其余 Root | ⚠️ | L1/L2 | Legacy App / CLI | 只读取证，不改射频、不创建链路 |
 | 21 | Root 配置检查点 / 闲置开关事务 | Direct Root | ✅ / ⚠️ | L2 / 主机 | Legacy App / CLI | 检查点全流程真机通过；事务 keep 14 步真机通过，真实开关/恢复仅主机故障注入证据 |
-| 22 | 多射频双频并发（2.4+5 / 2.4+6 / 5+6 GHz） | Direct Root | ⏸️ 已关闭 | L1（门禁） | 休眠代码 | `RadioDraftPolicy.MULTI_RADIO_FEATURE_ENABLED = false`，UI 隐藏且后端直通单射频，详见 [禁用说明](../tasks/reports/REPORT-MULTIBAND-DISABLED-20261128.md) |
+| 22 | 多射频双频并发（2.4+5 / 2.4+6 / 5+6 GHz） | Direct Root | ⏸️ 已关闭 | L1（门禁） | 休眠代码 | `RadioDraftPolicy.MULTI_RADIO_FEATURE_ENABLED = false`，UI 隐藏且后端直通单射频 |
 | 23 | AP MLO / HBS（同 MLD 双链路聚合） | Direct Root | ❌ 未实现 | L3（已定位阻断） | — | 单链路 MLD 研究已通，第二链路被 QCA `wlan_hdd_cfg80211_add_intf_link` 空实现阻断 |
 | 24 | 原版 1.0.0 共存对照包 | 任意 | ✅ | 安装/启动 | 独立 APK | `tools/legacy-coexist/` 构建器 |
 
@@ -43,10 +43,10 @@
 
 | 能力 | 状态 | 证据级别 | 位置 |
 |---|---|---|---|
-| Root 原生 `hostapd` 单链路 MLD（36/80） | 🕓 已观察到 | L3 | [激活报告](../tasks/reports/REPORT-MLO-ACTIVATION-20261024.md) · [控制报告](../tasks/reports/REPORT-MLO-APP-CONTROL-20261024.md) |
+| Root 原生 `hostapd` 单链路 MLD（36/80） | 🕓 已观察到 | L3 | [系统架构文档](../ARCHITECTURE.md) · `tools/research/phy120-mlo/` |
 | 同 MLD 第二条链路（80+80 / 80+20） | ❌ 失败 | L3 | QCA `add_intf_link` 空实现、复用 vdev2 返回 `-114` / 停 `HT_SCAN` |
 | 独立双 AP（`swlan0` + `swlan1` L3 双子网并发） | ⏸️ 休眠待真机闭环 | L1/L2 | 已切换无网桥 L3 双子网（`192.168.60/61`），暂由 `MULTI_RADIO_FEATURE_ENABLED = false` 关闭 |
-| `enable_sbs` 配置 0→1→0 重载读回 | 🕓 已验证 | L3 | 整模块无参数重载读回；见 [SBS 报告](../tasks/reports/REPORT-SBS-SWITCH-20261024.md) |
+| `enable_sbs` 配置 0→1→0 重载读回 | 🕓 已验证 | L3 | 整模块无参数重载读回；见 `tools/research/phy120-mlo/sbs-switch/` |
 | 客户端 MLO 关联 / 逐链路聚合吞吐 | ❌ 未测 | — | 前置双链路 AP 生命周期尚未闭合 |
 
 ---
