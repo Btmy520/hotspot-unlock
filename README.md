@@ -177,7 +177,7 @@ Kotlin + Jetpack Compose (Material 3 Expressive) Android App + Rust 核心
 | 部分 | 主要技术 | 说明 |
 | --- | --- | --- |
 | **前端 UI** | Kotlin `2.4.21` · Jetpack Compose `1.13.0` · Material 3 Expressive `1.5.0` | `ComposeMainActivity` 三页界面、Classic / Arc 双风格导航栏、大屏自适应 Rail |
-| **Android 控制与兼容层** | OpenJDK `25.0.5`（D8/R8 脱糖至 `minSdk 33`） · Shizuku `13.1.5` | `HotspotBackendController`、Shizuku / Root 会话管理、`NewApi` Lint 检查；保留旧版 `MainActivity.java` 兼容 |
+| **Android 控制 & 兼容层** | OpenJDK `25.0.5`（D8/R8 脱糖至 `minSdk 33`） · Shizuku `13.1.5` | `HotspotBackendController`、Shizuku / Root 会话管理、`NewApi` Lint 检查；保留旧版 `MainActivity.java` 兼容 |
 | **原生核心** | Rust Edition `2024` · `aarch64-unknown-linux-musl` 静态 ELF（`rust-lld`） | 免 NDK、零 bionic 依赖，单文件约 `880 KB`（当前 `879,704 B`），不引入 `tokio` |
 | **系统 API 桥接** | Java（JDK 25 `--release 17`）→ `binderbridge.dex`（`81,148 B`） | 通过 `app_process` 反射调用 `IWifiManager` / `ITetheringConnector` 及配置事务接口 |
 | **底层射频与网络** | `nl80211` / QCA vendor · `tmpfs` bind-mount · 原厂 `hostapd` · 自写单播 DHCP & `iptables` NAT | 全程内存生效不改分区；单播 DHCP 绕过 6 GHz 广播丢包；Root 文件隔离在 `/dev/hu6g_rt` |
@@ -204,9 +204,9 @@ wifi7core (Rust Edition 2024 · aarch64-unknown-linux-musl 静态 ELF · 879,704
           └─ [6 GHz Root]  ──▶ /vendor/bin/hw/hostapd + 0700 /dev/hu6g_rt + 内置单播 DHCP & NAT
 ```
 
-### 几个核心实现点
+### 核心实现点
 
-1. **纯内存挂载的独立 6 GHz（320 MHz）热点**
+1. **内存挂载的独立 6 GHz（320 MHz）热点**
    运行时自动找当前加载的高通无线模块（`qca_cld3_*` / `wlan`）和 `WCNSS_qcom_cfg.ini`，在内存中用只读 `tmpfs` bind-mount 临时覆盖配置并无参数重载驱动，再直接拉起原厂 `hostapd` 发射 `op_class 137` 320 MHz 热点。不碰系统分区，重启手机就还原。
 2. **用自写单播 DHCP 解决 6 GHz 广播丢包**
    独立拉起 6 GHz `hostapd` 时，客户端收不到 L2 广播的 DHCP 回包。核心里直接内置了 `wifi7core dhcp-server`（`192.168.60.1/24`），改用单播回复 `DHCPOFFER` / `DHCPACK`，连上就能直接分配 IP 上网，不用手动配静态地址。
@@ -220,7 +220,10 @@ wifi7core (Rust Edition 2024 · aarch64-unknown-linux-musl 静态 ELF · 879,704
 <a id="compatibility"></a>
 ## 兼容性与权限要求
 
-- **已实测设备**：OPPO Find X7 Ultra Satellite Edition（`PHY120`，Snapdragon 8 Gen 3 / FastConnect 7800 `kiwi_v2`，Android 16 / ColorOS）。
+- **已实测设备**：
+  - OPPO Find X7 Ultra Satellite Edition（`PHY120`，Snapdragon 8 Gen 3 / FastConnect 7800 `kiwi_v2`，Android 16 / ColorOS）
+  - OnePlus Ace 6T
+  - realme GT6 Pro
 - **其他高通芯片与后续计划**：`qcacld-3.0` 模块和 INI 的动态查找逻辑兼容 FastConnect 7900（`peach_v2`）等同系列芯片，但各家固件策略不同，其他 SoC 仍需实机验证；后续计划推进 FastConnect 8800 及联发科（MTK）平台适配。
 - **硬件前提**：主板必须本身带有 **6 GHz 射频前端（FEM / PA / 滤波器）与天线通路**；如果硬件上没有 6 GHz 通路，软件也没法开启发射。
 
