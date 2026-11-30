@@ -87,83 +87,83 @@ Kotlin + Jetpack Compose (Material 3 Expressive) Android App + Rust 原生核心
 <table>
   <thead>
     <tr>
-      <th width="22%" align="left">模块 / 能力</th>
+      <th width="20%" align="left">模块 / 能力</th>
       <th width="16%" align="center">权限要求</th>
-      <th width="14%" align="center">&nbsp;&nbsp;当前状态&nbsp;&nbsp;</th>
-      <th width="48%" align="left">说明</th>
+      <th width="18%" align="center">&nbsp;&nbsp;&nbsp;&nbsp;当&#8288;前&#8288;状&#8288;态&nbsp;&nbsp;&nbsp;&nbsp;</th>
+      <th width="46%" align="left">说明</th>
     </tr>
   </thead>
   <tbody>
     <tr>
       <td><strong>Jetpack Compose MD3E 界面</strong></td>
       <td align="center">任意</td>
-      <td align="center"><code>&nbsp;可用&nbsp;</code></td>
+      <td align="center"><code>&nbsp;可&#8288;用&nbsp;</code></td>
       <td>Material 3 Expressive <code>1.5.0</code> 三页布局（Dashboard / Profiles / Settings）、严格对齐 <code>FloatingToolbarDefaults</code> 的 Classic / Arc 双胶囊导航（27 精选图形 + Shoelace 2D 面积质心旋动）、大屏 Rail、中英双语（683/683 键）</td>
     </tr>
     <tr>
       <td><strong>动态 Root 权限界面收缩</strong></td>
       <td align="center">无 Root / Shizuku</td>
-      <td align="center"><code>&nbsp;可用&nbsp;</code></td>
+      <td align="center"><code>&nbsp;可&#8288;用&nbsp;</code></td>
       <td>无已验证 Root 时，频段胶囊自动收缩为 <strong><code>2.4 / 5 GHz</code></strong>，自动隐藏 6 GHz 监管区解锁、STA+AP 并发绕过与 Wi-Fi 6E 选项，并自动安全回落残留草稿</td>
     </tr>
     <tr>
       <td><strong>2.4 / 5 GHz 热点与 160 MHz</strong></td>
       <td align="center">Shizuku / Root</td>
-      <td align="center"><code>&nbsp;可用&nbsp;</code></td>
+      <td align="center"><code>&nbsp;可&#8288;用&nbsp;</code></td>
       <td>经 <code>binderbridge.dex</code> 提交，启动后连续两次独立采样核对真实频段与频宽，不符即报失败</td>
     </tr>
     <tr>
       <td><strong>5 GHz 显式主信道 + 160 MHz</strong></td>
       <td align="center">Root（推荐）</td>
-      <td align="center"><code>&nbsp;可用&nbsp;</code></td>
+      <td align="center"><code>&nbsp;可&#8288;用&nbsp;</code></td>
       <td>Root 下经 <code>hostapd</code> CSA 修正可保持 160 MHz（36/40/48 已实测）；Shizuku UID 2000 可能被厂商 HAL 覆盖</td>
     </tr>
     <tr>
       <td><strong>独立 6 GHz 热点（最高 320 MHz）</strong></td>
       <td align="center">Direct Root (<code>UID 0</code>)</td>
-      <td align="center"><code>&nbsp;可用&nbsp;</code></td>
+      <td align="center"><code>&nbsp;可&#8288;用&nbsp;</code></td>
       <td>内存 <code>tmpfs</code> 覆盖 <code>WCNSS_qcom_cfg.ini</code> + 原厂 <code>hostapd</code> 直接发射 + 内置原生单播 DHCP（<code>192.168.60.1/24</code>）+ NAT 转发，免刷机重启即还原</td>
     </tr>
     <tr>
       <td><strong>6 GHz 连接端监管区解锁</strong></td>
       <td align="center">Direct Root (<code>UID 0</code>)</td>
-      <td align="center"><code>&nbsp;可用&nbsp;</code></td>
+      <td align="center"><code>&nbsp;可&#8288;用&nbsp;</code></td>
       <td>内存中解锁 Band 4 6 GHz 扫描与连接，支持启动时自动应用与一键恢复默认</td>
     </tr>
     <tr>
       <td><strong>STA+AP 并发限制绕过</strong></td>
       <td align="center">Direct Root (<code>UID 0</code>)</td>
-      <td align="center"><code>&nbsp;实验可用&nbsp;</code></td>
+      <td align="center"><code>&nbsp;实&#8288;验&#8288;可&#8288;用&nbsp;</code></td>
       <td>内存注入 <code>gWlanMccToSccSwitchMode=0</code>、<code>enable_sbs=1</code>、<code>g11dSupportEnabled=0</code>，在 <code>PHY120</code> 上已实测 <code>wlan0</code> + <code>swlan0</code>（6 GHz 320 MHz）并发</td>
     </tr>
     <tr>
       <td><strong>WPA2-PSK / WPA2-WPA3 / WPA3-SAE</strong></td>
       <td align="center">Shizuku / Root</td>
-      <td align="center"><code>&nbsp;可用&nbsp;</code></td>
+      <td align="center"><code>&nbsp;可&#8288;用&nbsp;</code></td>
       <td>严格区分 Android security <code>1 / 2 / 3</code>，6 GHz 强制纯 WPA3-SAE + PMF（<code>ieee80211w=2</code>）</td>
     </tr>
     <tr>
       <td><strong>客户端实时 PHY 采样</strong></td>
       <td align="center">Direct Root (<code>UID 0</code>)</td>
-      <td align="center"><code>&nbsp;可用&nbsp;</code></td>
+      <td align="center"><code>&nbsp;可&#8288;用&nbsp;</code></td>
       <td>经 netlink / QCA 采集客户端实际最近帧速率（非吞吐量）；无客户端时明确显示 2×2 理论估算</td>
     </tr>
     <tr>
       <td><strong>Root 运行时安全隔离</strong></td>
       <td align="center">Direct Root (<code>UID 0</code>)</td>
-      <td align="center"><code>&nbsp;可用&nbsp;</code></td>
+      <td align="center"><code>&nbsp;可&#8288;用&nbsp;</code></td>
       <td>6 GHz 守护脚本与配置隔离至 <code>0700 root:root /dev/hu6g_rt</code>（<code>umask 0077</code>），<code>.ko</code> / <code>.ini</code> 路径实施 <code>dm-verity</code> 白名单校验</td>
     </tr>
     <tr>
       <td><strong>多射频双频并发（双 AP）</strong></td>
       <td align="center">Direct Root (<code>UID 0</code>)</td>
-      <td align="center"><code>&nbsp;禁用&nbsp;</code></td>
+      <td align="center"><code>&nbsp;禁&#8288;用&nbsp;</code></td>
       <td>代码保留在 <code>MULTI_RADIO_FEATURE_ENABLED = false</code> 门禁之后，详见 <a href="docs/tasks/reports/REPORT-MULTIBAND-DISABLED-20261128.md">禁用说明</a></td>
     </tr>
     <tr>
       <td><strong>AP MLO / HBS（同 MLD 双链路）</strong></td>
       <td align="center">Direct Root (<code>UID 0</code>)</td>
-      <td align="center"><code>&nbsp;实验未实现&nbsp;</code></td>
+      <td align="center"><code>&nbsp;实&#8288;验&#8288;未&#8288;实&#8288;现&nbsp;</code></td>
       <td>单链路 MLD 有研究证据，但高通驱动 <code>wlan_hdd_cfg80211_add_intf_link</code> 为空实现阻断第二条链路</td>
     </tr>
   </tbody>
