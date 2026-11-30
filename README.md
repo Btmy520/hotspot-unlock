@@ -24,7 +24,7 @@ Kotlin + Jetpack Compose (Material 3 Expressive) Android App + Rust 核心
 </p>
 
 [快速上手](#quick-start) ·
-[能力与限制](#features) ·
+[功能&限制](#features) ·
 [架构说明](#architecture) ·
 [兼容性](#compatibility) ·
 [合规声明](#compliance)
@@ -45,7 +45,7 @@ Kotlin + Jetpack Compose (Material 3 Expressive) Android App + Rust 核心
 | --- | --- |
 | 1. [实现背景](#background) | 开发初衷与技术栈变化 |
 | 2. [界面预览](#screenshots) | 真机运行截图 |
-| 3. [核心能力与限制](#features) | 支持的功能、权限要求与当前限制 |
+| 3. [核心功能与限制](#features) | 支持的功能、权限要求与当前限制 |
 | 4. [技术栈](#tech-stack) | UI、核心引擎、桥接与构建工具 |
 | 5. [架构与实现思路](#architecture) | 整体调用链与几个关键实现 |
 | 6. [兼容性与权限要求](#compatibility) | 已测机型、后续适配计划及 Shizuku / Root 对照 |
@@ -81,18 +81,18 @@ Kotlin + Jetpack Compose (Material 3 Expressive) Android App + Rust 核心
 ---
 
 <a id="features"></a>
-## 核心能力与限制
+## 核心功能与限制
 
 > [!IMPORTANT]
-> **能力 & 限制说明**
+> **功能 & 限制说明**
 > 2.4 / 5 GHz（最高 160 MHz）、三种加密模式、Root 独立 6 GHz（最高 320 MHz + 内置单播 DHCP）、Root STA+AP 并发绕过、无 Root 自动收起界面及 Root 运行目录隔离，都已在 `PHY120` 上实测可用；
 > **多射频双频并发（2.4+5 / 2.4+6 / 5+6 GHz）目前处于禁用（disabled）状态，AP MLO / HBS 双链路聚合未实现。**
-> 详细测试记录见 [能力矩阵](docs/notes/CAPABILITY-MATRIX.md)，早期文档勘误见 [阅读须知](docs/notes/READ-FIRST.md)。
+> 详细测试记录见 [功能矩阵](docs/notes/CAPABILITY-MATRIX.md)，早期文档勘误见 [阅读须知](docs/notes/READ-FIRST.md)。
 
 <table>
   <thead>
     <tr>
-      <th width="20%" align="left">模块 / 能力</th>
+      <th width="20%" align="left">模块 / 功能</th>
       <th width="16%" align="center">权限要求</th>
       <th width="18%" align="center">&nbsp;&nbsp;&nbsp;&nbsp;当&#8288;前&#8288;状&#8288;态&nbsp;&nbsp;&nbsp;&nbsp;</th>
       <th width="46%" align="left">说明</th>
@@ -163,7 +163,7 @@ Kotlin + Jetpack Compose (Material 3 Expressive) Android App + Rust 核心
       <td><strong>多射频双频并发（双 AP）</strong></td>
       <td align="center">Direct Root <code>UID 0</code></td>
       <td align="center"><code>&nbsp;禁&#8288;用&nbsp;</code></td>
-      <td>代码保留在 <code>MULTI_RADIO_FEATURE_ENABLED = false</code> 开关之后，详见 <a href="docs/notes/CAPABILITY-MATRIX.md">能力矩阵</a></td>
+      <td>代码保留在 <code>MULTI_RADIO_FEATURE_ENABLED = false</code> 开关之后，详见 <a href="docs/notes/CAPABILITY-MATRIX.md">功能矩阵</a></td>
     </tr>
     <tr>
       <td><strong>AP MLO / HBS（同 MLD 双链路）</strong></td>
@@ -234,7 +234,7 @@ Rust 原生核心（wifi7core · ARM64 musl 静态程序 · 约 880 KB）
 - **其他高通芯片与后续计划**：`qcacld-3.0` 模块和 INI 的动态查找逻辑兼容 FastConnect 7900（`peach_v2`）等同系列芯片，但各家固件策略不同，其他 SoC 仍需实机验证；后续计划推进 FastConnect 8800 及联发科（MTK）平台，谷歌猎户座适配。
 - **硬件前提**：主板必须本身带有 **6 GHz 射频前端（FEM / PA / 滤波器）与天线通路**；如果硬件上没有 6 GHz 通路，软件也没法开启发射。
 
-| 能力范围 | Shizuku `UID 2000` | Direct Root `UID 0` |
+| 功能范围 | Shizuku `UID 2000` | Direct Root `UID 0` |
 | --- | :---: | :---: |
 | 2.4 GHz / 5 GHz 热点启停、160 MHz 请求、三安全模式、SSID 隐藏 | ✅ | ✅ |
 | 5 GHz 显式主信道 `hostapd` CSA 纠偏 | ⚠️ | ✅ |
@@ -337,7 +337,7 @@ wifi7hotspot/
 | --- | --- |
 | 系统架构、数据流与跨芯片适配 | [系统架构文档](docs/ARCHITECTURE.md) |
 | 从零看懂本项目 | [项目读本](docs/GUIDE.md) |
-| 各功能实测状态对照 | [能力矩阵](docs/notes/CAPABILITY-MATRIX.md) |
+| 各功能实测状态对照 | [功能矩阵](docs/notes/CAPABILITY-MATRIX.md) |
 | 版本演进记录 | [时间线](docs/notes/TIMELINE.md) |
 | `wifi7core` 命令行参数 | [CLI 参考](docs/notes/CLI.md) |
 | 早期旧结论说明与安全边界 | [阅读须知](docs/notes/READ-FIRST.md) |
@@ -351,7 +351,7 @@ wifi7hotspot/
 ## 常见问题
 
 <details>
-<summary><b>1. 会修改系统分区或影响手机 OTA 吗？</b></summary>
+<summary><b>1. 会修改系统分区或影响手机 OTA 更新吗？</b></summary>
 
 不会。驱动参数和 `WCNSS_qcom_cfg.ini` 覆盖都在内存中用 `tmpfs` bind-mount 完成，**不改动 `/vendor`、`/odm`、`/persist` 等持久分区**；关掉热点或重启手机就恢复原厂状态。
 
