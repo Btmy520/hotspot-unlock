@@ -63,18 +63,15 @@ Kotlin + Jetpack Compose (Material 3 Expressive) Android App + Rust 原生核心
 <a id="screenshots"></a>
 ## 界面预览
 
-> [!NOTE]
-> 后续补入 `PHY120` 实机截图后，可将图片放入 `docs/assets/screenshots/` 并取消下方表格注释，展示 Dashboard（`SignalHero` 频谱尺）、Profiles、Settings 与 Arc 27 图形质心旋动胶囊效果。
-
-<!--
 <div align="center">
 
-| Dashboard · 频谱尺与实测 PHY | Profiles · 射频参数配置 | Settings · 权限与监管区 |
+| Dashboard · 运行态与 Arc 轨道导航 | Dashboard · 待机态与经典胶囊导航 | Profiles · 射频参数与加密配置 |
 | :---: | :---: | :---: |
-| <img src="docs/assets/screenshots/dashboard.png" width="240" alt="Dashboard" /> | <img src="docs/assets/screenshots/profiles.png" width="240" alt="Profiles" /> | <img src="docs/assets/screenshots/settings.png" width="240" alt="Settings" /> |
+| <img src="docs/assets/screenshots/dashboard-running-arc.jpg" width="240" alt="Dashboard running with Arc Dock" /> | <img src="docs/assets/screenshots/dashboard-idle-classic.jpg" width="240" alt="Dashboard idle with Classic Capsule Dock" /> | <img src="docs/assets/screenshots/profiles.jpg" width="240" alt="Profiles radio parameters" /> |
 
 </div>
--->
+
+<sub>实机截图采集自 OPPO Find X7 Ultra Satellite Edition（`PHY120` · Android 16 / ColorOS · Material 3 Expressive 深色主题）</sub>
 
 ---
 
