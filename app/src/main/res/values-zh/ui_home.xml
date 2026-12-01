@@ -127,4 +127,17 @@
     <string name="ui_profiles_width_clamped_multiband">%1$s 高频双发共享 320 MHz 基带池（单链最高 %3$d MHz），已从 %2$d MHz 调整为 %3$d MHz。</string>
     <string name="ui_profiles_phy_rate_dual_estimate">%1$s · %2$s（%3$d + %4$d MHz）· 双频并发总速率 %5$d Mbps（2×2 MIMO 理论值）</string>
     <string name="ui_wifi_gen_7_summary_no_root">2.4 / 5 GHz · 最高 160 MHz · 2882 Mbps</string>
+    <string name="ui_console_copy">复制</string>
+    <string name="ui_console_expand">放大</string>
+    <string name="ui_console_refresh">探测</string>
+    <string name="ui_console_close">关闭</string>
+    <string name="ui_console_collapse">收起终端控制台</string>
+    <string name="ui_console_show">展开终端控制台</string>
+    <string name="ui_console_copied">已复制脱敏终端日志到剪贴板</string>
+    <string name="ui_console_empty">暂无终端日志输出。</string>
+    <string name="ui_console_lines_count">%1$d 行</string>
+    <string name="ui_console_redacted_hint">敏感凭据已自动脱敏</string>
+    <string name="ui_console_preview_sample_1">[Ready] 预览控制台 — 真机运行时的特权指令与内核回显将实时输出于此</string>
+    <string name="ui_console_preview_sample_2">$ /data/local/tmp/wifi7core status --json</string>
+    <string name="ui_console_preview_sample_3">[OK] 实测 5 GHz · 信道 36 · 160 MHz · WPA3-SAE（预览样本）</string>
 </resources>

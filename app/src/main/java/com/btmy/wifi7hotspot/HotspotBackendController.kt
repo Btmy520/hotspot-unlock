@@ -1,6 +1,9 @@
 package com.btmy.wifi7hotspot
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.IBinder
@@ -66,6 +69,13 @@ internal class HotspotBackendController(private val activity: Activity) {
         private set
     var snackbarVersion by mutableIntStateOf(0)
         private set
+    var terminalLogs by mutableStateOf<List<TerminalLogEntry>>(emptyList())
+        private set
+
+    private val terminalLogBuffer = TerminalLogBuffer()
+    private var lastLoggedPrivilegeSignature: String? = null
+    private var lastLoggedStatusSignature: String? = null
+    private var lastLoggedStatusError: String? = null
 
     private var selectedPeer by mutableStateOf<HotspotCardState.Peer?>(null)
     private var operationInProgress by mutableStateOf(false)
@@ -175,6 +185,9 @@ internal class HotspotBackendController(private val activity: Activity) {
      * 中文：注册 Shizuku 监听并恢复首选特权通道。
      */
     fun onCreate() {
+        if (terminalLogs.isEmpty()) {
+            appendTerminalLog(activity.getString(R.string.console_ready).trim(), TerminalLogLevel.SUCCESS)
+        }
         Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
         Shizuku.addBinderDeadListener(binderDeadListener)
         Shizuku.addRequestPermissionResultListener(permissionResultListener)
@@ -275,6 +288,13 @@ internal class HotspotBackendController(private val activity: Activity) {
         bypassStaApConcurrency = enabled
         RadioDraftStore.saveBypassStaApConcurrency(activity, enabled)
         concurrencyBypassBusy = true
+        appendTerminalLog(
+            TerminalLogBuffer.formatCommandLine(
+                command = "",
+                displayLabel = "[root] sta+ap concurrency bypass=${if (enabled) "on" else "off"}",
+            ),
+            TerminalLogLevel.COMMAND,
+        )
         val output = StringBuilder()
         ShellUtils.runCommand(
             RegulatoryUnlockHelper.buildSetConcurrencyBypassCommand(enabled),
@@ -282,11 +302,19 @@ internal class HotspotBackendController(private val activity: Activity) {
             object : ShellUtils.OutputCallback {
                 override fun onLine(line: String) {
                     if (output.length < 8192) output.append(line).append('\n')
+                    if (!activity.isDestroyed) appendTerminalLog(line)
                 }
 
                 override fun onFinished(exitCode: Int) {
                     concurrencyBypassBusy = false
                     if (activity.isDestroyed) return
+                    appendTerminalLog(
+                        activity.getString(
+                            if (exitCode == 0) R.string.log_cmd_finished else R.string.log_cmd_exit_failed,
+                            exitCode,
+                        ),
+                        if (exitCode == 0) TerminalLogLevel.SUCCESS else TerminalLogLevel.ERROR,
+                    )
                     val parsed = RegulatoryUnlockHelper.parseOutput(output.toString())
                     if (exitCode == 0 && parsed != null) {
                         regulatoryState = parsed
@@ -308,7 +336,9 @@ internal class HotspotBackendController(private val activity: Activity) {
                 override fun onError(error: Throwable) {
                     concurrencyBypassBusy = false
                     if (activity.isDestroyed) return
-                    postFeedback(LanguageSettings.errorMessage(activity, error))
+                    val msg = LanguageSettings.errorMessage(activity, error)
+                    appendTerminalLog(activity.getString(R.string.log_cmd_failed, msg), TerminalLogLevel.ERROR)
+                    postFeedback(msg)
                 }
             },
         )
@@ -343,6 +373,13 @@ internal class HotspotBackendController(private val activity: Activity) {
         if (regdomOpInProgress || isBusy()) return
         regdomOpInProgress = true
         regulatoryState = (regulatoryState ?: RegulatoryDomainState(null, 0, false)).copy(busy = true)
+        appendTerminalLog(
+            TerminalLogBuffer.formatCommandLine(
+                command = "",
+                displayLabel = "[root] 6 GHz regdom unlock (US)",
+            ),
+            TerminalLogLevel.COMMAND,
+        )
         val output = StringBuilder()
         ShellUtils.runCommand(
             RegulatoryUnlockHelper.buildUnlockClientCommand(),
@@ -350,11 +387,19 @@ internal class HotspotBackendController(private val activity: Activity) {
             object : ShellUtils.OutputCallback {
                 override fun onLine(line: String) {
                     if (output.length < 8192) output.append(line).append('\n')
+                    if (!activity.isDestroyed) appendTerminalLog(line)
                 }
 
                 override fun onFinished(exitCode: Int) {
                     regdomOpInProgress = false
                     if (activity.isDestroyed) return
+                    appendTerminalLog(
+                        activity.getString(
+                            if (exitCode == 0) R.string.log_cmd_finished else R.string.log_cmd_exit_failed,
+                            exitCode,
+                        ),
+                        if (exitCode == 0) TerminalLogLevel.SUCCESS else TerminalLogLevel.ERROR,
+                    )
                     val parsed = RegulatoryUnlockHelper.parseOutput(output.toString())
                     if (exitCode == 0 && parsed != null) {
                         regulatoryState = parsed
@@ -382,8 +427,10 @@ internal class HotspotBackendController(private val activity: Activity) {
                     regdomOpInProgress = false
                     if (activity.isDestroyed) return
                     regulatoryState = regulatoryState?.copy(busy = false)
+                    val msg = LanguageSettings.errorMessage(activity, error)
+                    appendTerminalLog(activity.getString(R.string.log_cmd_failed, msg), TerminalLogLevel.ERROR)
                     if (!silent) {
-                        postFeedback(LanguageSettings.errorMessage(activity, error))
+                        postFeedback(msg)
                     }
                 }
             },
@@ -404,17 +451,32 @@ internal class HotspotBackendController(private val activity: Activity) {
         if (regdomOpInProgress || isBusy()) return
         regdomOpInProgress = true
         regulatoryState = (regulatoryState ?: RegulatoryDomainState(null, 0, false)).copy(busy = true)
+        appendTerminalLog(
+            TerminalLogBuffer.formatCommandLine(
+                command = "",
+                displayLabel = "[root] restore default Wi-Fi regdom",
+            ),
+            TerminalLogLevel.COMMAND,
+        )
         val output = StringBuilder()
         ShellUtils.runCommand(
             RegulatoryUnlockHelper.buildRestoreDefaultCommand(),
             object : ShellUtils.OutputCallback {
                 override fun onLine(line: String) {
                     if (output.length < 4096) output.append(line).append('\n')
+                    if (!activity.isDestroyed) appendTerminalLog(line)
                 }
 
                 override fun onFinished(exitCode: Int) {
                     regdomOpInProgress = false
                     if (activity.isDestroyed) return
+                    appendTerminalLog(
+                        activity.getString(
+                            if (exitCode == 0) R.string.log_cmd_finished else R.string.log_cmd_exit_failed,
+                            exitCode,
+                        ),
+                        if (exitCode == 0) TerminalLogLevel.SUCCESS else TerminalLogLevel.ERROR,
+                    )
                     val parsed = RegulatoryUnlockHelper.parseOutput(output.toString())
                     if (exitCode == 0 && parsed != null) {
                         regulatoryState = parsed
@@ -437,7 +499,9 @@ internal class HotspotBackendController(private val activity: Activity) {
                     regdomOpInProgress = false
                     if (activity.isDestroyed) return
                     regulatoryState = regulatoryState?.copy(busy = false)
-                    postFeedback(LanguageSettings.errorMessage(activity, error))
+                    val msg = LanguageSettings.errorMessage(activity, error)
+                    appendTerminalLog(activity.getString(R.string.log_cmd_failed, msg), TerminalLogLevel.ERROR)
+                    postFeedback(msg)
                 }
             },
         )
@@ -486,6 +550,44 @@ internal class HotspotBackendController(private val activity: Activity) {
     }
 
     /**
+     * Clears the terminal log buffer and seeds the localized ready notice.
+     * 中文：清空实时内核控制台日志并写入一条就绪提示行。
+     */
+    fun clearTerminalLogs() {
+        lastLoggedStatusSignature = null
+        lastLoggedStatusError = null
+        terminalLogs = terminalLogBuffer.clear(activity.getString(R.string.console_cleared).trim())
+    }
+
+    /**
+     * Copies the `[S8]`-redacted terminal log transcript to the system clipboard and posts feedback.
+     * 中文：将经过 `[S8]` 凭据脱敏的终端日志全文复制到系统剪贴板并弹出反馈提示。
+     */
+    fun copyTerminalLogs() {
+        val text = TerminalLogBuffer.exportPlainText(terminalLogs)
+        val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText("Hotspot Unlock Console", text))
+        postFeedback(activity.getString(R.string.ui_console_copied))
+    }
+
+    /**
+     * Triggers an explicit status probe (or privilege refresh) whose command and readback are logged
+     * directly to the Real-time Kernel Console.
+     * 中文：手动触发一次实时状态探测（或权限刷新），并将执行指令与实测回显输出到终端控制台。
+     */
+    fun refreshStatusWithLog() {
+        if (activity.isDestroyed || isBusy()) return
+        val current = ShellUtils.getPrivilegeState()
+        applyPrivilegeState(current)
+        if (!current.isReady) {
+            appendTerminalLog(activity.getString(R.string.warn_privilege_required), TerminalLogLevel.WARN)
+            refreshPrivilege()
+            return
+        }
+        queryStatus(verbose = true)
+    }
+
+    /**
      * Handles the primary Start/Stop hotspot action, gating privilege and Root before invoking `wifi7core`.
      * 中文：处理主启停按钮操作：热点运行中则执行停止，否则校验权限与 Root 门禁后保存草稿并下发 `apply`。
      */
@@ -493,7 +595,9 @@ internal class HotspotBackendController(private val activity: Activity) {
         val currentPrivilege = ShellUtils.getPrivilegeState()
         applyPrivilegeState(currentPrivilege)
         if (!currentPrivilege.isReady) {
-            postFeedback(activity.getString(R.string.warn_privilege_required))
+            val warn = activity.getString(R.string.warn_privilege_required)
+            appendTerminalLog(warn, TerminalLogLevel.WARN)
+            postFeedback(warn)
             return
         }
         if (isBusy()) return
@@ -510,6 +614,7 @@ internal class HotspotBackendController(private val activity: Activity) {
                     baseStop
                 },
                 kind = ControlOperationState.Kind.STOP,
+                commandDisplayLabel = baseStop,
             )
             return
         }
@@ -524,12 +629,19 @@ internal class HotspotBackendController(private val activity: Activity) {
         inFlightApplyDraft = draft
         lastFailedApplyDraft = null
         val lang = if ("zh" == activity.resources.configuration.locales[0].language) "zh" else "en"
+        val rawApply = draft.buildApplyCommand(lang)
         val command = wrapApplyWithConcurrencyBypass(
-            command = draft.buildApplyCommand(lang),
+            command = rawApply,
             draft = draft,
             privilege = currentPrivilege,
         )
-        ensureDeployedAndRun(command = command, kind = ControlOperationState.Kind.APPLY)
+        appendTerminalLog(activity.getString(R.string.log_apply_rf, formatDraftSummary(draft)), TerminalLogLevel.INFO)
+        val displayCmd = if (command != rawApply) "[bypass-sta-ap] $rawApply" else rawApply
+        ensureDeployedAndRun(
+            command = command,
+            kind = ControlOperationState.Kind.APPLY,
+            commandDisplayLabel = displayCmd,
+        )
     }
 
     /**
@@ -542,7 +654,9 @@ internal class HotspotBackendController(private val activity: Activity) {
         val currentPrivilege = ShellUtils.getPrivilegeState()
         applyPrivilegeState(currentPrivilege)
         if (!currentPrivilege.isReady) {
-            postFeedback(activity.getString(R.string.ui_config_saved_need_privilege))
+            val warn = activity.getString(R.string.ui_config_saved_need_privilege)
+            appendTerminalLog(warn, TerminalLogLevel.WARN)
+            postFeedback(warn)
             return
         }
         if (isBusy()) return
@@ -561,18 +675,26 @@ internal class HotspotBackendController(private val activity: Activity) {
         } else {
             baseStop
         }
+        val rawRestart = draft.buildRestartRadioCommand(
+            languageCode = lang,
+            currentlyRunning = wasRunning,
+            currentBand = runtimeStatus?.band,
+            stopCommand = stopCmd,
+            currentMultiBandMode = runtimeStatus?.multiBandMode ?: MultiBandMode.SINGLE,
+        )
         val command = wrapApplyWithConcurrencyBypass(
-            command = draft.buildRestartRadioCommand(
-                languageCode = lang,
-                currentlyRunning = wasRunning,
-                currentBand = runtimeStatus?.band,
-                stopCommand = stopCmd,
-                currentMultiBandMode = runtimeStatus?.multiBandMode ?: MultiBandMode.SINGLE,
-            ),
+            command = rawRestart,
             draft = draft,
             privilege = currentPrivilege,
         )
-        ensureDeployedAndRun(command = command, kind = ControlOperationState.Kind.APPLY)
+        appendTerminalLog(activity.getString(R.string.log_apply_rf, formatDraftSummary(draft)), TerminalLogLevel.INFO)
+        val rawApply = draft.buildApplyCommand(lang)
+        val displayCmd = if (command != rawRestart) "[bypass-sta-ap] $rawApply" else rawRestart
+        ensureDeployedAndRun(
+            command = command,
+            kind = ControlOperationState.Kind.APPLY,
+            commandDisplayLabel = displayCmd,
+        )
     }
 
     /**
@@ -586,7 +708,9 @@ internal class HotspotBackendController(private val activity: Activity) {
         val currentPrivilege = ShellUtils.getPrivilegeState()
         applyPrivilegeState(currentPrivilege)
         if (!currentPrivilege.isReady) {
-            postFeedback(activity.getString(R.string.warn_privilege_required))
+            val warn = activity.getString(R.string.warn_privilege_required)
+            appendTerminalLog(warn, TerminalLogLevel.WARN)
+            postFeedback(warn)
             return
         }
         if (isBusy()) return
@@ -612,7 +736,12 @@ internal class HotspotBackendController(private val activity: Activity) {
             stopCommand = stopCmd,
             currentMultiBandMode = runtimeStatus?.multiBandMode ?: MultiBandMode.SINGLE,
         )
-        ensureDeployedAndRun(command = command, kind = ControlOperationState.Kind.APPLY)
+        appendTerminalLog(activity.getString(R.string.log_apply_rf, formatDraftSummary(draft)), TerminalLogLevel.INFO)
+        ensureDeployedAndRun(
+            command = command,
+            kind = ControlOperationState.Kind.APPLY,
+            commandDisplayLabel = "[disable-wifi-retry] ${draft.buildApplyCommand(lang)}",
+        )
     }
 
     /**
@@ -635,12 +764,15 @@ internal class HotspotBackendController(private val activity: Activity) {
         controlClockMs = now
         invalidateRuntimeSnapshot()
         clearClientTelemetry(HotspotCardState.Status.EXPIRED)
+        appendTerminalLog("[*] ${activity.getString(R.string.ui_control_cancelling)}", TerminalLogLevel.WARN)
         ShellUtils.cancelActiveAndReconnect { reconnected ->
             if (activity.isDestroyed) return@cancelActiveAndReconnect
             cancellingStartup = false
             applyPrivilegeState(reconnected)
             if (!reconnected.isReady) {
-                postFeedback(activity.getString(R.string.ui_control_cancelled_disconnected))
+                val msg = activity.getString(R.string.ui_control_cancelled_disconnected)
+                appendTerminalLog("[!] $msg", TerminalLogLevel.ERROR)
+                postFeedback(msg)
                 return@cancelActiveAndReconnect
             }
             val baseStop = LanguageSettings.coreCommand(activity, "stop")
@@ -651,7 +783,11 @@ internal class HotspotBackendController(private val activity: Activity) {
             }
             val cancelAndStop = "pkill -TERM -f '/data/local/tmp/wifi7core apply' 2>/dev/null || true; " +
                 "pkill -TERM -f 'binderbridge\\.Main.*apply' 2>/dev/null || true; $stopCmd"
-            ensureDeployedAndRun(command = cancelAndStop, kind = ControlOperationState.Kind.STOP)
+            ensureDeployedAndRun(
+                command = cancelAndStop,
+                kind = ControlOperationState.Kind.STOP,
+                commandDisplayLabel = "[cancel] $baseStop",
+            )
         }
     }
 
@@ -706,6 +842,7 @@ internal class HotspotBackendController(private val activity: Activity) {
             concurrencyBypassBusy = concurrencyBypassBusy,
             snackbarMessage = snackbarMessage,
             snackbarVersion = snackbarVersion,
+            terminalLogs = terminalLogs,
             onToggleHotspot = ::onPrimaryHotspotAction,
             onCancelStartup = ::cancelStartupAndStop,
             onSaveOnly = ::saveDraftOnly,
@@ -720,6 +857,9 @@ internal class HotspotBackendController(private val activity: Activity) {
             onDismissSixGhzDialog = ::dismissSixGhzDialog,
             onDraftChanged = ::onDraftChanged,
             onConsumeSnackbar = ::consumeSnackbar,
+            onClearTerminalLogs = ::clearTerminalLogs,
+            onCopyTerminalLogs = ::copyTerminalLogs,
+            onRefreshTerminalStatus = ::refreshStatusWithLog,
         )
     }
 
@@ -976,6 +1116,7 @@ internal class HotspotBackendController(private val activity: Activity) {
         CONTROL.observeIdentity(state)
         syncControlSnapshot()
         privilegeState = state
+        logPrivilegeChangeIfNeeded(state)
         if (displayedPrivilege !== state) {
             displayedPrivilege = state
             channelQueryGeneration++
@@ -1024,7 +1165,11 @@ internal class HotspotBackendController(private val activity: Activity) {
         }
     }
 
-    private fun ensureDeployedAndRun(command: String, kind: ControlOperationState.Kind) {
+    private fun ensureDeployedAndRun(
+        command: String,
+        kind: ControlOperationState.Kind,
+        commandDisplayLabel: String? = null,
+    ) {
         val expected = ShellUtils.getPrivilegeState()
         applyPrivilegeState(expected)
         if (!expected.isReady || isBusy()) return
@@ -1037,11 +1182,16 @@ internal class HotspotBackendController(private val activity: Activity) {
         clearClientTelemetry(HotspotCardState.Status.EXPIRED)
         invalidateRuntimeSnapshot()
         if (isDeployed) {
-            runControlCommand(command, kind, request)
+            runControlCommand(command, kind, request, commandDisplayLabel)
             return
         }
+        appendTerminalLog(activity.getString(R.string.log_deploying), TerminalLogLevel.INFO)
         ShellUtils.ensureAssets(activity, object : ShellUtils.OutputCallback {
-            override fun onLine(line: String) = Unit
+            override fun onLine(line: String) {
+                if (!activity.isDestroyed && CONTROL.owns(request)) {
+                    appendTerminalLog(line)
+                }
+            }
             override fun onFinished(exitCode: Int) {
                 if (!CONTROL.owns(request)) return
                 val prepared = CONTROL.prepared(
@@ -1053,6 +1203,12 @@ internal class HotspotBackendController(private val activity: Activity) {
                 )
                 syncControlSnapshot()
                 if (!prepared) {
+                    if (!activity.isDestroyed) {
+                        appendTerminalLog(
+                            activity.getString(R.string.log_deploy_incomplete),
+                            TerminalLogLevel.ERROR,
+                        )
+                    }
                     inFlightApplyDraft = null
                     finishControlUi(refreshAfter = false)
                     return
@@ -1062,7 +1218,7 @@ internal class HotspotBackendController(private val activity: Activity) {
                     deployedForBackend = expected.backend
                 }
                 ensureWatchdogRunning(expected)
-                runControlCommand(command, kind, request)
+                runControlCommand(command, kind, request, commandDisplayLabel)
             }
 
             override fun onError(error: Throwable) {
@@ -1078,13 +1234,28 @@ internal class HotspotBackendController(private val activity: Activity) {
                 if (!activity.isDestroyed) {
                     isDeployed = false
                     deployedForBackend = null
+                    appendTerminalLog(
+                        activity.getString(R.string.log_deploy_error, LanguageSettings.errorMessage(activity, error)),
+                        TerminalLogLevel.ERROR,
+                    )
                 }
                 finishControlUi(refreshAfter = false)
             }
         })
     }
 
-    private fun runControlCommand(command: String, kind: ControlOperationState.Kind, request: Long) {
+    private fun runControlCommand(
+        command: String,
+        kind: ControlOperationState.Kind,
+        request: Long,
+        commandDisplayLabel: String? = null,
+    ) {
+        if (!activity.isDestroyed) {
+            appendTerminalLog(
+                TerminalLogBuffer.formatCommandLine(command, commandDisplayLabel),
+                TerminalLogLevel.COMMAND,
+            )
+        }
         val timeout = if (kind == ControlOperationState.Kind.APPLY) {
             ShellUtils.HOTSPOT_APPLY_TIMEOUT_MS
         } else {
@@ -1093,6 +1264,7 @@ internal class HotspotBackendController(private val activity: Activity) {
         ShellUtils.runCommand(command, timeout, object : ShellUtils.OutputCallback {
             override fun onLine(line: String) {
                 if (!CONTROL.owns(request) || activity.isDestroyed) return
+                appendTerminalLog(line)
                 val preferChinese = "zh" == activity.resources.configuration.locales[0].language
                 val cleaned = sanitizeControlOutputLine(line, preferChinese = preferChinese) ?: return
                 if (line.trimStart().startsWith("[!]")) {
@@ -1110,6 +1282,15 @@ internal class HotspotBackendController(private val activity: Activity) {
                     )
                 ) return
                 syncControlSnapshot()
+                if (!activity.isDestroyed) {
+                    appendTerminalLog(
+                        activity.getString(
+                            if (exitCode == 0) R.string.log_cmd_finished else R.string.log_cmd_exit_failed,
+                            exitCode,
+                        ),
+                        if (exitCode == 0) TerminalLogLevel.SUCCESS else TerminalLogLevel.ERROR,
+                    )
+                }
                 if (kind == ControlOperationState.Kind.APPLY) {
                     lastFailedApplyDraft = if (exitCode != 0) inFlightApplyDraft else null
                 } else {
@@ -1132,7 +1313,11 @@ internal class HotspotBackendController(private val activity: Activity) {
                 ) return
                 syncControlSnapshot()
                 inFlightApplyDraft = null
-                postFeedback(LanguageSettings.errorMessage(activity, error))
+                val msg = LanguageSettings.errorMessage(activity, error)
+                if (!activity.isDestroyed) {
+                    appendTerminalLog(activity.getString(R.string.log_cmd_failed, msg), TerminalLogLevel.ERROR)
+                }
+                postFeedback(msg)
                 finishControlUi(refreshAfter = false)
             }
         })
@@ -1175,22 +1360,29 @@ internal class HotspotBackendController(private val activity: Activity) {
                 override fun onFinished(exitCode: Int) {
                     if (activity.isDestroyed || ShellUtils.getPrivilegeState() !== expected) return
                     isWatchdogStarted = exitCode == 0 && reportedRunning
+                    if (isWatchdogStarted) {
+                        appendTerminalLog(activity.getString(R.string.log_watchdog_active), TerminalLogLevel.SUCCESS)
+                    }
                 }
 
                 override fun onError(error: Throwable) {
                     if (activity.isDestroyed || ShellUtils.getPrivilegeState() !== expected) return
                     isWatchdogStarted = false
+                    appendTerminalLog(
+                        activity.getString(R.string.log_cmd_failed, LanguageSettings.errorMessage(activity, error)),
+                        TerminalLogLevel.WARN,
+                    )
                 }
             },
         )
     }
 
-    private fun queryStatus() {
+    private fun queryStatus(verbose: Boolean = false) {
         if (activity.isDestroyed || !isForeground || isBusy() || statusQueryInProgress || assetCheckInProgress) return
         val expected = ShellUtils.getPrivilegeState()
         applyPrivilegeState(expected)
         if (!expected.isReady) return
-        if (!isDeployed && autoDeployAttemptedForIdentity !== expected) {
+        if (!isDeployed && (verbose || autoDeployAttemptedForIdentity !== expected)) {
             verifyOrStageAssets(expected)
             return
         }
@@ -1204,6 +1396,12 @@ internal class HotspotBackendController(private val activity: Activity) {
         } else {
             rawStatusCmd
         }
+        if (verbose) {
+            appendTerminalLog(
+                TerminalLogBuffer.formatCommandLine(rawStatusCmd),
+                TerminalLogLevel.COMMAND,
+            )
+        }
         ShellUtils.runCommand(
             statusCmd,
             object : ShellUtils.OutputCallback {
@@ -1213,10 +1411,12 @@ internal class HotspotBackendController(private val activity: Activity) {
 
                 override fun onFinished(exitCode: Int) {
                     if (!acceptStatusResult(generation, expected)) return
-                    val parsed = if (exitCode == 0) parseStatusJson(output.toString()) else null
+                    val rawText = output.toString()
+                    val parsed = if (exitCode == 0) parseStatusJson(rawText) else null
                     val running = if (parsed != null) {
                         statusQueryFailed = false
                         runtimeStatus = parsed
+                        logStatusObservation(parsed, force = verbose)
                         syncClientPolling()
                         queryChannelOptions(lastDraftBand, lastDraftWidth)
                         probePrivilegedRfChipIfRoot(expected)
@@ -1224,6 +1424,13 @@ internal class HotspotBackendController(private val activity: Activity) {
                     } else {
                         runtimeStatus = null
                         statusQueryFailed = true
+                        logStatusQueryError(
+                            errorKey = "exit:$exitCode:${rawText.trim().take(120)}",
+                            detail = rawText.trim().ifEmpty {
+                                activity.getString(R.string.log_cmd_exit_failed, exitCode)
+                            },
+                            force = verbose,
+                        )
                         syncClientPolling()
                         null
                     }
@@ -1235,6 +1442,12 @@ internal class HotspotBackendController(private val activity: Activity) {
                     if (!acceptStatusResult(generation, expected)) return
                     runtimeStatus = null
                     statusQueryFailed = true
+                    val msg = LanguageSettings.errorMessage(activity, error)
+                    logStatusQueryError(
+                        errorKey = "err:$msg",
+                        detail = activity.getString(R.string.log_cmd_failed, msg),
+                        force = verbose,
+                    )
                     syncClientPolling()
                     CONTROL.observedStop(controlRequest, expected, null)
                     syncControlSnapshot()
@@ -1284,6 +1497,7 @@ internal class HotspotBackendController(private val activity: Activity) {
                 if (parsed != null) {
                     statusQueryFailed = false
                     runtimeStatus = parsed
+                    logStatusObservation(parsed, force = false)
                     syncClientPolling()
                     queryChannelOptions(lastDraftBand, lastDraftWidth)
                     probePrivilegedRfChipIfRoot(expected)
@@ -1296,14 +1510,23 @@ internal class HotspotBackendController(private val activity: Activity) {
                 assetCheckInProgress = false
                 if (!activity.isDestroyed && isForeground) {
                     statusQueryFailed = true
+                    appendTerminalLog(
+                        activity.getString(R.string.log_cmd_failed, LanguageSettings.errorMessage(activity, error)),
+                        TerminalLogLevel.ERROR,
+                    )
                 }
             }
         })
     }
 
     private fun stageRuntimeAssetsAndRetryStatus(expected: PrivilegeState) {
+        appendTerminalLog(activity.getString(R.string.log_deploying), TerminalLogLevel.INFO)
         ShellUtils.ensureAssets(activity, object : ShellUtils.OutputCallback {
-            override fun onLine(line: String) = Unit
+            override fun onLine(line: String) {
+                if (!activity.isDestroyed && ShellUtils.getPrivilegeState() === expected) {
+                    appendTerminalLog(line)
+                }
+            }
             override fun onFinished(exitCode: Int) {
                 assetCheckInProgress = false
                 if (activity.isDestroyed || !isForeground || ShellUtils.getPrivilegeState() !== expected) return
@@ -1314,6 +1537,7 @@ internal class HotspotBackendController(private val activity: Activity) {
                     queryStatus()
                 } else {
                     statusQueryFailed = true
+                    appendTerminalLog(activity.getString(R.string.log_deploy_incomplete), TerminalLogLevel.ERROR)
                 }
             }
 
@@ -1321,6 +1545,10 @@ internal class HotspotBackendController(private val activity: Activity) {
                 assetCheckInProgress = false
                 if (activity.isDestroyed || !isForeground) return
                 statusQueryFailed = true
+                appendTerminalLog(
+                    activity.getString(R.string.log_deploy_error, LanguageSettings.errorMessage(activity, error)),
+                    TerminalLogLevel.ERROR,
+                )
             }
         })
     }
@@ -1364,6 +1592,10 @@ internal class HotspotBackendController(private val activity: Activity) {
                 pendingChannelProfileKey = null
                 val parsed = if (exitCode == 0) parseDeviceChannelsJson(output.toString()) else null
                 if (parsed == null) {
+                    appendTerminalLog(
+                        "[WARN] channels (${band.key}/${widthMhz} MHz) readback failed (code=$exitCode)",
+                        TerminalLogLevel.WARN,
+                    )
                     handleChannelQueryFailure(band, widthMhz, key)
                     return
                 }
@@ -1595,6 +1827,77 @@ internal class HotspotBackendController(private val activity: Activity) {
     private fun postFeedback(message: String) {
         snackbarMessage = message
         snackbarVersion++
+    }
+
+    private fun appendTerminalLog(text: String?, level: TerminalLogLevel? = null) {
+        if (text.isNullOrBlank()) return
+        terminalLogs = terminalLogBuffer.append(text, level)
+    }
+
+    private fun formatDraftSummary(draft: RadioDraftState): String {
+        val channelLabel = if (draft.primaryChannel == RadioDraftPolicy.AUTO_CHANNEL) "Auto" else "CH ${draft.primaryChannel}"
+        return "${draft.band.displayName} · $channelLabel · ${draft.bandwidthMhz} MHz · ${draft.security.key}"
+    }
+
+    private fun logPrivilegeChangeIfNeeded(state: PrivilegeState) {
+        val signature = "${state.backend}:${state.availability}:${state.uid}:${state.detail}"
+        if (signature == lastLoggedPrivilegeSignature) return
+        lastLoggedPrivilegeSignature = signature
+        val channel = activity.getString(
+            if (state.backend == PrivilegeState.Backend.ROOT) R.string.privilege_root
+            else R.string.privilege_shizuku,
+        )
+        val line = if (state.isReady) {
+            activity.getString(R.string.privilege_ready, channel, state.uid)
+        } else {
+            val avail = activity.getString(privilegeAvailabilityLabelRes(state.availability))
+            activity.getString(R.string.privilege_status, channel, avail)
+        }
+        val level = when {
+            state.isReady -> TerminalLogLevel.SUCCESS
+            state.availability == PrivilegeState.Availability.CHECKING ||
+                state.availability == PrivilegeState.Availability.UNCHECKED -> TerminalLogLevel.INFO
+            state.availability == PrivilegeState.Availability.NEEDS_PERMISSION -> TerminalLogLevel.WARN
+            else -> TerminalLogLevel.ERROR
+        }
+        appendTerminalLog("[*] $line", level)
+        if (!state.detail.isNullOrBlank()) {
+            appendTerminalLog(activity.getString(R.string.log_privilege_detail, state.detail), TerminalLogLevel.INFO)
+        }
+    }
+
+    private fun logStatusObservation(status: RuntimeHotspotStatus, force: Boolean) {
+        val signature = "${status.isRunning}:${status.band?.key}:${status.channel}:${status.bandwidthMhz}:" +
+            "${status.frequencyMhz}:${status.securityKey}:${status.staConnected}:${status.staFrequencyMhz}"
+        if (!force && signature == lastLoggedStatusSignature) return
+        lastLoggedStatusSignature = signature
+        lastLoggedStatusError = null
+        val staNote = if (status.staConnected) {
+            val freqPart = status.staFrequencyMhz?.let { " ${it} MHz" }.orEmpty()
+            " · STA=on$freqPart"
+        } else ""
+        if (status.isRunning) {
+            val bandPart = status.band?.displayName ?: "--"
+            val chPart = status.channel?.let { "CH $it" } ?: "CH --"
+            val widthPart = status.bandwidthMhz?.let { "$it MHz" } ?: "-- MHz"
+            val freqPart = status.frequencyMhz?.let { "$it MHz" } ?: "--"
+            val secPart = status.securityKey ?: "--"
+            appendTerminalLog(
+                "[OK] status: running=true · $bandPart · $chPart · $widthPart · $freqPart · $secPart$staNote",
+                TerminalLogLevel.SUCCESS,
+            )
+        } else {
+            appendTerminalLog(
+                "[*] status: running=false (idle)$staNote",
+                TerminalLogLevel.INFO,
+            )
+        }
+    }
+
+    private fun logStatusQueryError(errorKey: String, detail: String, force: Boolean) {
+        if (!force && errorKey == lastLoggedStatusError) return
+        lastLoggedStatusError = errorKey
+        appendTerminalLog("[!] status: $detail", TerminalLogLevel.ERROR)
     }
 
     companion object {

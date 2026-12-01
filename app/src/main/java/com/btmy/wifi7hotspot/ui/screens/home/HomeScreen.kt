@@ -83,6 +83,7 @@ import com.btmy.wifi7hotspot.PrivilegeState
 import com.btmy.wifi7hotspot.R
 import com.btmy.wifi7hotspot.RadioConfig
 import com.btmy.wifi7hotspot.RegulatoryDomainState
+import com.btmy.wifi7hotspot.TerminalLogEntry
 import com.btmy.wifi7hotspot.ui.components.ChannelSelector
 import com.btmy.wifi7hotspot.ui.components.ConnectedOptionGroup
 import com.btmy.wifi7hotspot.ui.components.LanguageSelector
@@ -91,6 +92,7 @@ import com.btmy.wifi7hotspot.ui.components.SectionCard
 import com.btmy.wifi7hotspot.ui.components.SignalHero
 import com.btmy.wifi7hotspot.ui.components.SignalHeroCard
 import com.btmy.wifi7hotspot.ui.components.SignalMetricGrid
+import com.btmy.wifi7hotspot.ui.components.TerminalConsoleCard
 import com.btmy.wifi7hotspot.ui.components.WifiGenerationSelector
 import com.btmy.wifi7hotspot.ui.components.privilegeBackendUi
 import com.btmy.wifi7hotspot.ui.components.rememberTactileCardState
@@ -190,9 +192,11 @@ data class HomeSample(
 }
 
 /**
- * Dashboard screen pairing the tonal device-identity card with the Signal Atlas hero card and metric grid.
+ * Dashboard screen pairing the tonal device-identity card, Signal Atlas hero card, metric grid,
+ * and collapsible Real-time Kernel Console card.
  * Switches to a balanced two-pane bento layout on landscape foldables and tablets.
- * 中文：主控制台页面，组合设备标识卡片与射频主视觉及指标网格；在折叠屏与平板宽屏下自动切换双栏便当布局。
+ * 中文：主控制台页面，组合设备标识卡片、射频主视觉及指标网格，并在底部内嵌实时内核终端控制台；
+ * 在折叠屏与平板宽屏下自动切换双栏便当布局。
  */
 @Composable
 fun HomeScreen(
@@ -200,28 +204,45 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     privilegedRfChip: String? = null,
     uiLayoutMode: UiLayoutMode = UiLayoutMode.AUTO,
+    terminalLogs: List<TerminalLogEntry> = emptyList(),
+    terminalRefreshEnabled: Boolean = false,
+    onRefreshTerminalStatus: () -> Unit = {},
+    onCopyTerminalLogs: () -> Unit = {},
+    onClearTerminalLogs: () -> Unit = {},
 ) {
     val deviceHeader = rememberDeviceHeader()
     val radioInfo = rememberDeviceRadioInfo(privilegedRfChip = privilegedRfChip)
     val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints(modifier.fillMaxWidth()) {
         if (AppSpacing.usesTwoPaneContent(maxWidth, fontScale, uiLayoutMode)) {
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
-                verticalAlignment = Alignment.Top,
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
             ) {
-                SignalHeroCard(
-                    sample = sample,
-                    modifier = Modifier.weight(1.22f),
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
+                    verticalAlignment = Alignment.Top,
                 ) {
-                    DeviceHeaderCard(header = deviceHeader, radioInfo = radioInfo)
-                    SignalMetricGrid(sample = sample)
+                    SignalHeroCard(
+                        sample = sample,
+                        modifier = Modifier.weight(1.22f),
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.cardGap),
+                    ) {
+                        DeviceHeaderCard(header = deviceHeader, radioInfo = radioInfo)
+                        SignalMetricGrid(sample = sample)
+                    }
                 }
+                TerminalConsoleCard(
+                    logs = terminalLogs,
+                    refreshEnabled = terminalRefreshEnabled,
+                    onRefreshStatus = onRefreshTerminalStatus,
+                    onCopyLogs = onCopyTerminalLogs,
+                    onClearLogs = onClearTerminalLogs,
+                )
             }
         } else {
             Column(
@@ -230,6 +251,13 @@ fun HomeScreen(
             ) {
                 DeviceHeaderCard(header = deviceHeader, radioInfo = radioInfo)
                 SignalHero(sample)
+                TerminalConsoleCard(
+                    logs = terminalLogs,
+                    refreshEnabled = terminalRefreshEnabled,
+                    onRefreshStatus = onRefreshTerminalStatus,
+                    onCopyLogs = onCopyTerminalLogs,
+                    onClearLogs = onClearTerminalLogs,
+                )
             }
         }
     }

@@ -1,0 +1,207 @@
+package com.btmy.wifi7hotspot
+
+import androidx.compose.runtime.Immutable
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Semantic severity level of a single line rendered in the Compose Real-time Kernel Console.
+ * 中文：Compose 实时内核控制台单行日志的语义级别枚举。
+ */
+@Immutable
+enum class TerminalLogLevel {
+    INFO,
+    COMMAND,
+    SUCCESS,
+    WARN,
+    ERROR,
+}
+
+/**
+ * Immutable entry stored inside [TerminalLogBuffer] and displayed by `TerminalConsoleCard`.
+ * 中文：存储在 [TerminalLogBuffer] 中并供终端日志组件渲染的不可变单行日志记录。
+ */
+@Immutable
+data class TerminalLogEntry(
+    val id: Long,
+    val timestamp: String,
+    val level: TerminalLogLevel,
+    val message: String,
+) {
+    /**
+     * Formats this entry as a single plain-text line suitable for clipboard export.
+     * 中文：将该条日志格式化为适合剪贴板导出的纯文本单行。
+     */
+    fun toPlainLine(): String = if (timestamp.isNotEmpty()) "[$timestamp] $message" else message
+}
+
+/**
+ * Thread-safe bounded ring buffer capturing sanitized shell commands, stdout/stderr, and runtime
+ * status events for the Compose Real-time Kernel Console (`[S8]` credential redaction enforced).
+ * 中文：线程安全的有界环形日志缓冲区，为 Compose 实时内核控制台记录脱敏后的特权指令、实时回显与状态事件（强制遵循 `[S8]` 凭据脱敏）。
+ */
+internal class TerminalLogBuffer(
+    private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
+    private val clock: () -> String = ::defaultTerminalTimestamp,
+) {
+    private val entries = ArrayDeque<TerminalLogEntry>(maxEntries.coerceAtLeast(1))
+    private var nextId: Long = 1L
+
+    /**
+     * Appends one or more newline-delimited lines after `[S8]` credential redaction and returns an
+     * immutable snapshot list suitable for Compose state updates.
+     * 中文：对输入文本按行切分并执行 `[S8]` 凭据脱敏后写入环形缓冲区，返回可供 Compose 状态直接消费的不可变列表快照。
+     */
+    @Synchronized
+    fun append(rawText: String?, level: TerminalLogLevel? = null): List<TerminalLogEntry> {
+        if (rawText.isNullOrEmpty()) return entries.toList()
+        val normalized = rawText.replace("\r\n", "\n").replace('\r', '\n')
+        val stamp = clock()
+        for (rawLine in normalized.split('\n')) {
+            val cleaned = redactTerminalLine(rawLine)
+            if (cleaned.isEmpty()) continue
+            val resolvedLevel = level ?: classifyTerminalLogLevel(cleaned)
+            entries.addLast(
+                TerminalLogEntry(
+                    id = nextId++,
+                    timestamp = stamp,
+                    level = resolvedLevel,
+                    message = cleaned,
+                ),
+            )
+            while (entries.size > maxEntries) {
+                entries.removeFirst()
+            }
+        }
+        return entries.toList()
+    }
+
+    /**
+     * Clears all stored entries and optionally seeds a fresh ready notice line.
+     * 中文：清空缓冲区中所有日志记录，并可选写入一条新的就绪提示行。
+     */
+    @Synchronized
+    fun clear(resetMessage: String? = null): List<TerminalLogEntry> {
+        entries.clear()
+        if (!resetMessage.isNullOrBlank()) {
+            return append(resetMessage, TerminalLogLevel.SUCCESS)
+        }
+        return emptyList()
+    }
+
+    /** Returns an immutable snapshot of all buffered entries. 中文：返回当前缓冲日志的不可变快照。 */
+    @Synchronized
+    fun snapshot(): List<TerminalLogEntry> = entries.toList()
+
+    companion object {
+        internal const val DEFAULT_MAX_ENTRIES: Int = 400
+        private const val MAX_LINE_LENGTH: Int = 512
+        private const val REDACTED_TOKEN: String = "[REDACTED]"
+
+        private val ANSI_ESCAPE_REGEX = Regex("\u001B\\[[0-9;?]*[ -/]*[@-~]")
+
+        // Matches CLI credential flags such as: --passphrase 'secret', --password="secret", --psk value
+        private val CLI_SECRET_FLAG_REGEX = Regex(
+            pattern = """(--(?:passphrase|sae-password|password|psk|pre-shared-key))(\s*=\s*|\s+)('(?:\\.|[^'])*'|"(?:\\.|[^"])*"|\S+)""",
+            option = RegexOption.IGNORE_CASE,
+        )
+
+        // Matches JSON credential fields such as: "passphrase": "secret", "preSharedKey":"..."
+        private val JSON_SECRET_FIELD_REGEX = Regex(
+            pattern = """("(?:wpa_passphrase|sae_password|passphrase|password|pre_shared_key|presharedkey|psk)"\s*:\s*)"(?:\\.|[^"])*"""",
+            option = RegexOption.IGNORE_CASE,
+        )
+
+        // Matches config / key-value credential lines such as: wpa_passphrase=secret, sae_password=secret
+        private val KV_SECRET_REGEX = Regex(
+            pattern = """\b(wpa_passphrase|sae_password|passphrase|password|pre_shared_key|presharedkey|psk)(\s*[=:]\s*)('(?:\\.|[^'])*'|"(?:\\.|[^"])*"|\S+)""",
+            option = RegexOption.IGNORE_CASE,
+        )
+
+        /**
+         * Strips ANSI control codes, redacts Wi-Fi passphrases/passwords/PSKs (`[S8]`), and bounds
+         * single-line length so arbitrary shell output never leaks credentials or stalls text layout.
+         * 中文：清除 ANSI 控制符、严格脱敏任何 Wi-Fi 密码/PSK 凭据（`[S8]`），并限制单行长度防止异常输出阻塞排版。
+         */
+        fun redactTerminalLine(rawLine: String?): String {
+            if (rawLine.isNullOrBlank()) return ""
+            var text = ANSI_ESCAPE_REGEX.replace(rawLine, "").trimEnd()
+            if (text.isBlank()) return ""
+            text = CLI_SECRET_FLAG_REGEX.replace(text) { match ->
+                "${match.groupValues[1]}${match.groupValues[2]}$REDACTED_TOKEN"
+            }
+            text = JSON_SECRET_FIELD_REGEX.replace(text) { match ->
+                "${match.groupValues[1]}\"$REDACTED_TOKEN\""
+            }
+            text = KV_SECRET_REGEX.replace(text) { match ->
+                "${match.groupValues[1]}${match.groupValues[2]}$REDACTED_TOKEN"
+            }
+            return if (text.length <= MAX_LINE_LENGTH) {
+                text
+            } else {
+                text.take(MAX_LINE_LENGTH - 1) + "…"
+            }
+        }
+
+        /**
+         * Infers semantic severity for an unlabelled terminal output line.
+         * 中文：根据常见核心前缀与错误关键词自动推断单行终端日志的语义级别。
+         */
+        fun classifyTerminalLogLevel(line: String): TerminalLogLevel {
+            val trimmed = line.trimStart()
+            return when {
+                trimmed.startsWith("$ ") -> TerminalLogLevel.COMMAND
+                trimmed.startsWith("[OK]") || trimmed.startsWith("[Ready]") -> TerminalLogLevel.SUCCESS
+                trimmed.startsWith("[!]") ||
+                    trimmed.startsWith("ERR_") ||
+                    trimmed.contains("Exception", ignoreCase = true) ||
+                    trimmed.contains("error:", ignoreCase = true) ||
+                    trimmed.contains("failed", ignoreCase = true) ||
+                    trimmed.contains("失败") -> TerminalLogLevel.ERROR
+                trimmed.startsWith("[WARN]") ||
+                    trimmed.contains("warning", ignoreCase = true) ||
+                    trimmed.contains("警告") -> TerminalLogLevel.WARN
+                else -> TerminalLogLevel.INFO
+            }
+        }
+
+        /**
+         * Formats an executed shell command into a concise single-line `$ ...` terminal summary.
+         * Multi-line scripts are summarized around their primary `wifi7core` invocation so console
+         * history remains readable without dumping raw boilerplate scripts.
+         * 中文：将待执行命令格式化为单行 `$ ...` 终端摘要；多行脚本会自动提取核心指令或折叠行数，避免刷屏。
+         */
+        fun formatCommandLine(command: String, displayLabel: String? = null): String {
+            if (!displayLabel.isNullOrBlank()) {
+                return "$ ${redactTerminalLine(displayLabel)}"
+            }
+            val lines = command.replace("\r\n", "\n")
+                .split('\n')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            if (lines.isEmpty()) return "$ (empty)"
+            if (lines.size == 1) {
+                val single = redactTerminalLine(lines[0])
+                return if (single.length <= 240) "$ $single" else "$ ${single.take(239)}…"
+            }
+            val coreInvocation = lines.lastOrNull { it.contains("/data/local/tmp/wifi7core") }
+            val headline = redactTerminalLine(coreInvocation ?: lines.first())
+            val clipped = if (headline.length <= 180) headline else headline.take(179) + "…"
+            return "$ $clipped (+${lines.size - 1} lines)"
+        }
+
+        /**
+         * Exports buffered entries as newline-delimited plain text with defensive re-redaction (`[S8]`).
+         * 中文：将日志快照导出为换行分隔的纯文本，并在导出前再次执行防漏脱敏（`[S8]`）。
+         */
+        fun exportPlainText(entries: List<TerminalLogEntry>): String =
+            entries.joinToString("\n") { entry ->
+                val safeMessage = redactTerminalLine(entry.message)
+                if (entry.timestamp.isNotEmpty()) "[${entry.timestamp}] $safeMessage" else safeMessage
+            }
+
+        private fun defaultTerminalTimestamp(): String =
+            SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date())
+    }
+}

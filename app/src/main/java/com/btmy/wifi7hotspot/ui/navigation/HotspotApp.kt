@@ -83,6 +83,8 @@ import com.btmy.wifi7hotspot.PrivilegeState
 import com.btmy.wifi7hotspot.R
 import com.btmy.wifi7hotspot.RadioConfig
 import com.btmy.wifi7hotspot.RegulatoryDomainState
+import com.btmy.wifi7hotspot.TerminalLogEntry
+import com.btmy.wifi7hotspot.TerminalLogLevel
 import com.btmy.wifi7hotspot.ui.components.flatCardElevation
 import com.btmy.wifi7hotspot.ui.components.rememberTactileCardState
 import com.btmy.wifi7hotspot.ui.components.tactileCardMotion
@@ -140,6 +142,7 @@ data class HotspotLiveBindings(
     val concurrencyBypassBusy: Boolean = false,
     val snackbarMessage: String?,
     val snackbarVersion: Int,
+    val terminalLogs: List<TerminalLogEntry> = emptyList(),
     val onToggleHotspot: (RadioDraftState) -> Unit,
     val onCancelStartup: () -> Unit = {},
     val onSaveOnly: (RadioDraftState) -> Unit,
@@ -154,6 +157,9 @@ data class HotspotLiveBindings(
     val onDismissSixGhzDialog: () -> Unit,
     val onDraftChanged: (RadioDraftState) -> Unit,
     val onConsumeSnackbar: () -> Unit,
+    val onClearTerminalLogs: () -> Unit = {},
+    val onCopyTerminalLogs: () -> Unit = {},
+    val onRefreshTerminalStatus: () -> Unit = {},
 )
 
 private const val PendingActionStart = "start"
@@ -219,6 +225,20 @@ fun HotspotApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val savedOnlyNotice = stringResource(R.string.ui_config_saved_only_notice)
+    val consoleCopiedNotice = stringResource(R.string.ui_console_copied)
+    val previewConsoleCleared = stringResource(R.string.console_cleared).trim()
+    val previewSampleLine1 = stringResource(R.string.ui_console_preview_sample_1)
+    val previewSampleLine2 = stringResource(R.string.ui_console_preview_sample_2)
+    val previewSampleLine3 = stringResource(R.string.ui_console_preview_sample_3)
+    var previewTerminalLogs by remember(previewSampleLine1, previewSampleLine2, previewSampleLine3) {
+        mutableStateOf(
+            listOf(
+                TerminalLogEntry(1L, "12:00:00", TerminalLogLevel.SUCCESS, previewSampleLine1),
+                TerminalLogEntry(2L, "12:00:01", TerminalLogLevel.COMMAND, previewSampleLine2),
+                TerminalLogEntry(3L, "12:00:02", TerminalLogLevel.SUCCESS, previewSampleLine3),
+            ),
+        )
+    }
     val pageSwipeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val pagerState = rememberPagerState(initialPage = selected.ordinal) {
         DockDestination.entries.size
@@ -520,6 +540,36 @@ fun HotspotApp(
                             modifier = contentModifier,
                             privilegedRfChip = liveBindings?.privilegedRfChip,
                             uiLayoutMode = activeLayoutMode,
+                            terminalLogs = liveBindings?.terminalLogs ?: previewTerminalLogs,
+                            terminalRefreshEnabled = if (liveBindings != null) !isBusy else true,
+                            onRefreshTerminalStatus = {
+                                if (liveBindings != null) {
+                                    liveBindings.onRefreshTerminalStatus()
+                                } else {
+                                    val nextId = (previewTerminalLogs.lastOrNull()?.id ?: 0L) + 1L
+                                    previewTerminalLogs = previewTerminalLogs + listOf(
+                                        TerminalLogEntry(nextId, "12:00:03", TerminalLogLevel.COMMAND, previewSampleLine2),
+                                        TerminalLogEntry(nextId + 1L, "12:00:03", TerminalLogLevel.SUCCESS, previewSampleLine3),
+                                    )
+                                }
+                            },
+                            onCopyTerminalLogs = {
+                                if (liveBindings != null) {
+                                    liveBindings.onCopyTerminalLogs()
+                                } else {
+                                    coroutineScope.launch { snackbarHostState.showSnackbar(consoleCopiedNotice) }
+                                }
+                            },
+                            onClearTerminalLogs = {
+                                if (liveBindings != null) {
+                                    liveBindings.onClearTerminalLogs()
+                                } else {
+                                    val nextId = (previewTerminalLogs.lastOrNull()?.id ?: 0L) + 1L
+                                    previewTerminalLogs = listOf(
+                                        TerminalLogEntry(nextId, "12:00:00", TerminalLogLevel.SUCCESS, previewConsoleCleared),
+                                    )
+                                }
+                            },
                         )
                     } else if (page == DockDestination.Profiles) {
                         ProfilesScreen(
