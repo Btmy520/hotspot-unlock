@@ -55,7 +55,7 @@ echo "-> [2/6] Linking APK with AAPT2..."
   --manifest "$PROJECT_DIR/app/src/main/AndroidManifest.xml" \
   --min-sdk-version 29 \
   --target-sdk-version 34 \
-  --version-code 13 \
+  --version-code 14 \
   --version-name "1.10.0" \
   -o "$BUILD_DIR/unaligned.apk" \
   --java "$PROJECT_DIR/app/src/main/java" \
@@ -120,20 +120,32 @@ if [ -z "$SIGNER_JAR" ] && [ -f "$TOOLS_DIR/uber-apk-signer.jar" ]; then
     SIGNER_JAR="$TOOLS_DIR/uber-apk-signer.jar"
 fi
 
+ZIPALIGN_BIN="$(resolve_sdk_build_tool "$PROJECT_DIR" "zipalign" 2>/dev/null || true)"
+ALIGNED_APK="$BUILD_DIR/unaligned.apk"
+SKIP_SIGNER_ALIGN=()
+if [ -n "$ZIPALIGN_BIN" ] && [ -x "$ZIPALIGN_BIN" ]; then
+    echo "-> Aligning APK to 64 KB page boundaries (zipalign -P 64)..."
+    if "$ZIPALIGN_BIN" -f -P 64 4 "$BUILD_DIR/unaligned.apk" "$BUILD_DIR/aligned64k.apk"; then
+        ALIGNED_APK="$BUILD_DIR/aligned64k.apk"
+        SKIP_SIGNER_ALIGN=(--skipZipAlign)
+    fi
+fi
+
 if [ -n "$SIGNER_JAR" ] && [ -f "$SIGNER_JAR" ]; then
-    echo "-> [6/6] Aligning & Signing APK with uber-apk-signer (v1/v2/v3)..."
+    echo "-> [6/6] Signing APK with uber-apk-signer (v1/v2/v3)..."
     SIGN_JAVA_OPTS=()
     if "$JAVA_BIN" -version 2>&1 | grep -Eq '"(2[4-9]|[3-9][0-9])'; then
         SIGN_JAVA_OPTS+=(--enable-native-access=ALL-UNNAMED)
     fi
     "$JAVA_BIN" "${SIGN_JAVA_OPTS[@]}" -jar "$SIGNER_JAR" \
-      --apks "$BUILD_DIR/unaligned.apk" \
+      --apks "$ALIGNED_APK" \
       --out "$BUILD_DIR" \
+      "${SKIP_SIGNER_ALIGN[@]}" \
       --allowResign > /dev/null
-    cp "$BUILD_DIR/unaligned-aligned-debugSigned.apk" "$OUTPUT_APK"
+    SIGNED_OUT="$(find "$BUILD_DIR" -maxdepth 1 -name '*debugSigned.apk' | head -n 1)"
+    cp "$SIGNED_OUT" "$OUTPUT_APK"
 else
     echo "-> [6/6] Aligning & Signing APK with Android SDK zipalign + apksigner..."
-    ZIPALIGN_BIN="$(resolve_sdk_build_tool "$PROJECT_DIR" "zipalign")"
     APKSIGNER_BIN="$(resolve_sdk_build_tool "$PROJECT_DIR" "apksigner")"
     DEBUG_KS="${ANDROID_DEBUG_KEYSTORE:-$HOME/.android/debug.keystore}"
     if [ ! -f "$DEBUG_KS" ]; then
@@ -143,10 +155,13 @@ else
           -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
           -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
     fi
-    "$ZIPALIGN_BIN" -f -p 4 "$BUILD_DIR/unaligned.apk" "$BUILD_DIR/aligned.apk"
+    if [ "$ALIGNED_APK" = "$BUILD_DIR/unaligned.apk" ]; then
+        "$ZIPALIGN_BIN" -f -p 4 "$BUILD_DIR/unaligned.apk" "$BUILD_DIR/aligned.apk"
+        ALIGNED_APK="$BUILD_DIR/aligned.apk"
+    fi
     "$APKSIGNER_BIN" sign --ks "$DEBUG_KS" --ks-pass pass:android \
       --ks-key-alias androiddebugkey --key-pass pass:android \
-      --out "$OUTPUT_APK" "$BUILD_DIR/aligned.apk"
+      --out "$OUTPUT_APK" "$ALIGNED_APK"
 fi
 
 echo "SUCCESS: APK created at: $OUTPUT_APK"
