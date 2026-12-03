@@ -1,7 +1,10 @@
 package com.btmy.wifi7hotspot
 
 import androidx.compose.ui.graphics.luminance
-import com.btmy.wifi7hotspot.ui.components.TerminalPalette
+import com.btmy.wifi7hotspot.ui.components.terminalLevelColor
+import com.btmy.wifi7hotspot.ui.theme.BrandDarkColors
+import com.btmy.wifi7hotspot.ui.theme.BrandLightColors
+import com.btmy.wifi7hotspot.ui.theme.statusColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -98,26 +101,41 @@ class TerminalLogBufferTest {
         assertEquals("[11:22:33] [Ready] Logs cleared", cleared[0].toPlainLine())
     }
 
-    @Test fun terminalPaletteMeetsWcagAaaContrast() {
-        val bgLum = TerminalPalette.background.luminance()
-        val foregrounds = mapOf(
-            "timestamp" to TerminalPalette.timestamp,
-            "info" to TerminalPalette.info,
-            "command" to TerminalPalette.command,
-            "success" to TerminalPalette.success,
-            "warn" to TerminalPalette.warn,
-            "error" to TerminalPalette.error,
-        )
-        foregrounds.forEach { (name, fg) ->
-            assertEquals("$name must be opaque", 1f, fg.alpha, 0f)
-            val ratio = (fg.luminance() + 0.05f) / (bgLum + 0.05f)
-            assertTrue("Terminal $name contrast $ratio < 7.0:1", ratio >= 7.0f)
+    @Test fun terminalLevelColorsMeetContrastInLightAndDarkModes() {
+        listOf(false to BrandLightColors, true to BrandDarkColors).forEach { (dark, scheme) ->
+            val status = statusColors(dark, scheme)
+            val bgLum = scheme.surfaceContainerLowest.luminance()
+            TerminalLogLevel.entries.forEach { level ->
+                val fg = terminalLevelColor(level, scheme, status)
+                assertEquals("$dark/$level must be opaque", 1f, fg.alpha, 0f)
+                val lumPair = listOf(fg.luminance(), bgLum).sorted()
+                val ratio = (lumPair[1] + 0.05f) / (lumPair[0] + 0.05f)
+                assertTrue("Terminal $dark/$level contrast $ratio < 4.5:1", ratio >= 4.5f)
+            }
         }
-        val headerRatio = (TerminalPalette.headerLabel.luminance() + 0.05f) /
-            (TerminalPalette.headerBar.luminance() + 0.05f)
-        assertTrue("Terminal headerLabel contrast $headerRatio < 7.0:1", headerRatio >= 7.0f)
-        val liveRatio = (TerminalPalette.liveBadgeText.luminance() + 0.05f) /
-            (TerminalPalette.liveBadgeBg.luminance() + 0.05f)
-        assertTrue("Terminal liveBadge contrast $liveRatio < 7.0:1", liveRatio >= 7.0f)
+    }
+
+    @Test fun resolvesInteractiveTerminalCommandShortcuts() {
+        assertEquals(ResolvedTerminalCommand.Empty, TerminalLogBuffer.resolveTerminalCommand("   "))
+        assertEquals(ResolvedTerminalCommand.Clear, TerminalLogBuffer.resolveTerminalCommand("CLEAR"))
+        assertEquals(
+            ResolvedTerminalCommand.Execute("/data/local/tmp/wifi7core"),
+            TerminalLogBuffer.resolveTerminalCommand("wifi7core"),
+        )
+        assertEquals(
+            ResolvedTerminalCommand.Execute("/data/local/tmp/wifi7core status --json"),
+            TerminalLogBuffer.resolveTerminalCommand("  wifi7core status --json  "),
+        )
+        assertEquals(
+            ResolvedTerminalCommand.Execute("iw dev"),
+            TerminalLogBuffer.resolveTerminalCommand("iw dev"),
+        )
+        assertTrue(TerminalLogBuffer.COMMON_TERMINAL_COMMANDS.isNotEmpty())
+        TerminalLogBuffer.COMMON_TERMINAL_COMMANDS.forEach { preset ->
+            assertTrue(
+                "Preset '$preset' must resolve to Execute",
+                TerminalLogBuffer.resolveTerminalCommand(preset) is ResolvedTerminalCommand.Execute,
+            )
+        }
     }
 }

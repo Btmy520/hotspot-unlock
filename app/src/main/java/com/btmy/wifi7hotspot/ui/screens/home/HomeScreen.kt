@@ -111,6 +111,7 @@ import com.btmy.wifi7hotspot.ui.theme.AppTheme
 import com.btmy.wifi7hotspot.ui.theme.BrandShapes
 import com.btmy.wifi7hotspot.ui.theme.UiDockStyle
 import com.btmy.wifi7hotspot.ui.theme.UiLayoutMode
+import com.btmy.wifi7hotspot.ui.theme.UiThemeMode
 import com.btmy.wifi7hotspot.ui.theme.tabularNumbers
 import kotlin.math.roundToInt
 
@@ -206,6 +207,9 @@ fun HomeScreen(
     uiLayoutMode: UiLayoutMode = UiLayoutMode.AUTO,
     terminalLogs: List<TerminalLogEntry> = emptyList(),
     terminalRefreshEnabled: Boolean = false,
+    terminalCommandRunning: Boolean = false,
+    terminalCommandEnabled: Boolean = false,
+    onRunTerminalCommand: (String) -> Unit = {},
     onRefreshTerminalStatus: () -> Unit = {},
     onCopyTerminalLogs: () -> Unit = {},
     onClearTerminalLogs: () -> Unit = {},
@@ -239,6 +243,9 @@ fun HomeScreen(
                 TerminalConsoleCard(
                     logs = terminalLogs,
                     refreshEnabled = terminalRefreshEnabled,
+                    commandRunning = terminalCommandRunning,
+                    commandInputEnabled = terminalCommandEnabled,
+                    onRunCommand = onRunTerminalCommand,
                     onRefreshStatus = onRefreshTerminalStatus,
                     onCopyLogs = onCopyTerminalLogs,
                     onClearLogs = onClearTerminalLogs,
@@ -254,6 +261,9 @@ fun HomeScreen(
                 TerminalConsoleCard(
                     logs = terminalLogs,
                     refreshEnabled = terminalRefreshEnabled,
+                    commandRunning = terminalCommandRunning,
+                    commandInputEnabled = terminalCommandEnabled,
+                    onRunCommand = onRunTerminalCommand,
                     onRefreshStatus = onRefreshTerminalStatus,
                     onCopyLogs = onCopyTerminalLogs,
                     onClearLogs = onClearTerminalLogs,
@@ -893,6 +903,8 @@ fun SettingsScreen(
     onSelectUiLayoutMode: (UiLayoutMode) -> Unit = {},
     uiDockStyle: UiDockStyle = UiDockStyle.ARC,
     onSelectUiDockStyle: (UiDockStyle) -> Unit = {},
+    uiThemeMode: UiThemeMode = UiThemeMode.SYSTEM,
+    onSelectUiThemeMode: (UiThemeMode) -> Unit = {},
     regulatoryState: RegulatoryDomainState? = null,
     autoUnlockRegdomOnLaunch: Boolean = false,
     onUnlockClientSixGhz: () -> Unit = {},
@@ -918,6 +930,7 @@ fun SettingsScreen(
     val activeGenerationUi = wifiGenerationUi(draft.wifiGeneration)
     val layoutModes = UiLayoutMode.entries
     val dockStyles = UiDockStyle.entries
+    val themeModes = UiThemeMode.entries
     val layoutCard: @Composable () -> Unit = {
         SectionCard(title = stringResource(R.string.ui_layout_mode_title)) {
             ConnectedOptionGroup(
@@ -936,6 +949,15 @@ fun SettingsScreen(
                 onSelect = { idx -> onSelectUiDockStyle(dockStyles[idx]) },
             )
             SupportingText(stringResource(R.string.ui_dock_style_hint))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            FieldLabel(stringResource(R.string.ui_theme_mode_title))
+            ConnectedOptionGroup(
+                choices = themeModes.map { mode -> stringResource(uiThemeModeLabelRes(mode)) },
+                selectedIndex = themeModes.indexOf(uiThemeMode),
+                enabled = true,
+                onSelect = { idx -> onSelectUiThemeMode(themeModes[idx]) },
+            )
+            SupportingText(stringResource(R.string.ui_theme_mode_hint))
         }
     }
     val languageCard: @Composable () -> Unit = {
@@ -1215,6 +1237,14 @@ internal fun uiLayoutModeLabelRes(mode: UiLayoutMode): Int = when (mode) {
 internal fun uiDockStyleLabelRes(style: UiDockStyle): Int = when (style) {
     UiDockStyle.CLASSIC -> R.string.ui_dock_style_classic
     UiDockStyle.ARC -> R.string.ui_dock_style_arc
+}
+
+/** Maps a [UiThemeMode] to its localized label string resource. 中文：返回色彩主题模式对应的本地化文案资源 ID。 */
+internal fun uiThemeModeLabelRes(mode: UiThemeMode): Int = when (mode) {
+    UiThemeMode.SYSTEM -> R.string.ui_theme_mode_system
+    UiThemeMode.LIGHT -> R.string.ui_theme_mode_light
+    UiThemeMode.DARK -> R.string.ui_theme_mode_dark
+    UiThemeMode.OLED -> R.string.ui_theme_mode_oled
 }
 
 /** Maps a [PrivilegeState.Availability] to its localized status string resource. 中文：返回特权通道可用性枚举对应的本地化状态文案资源 ID。 */

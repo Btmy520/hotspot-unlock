@@ -140,4 +140,15 @@
     <string name="ui_console_preview_sample_1">[Ready] Preview console — live shell commands and output appear here on device</string>
     <string name="ui_console_preview_sample_2">$ /data/local/tmp/wifi7core status --json</string>
     <string name="ui_console_preview_sample_3">[OK] Observed 5 GHz · CH 36 · 160 MHz · WPA3-SAE (preview sample)</string>
+    <string name="ui_console_input_placeholder">Enter shell or wifi7core command…</string>
+    <string name="ui_console_send">Run</string>
+    <string name="ui_console_clear_input">Clear command input</string>
+    <string name="ui_console_need_privilege">[!] Verify Root or Shizuku permission first to run commands</string>
+    <string name="ui_console_presets_label">Quick commands</string>
+    <string name="ui_theme_mode_title">Color Theme</string>
+    <string name="ui_theme_mode_hint">OLED Pure Black sets backgrounds and recessed surfaces to true #000000 while preserving wallpaper dynamic accents</string>
+    <string name="ui_theme_mode_system">System</string>
+    <string name="ui_theme_mode_light">Light</string>
+    <string name="ui_theme_mode_dark">Dark</string>
+    <string name="ui_theme_mode_oled">OLED</string>
 </resources>

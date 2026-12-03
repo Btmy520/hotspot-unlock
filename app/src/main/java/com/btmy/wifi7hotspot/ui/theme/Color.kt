@@ -6,6 +6,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 
 /**
  * Deep Current fallback light color scheme (design spec §3.1).
@@ -169,6 +170,54 @@ internal fun statusColors(darkTheme: Boolean, scheme: ColorScheme): StatusColors
     onDanger = scheme.onError,
     dangerContainer = scheme.errorContainer,
     onDangerContainer = scheme.onErrorContainer,
+)
+
+/**
+ * User-selectable color theme mode supporting system Light/Dark and pure-black OLED rendering.
+ * 中文：用户可选的色彩主题模式，支持跟随系统、浅色、深色以及纯黑 `#000000` OLED 取色模式。
+ */
+enum class UiThemeMode(val key: String) {
+    SYSTEM("system"),
+    LIGHT("light"),
+    DARK("dark"),
+    OLED("oled"),
+    ;
+
+    /** Resolves whether dark color roles should be active given [systemDarkTheme]. 中文：结合系统深色状态解析当前是否启用深色主题。 */
+    fun resolveDarkTheme(systemDarkTheme: Boolean): Boolean = when (this) {
+        SYSTEM -> systemDarkTheme
+        LIGHT -> false
+        DARK, OLED -> true
+    }
+
+    /** Whether true `#000000` OLED surface remapping is enabled. 中文：是否启用 `#000000` 纯黑 OLED 表面映射。 */
+    val isPureBlackOled: Boolean
+        get() = this == OLED
+
+    companion object {
+        /** Resolves a persisted key to [UiThemeMode], defaulting to [SYSTEM]. 中文：将持久化键值解析为主题模式，缺省回退至 [SYSTEM]。 */
+        fun fromKey(raw: String?): UiThemeMode =
+            entries.firstOrNull { it.key == raw } ?: SYSTEM
+    }
+}
+
+/**
+ * Remaps any dark Material 3 [ColorScheme] (dynamic wallpaper or brand fallback) onto a pure
+ * `#000000` OLED background and recessed surface while preserving wallpaper hue tinting across
+ * elevated tonal containers without harsh borders.
+ * 中文：将任意深色 Material 3 [ColorScheme]（含动态壁纸取色与品牌兜底色板）映射至 `#000000` 纯黑 OLED 背景与
+ * 内嵌视口，同时保留高阶卡片/胶囊的动态色相色调层级。
+ */
+fun oledPureBlackColorScheme(darkScheme: ColorScheme): ColorScheme = darkScheme.copy(
+    background = Color.Black,
+    surface = Color.Black,
+    surfaceDim = Color.Black,
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = lerp(Color.Black, darkScheme.surfaceContainerLow, 0.35f),
+    surfaceContainer = lerp(Color.Black, darkScheme.surfaceContainer, 0.55f),
+    surfaceContainerHigh = lerp(Color.Black, darkScheme.surfaceContainerHigh, 0.65f),
+    surfaceContainerHighest = lerp(Color.Black, darkScheme.surfaceContainerHighest, 0.72f),
+    surfaceBright = lerp(Color.Black, darkScheme.surfaceBright, 0.75f),
 )
 
 /** CompositionLocal providing active [StatusColors] within [AppTheme]. 中文：向主题子树提供当前语义状态色板的 CompositionLocal。 */

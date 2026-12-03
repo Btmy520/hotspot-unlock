@@ -2,21 +2,19 @@ package com.btmy.wifi7hotspot.ui.components
 
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,10 +25,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -65,6 +66,8 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
@@ -74,49 +77,18 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.btmy.wifi7hotspot.R
+import com.btmy.wifi7hotspot.TerminalLogBuffer
 import com.btmy.wifi7hotspot.TerminalLogEntry
 import com.btmy.wifi7hotspot.TerminalLogLevel
 import com.btmy.wifi7hotspot.ui.theme.AppPillShape
 import com.btmy.wifi7hotspot.ui.theme.AppSpacing
 import com.btmy.wifi7hotspot.ui.theme.AppTheme
 import com.btmy.wifi7hotspot.ui.theme.BrandShapes
-import com.btmy.wifi7hotspot.ui.theme.ContinuousCornerShape
+import com.btmy.wifi7hotspot.ui.theme.StatusColors
 import com.btmy.wifi7hotspot.ui.theme.tabularNumbers
 
-/**
- * High-contrast dark terminal color tokens (all foreground roles exceed WCAG AAA 7:1 against
- * [background] and [headerBar] in both light and dark app themes).
- * 中文：高对比度暗色终端色彩令牌（所有前景色相对终端底色与标题栏均满足 WCAG AAA 7:1 以上对比度）。
- */
-internal object TerminalPalette {
-    val background: Color = Color(0xFF0A1111)
-    val headerBar: Color = Color(0xFF111C1C)
-    val border: Color = Color(0xFF203232)
-    val headerLabel: Color = Color(0xFFA2BCBA)
-    val liveBadgeBg: Color = Color(0xFF132E25)
-    val liveBadgeText: Color = Color(0xFFA6F3BE)
-    val dotCoral: Color = Color(0xFFE57373)
-    val dotAmber: Color = Color(0xFFF5C96B)
-    val dotMint: Color = Color(0xFF6DD59C)
-    val timestamp: Color = Color(0xFF8CA6A4)
-    val info: Color = Color(0xFFD9EAE8)
-    val command: Color = Color(0xFF7CE0DE)
-    val success: Color = Color(0xFFC4EDD0)
-    val warn: Color = Color(0xFFF5C96B)
-    val error: Color = Color(0xFFFF9E96)
-
-    /** Resolves foreground color for a [TerminalLogLevel]. 中文：按终端日志级别返回对应前景色。 */
-    fun colorFor(level: TerminalLogLevel): Color = when (level) {
-        TerminalLogLevel.INFO -> info
-        TerminalLogLevel.COMMAND -> command
-        TerminalLogLevel.SUCCESS -> success
-        TerminalLogLevel.WARN -> warn
-        TerminalLogLevel.ERROR -> error
-    }
-}
-
-private val TerminalWindowShape = ContinuousCornerShape(18.dp)
 private const val LargeFontCapsuleThreshold = 1.5f
+private val CompactDockMinWidth = 260.dp
 
 private data class CapsuleActionSpec(
     val label: String,
@@ -127,24 +99,48 @@ private data class CapsuleActionSpec(
 )
 
 /**
+ * Resolves Material 3 Expressive semantic foreground color for a [TerminalLogLevel] against
+ * `surfaceContainerLowest`.
+ * 中文：依据当前 Material 3 动态配色与语义状态色板解析终端日志级别对应的文本前景色。
+ */
+internal fun terminalLevelColor(
+    level: TerminalLogLevel,
+    scheme: ColorScheme,
+    status: StatusColors,
+): Color = when (level) {
+    TerminalLogLevel.INFO -> scheme.onSurface
+    TerminalLogLevel.COMMAND -> scheme.primary
+    TerminalLogLevel.SUCCESS -> status.success
+    TerminalLogLevel.WARN -> status.warning
+    TerminalLogLevel.ERROR -> status.danger
+}
+
+/**
  * Material 3 Expressive Real-time Kernel Console card for the Compose Dashboard.
- * Pairs a chrome-framed dark monospace terminal viewport with a unified bottom capsule toolbar
- * (Clear, Probe, Expand, Copy) and an enlarged full-height inspection dialog.
- * 中文：面向 Compose 主控制台的实时内核终端卡片，包含带窗口顶栏的暗色等宽终端视口、底部胶囊式操作条
- * （清空 / 探测 / 放大 / 复制）以及全屏放大排查弹窗。
+ * Uses borderless tonal hierarchy (`surfaceContainer` card + `surfaceContainerLowest` log viewport),
+ * an interactive `AppPillShape` command input bar, and an adaptive capsule action bar
+ * (Clear, Probe, Expand, Copy).
+ * 中文：严格遵循 Material 3 Expressive 规范的实时内核控制台卡片：采用无描边色调层级
+ * （`surfaceContainer` 卡片嵌套 `surfaceContainerLowest` 日志视口）、胶囊命令输入框与自适应胶囊操作条。
  */
 @Composable
 fun TerminalConsoleCard(
     logs: List<TerminalLogEntry>,
     modifier: Modifier = Modifier,
     refreshEnabled: Boolean = true,
+    commandRunning: Boolean = false,
+    commandInputEnabled: Boolean = true,
+    onRunCommand: (String) -> Unit = {},
     onRefreshStatus: () -> Unit = {},
     onCopyLogs: () -> Unit = {},
     onClearLogs: () -> Unit = {},
 ) {
     var inlineExpanded by rememberSaveable { mutableStateOf(true) }
     var showFullDialog by rememberSaveable { mutableStateOf(false) }
+    var commandDraft by rememberSaveable { mutableStateOf("") }
     val reducedMotion = AppTheme.reducedMotion
+    val scheme = MaterialTheme.colorScheme
+    val statusColors = AppTheme.statusColors
     val spatialSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
     val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val fastEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
@@ -156,26 +152,23 @@ fun TerminalConsoleCard(
     val toggleStateLabel = stringResource(
         if (inlineExpanded) R.string.ui_console_collapse else R.string.ui_console_show,
     )
-    val transcript = remember(logs) { buildTerminalTranscript(logs) }
-    val lastEntry = logs.lastOrNull()
-    val lastEntryId = lastEntry?.id ?: 0L
-    val statusDotTargetColor = when (lastEntry?.level) {
-        TerminalLogLevel.ERROR -> AppTheme.statusColors.danger
-        TerminalLogLevel.WARN -> AppTheme.statusColors.warning
-        TerminalLogLevel.COMMAND -> MaterialTheme.colorScheme.primary
-        else -> AppTheme.statusColors.success
+    val transcript = remember(logs, scheme, statusColors) {
+        buildTerminalTranscript(logs, scheme, statusColors)
     }
-    val statusDotColor by animateColorAsState(
-        targetValue = statusDotTargetColor,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-        label = "Console status indicator dot",
-    )
+    val lastEntryId = logs.lastOrNull()?.id ?: 0L
+
+    fun submitCommand() {
+        val trimmed = commandDraft.trim()
+        if (trimmed.isEmpty() || !commandInputEnabled || commandRunning) return
+        commandDraft = ""
+        onRunCommand(trimmed)
+    }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = BrandShapes.card,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        color = scheme.surfaceContainer,
+        contentColor = scheme.onSurface,
         shadowElevation = 0.dp,
     ) {
         Column(
@@ -198,30 +191,19 @@ fun TerminalConsoleCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(contentAlignment = Alignment.BottomEnd) {
-                    Surface(
-                        shape = AppPillShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = TerminalPromptIcon,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
+                Surface(
+                    shape = AppPillShape,
+                    color = scheme.secondaryContainer,
+                    contentColor = scheme.onSecondaryContainer,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = TerminalPromptIcon,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .padding(1.5.dp)
-                            .clip(CircleShape)
-                            .background(statusDotColor),
-                    )
                 }
                 Column(
                     modifier = Modifier.weight(1f),
@@ -238,32 +220,32 @@ fun TerminalConsoleCard(
                     Text(
                         text = stringResource(R.string.ui_console_redacted_hint),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = scheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Surface(
                     shape = AppPillShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = scheme.secondaryContainer,
+                    contentColor = scheme.onSecondaryContainer,
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.ui_console_lines_count, logs.size),
                             style = MaterialTheme.typography.labelSmall.tabularNumbers(),
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                         )
                         Icon(
                             imageVector = ChevronDownIcon,
                             contentDescription = toggleStateLabel,
                             modifier = Modifier
-                                .size(15.dp)
+                                .size(14.dp)
                                 .rotate(
                                     if (reducedMotion) {
                                         if (inlineExpanded) 180f else 0f
@@ -290,18 +272,36 @@ fun TerminalConsoleCard(
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     TerminalViewport(
                         transcript = transcript,
                         isEmpty = logs.isEmpty(),
                         lastEntryId = lastEntryId,
-                        lastLevel = lastEntry?.level,
                         reducedMotion = reducedMotion,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(228.dp),
+                            .height(192.dp),
                     )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TerminalCommandInputBar(
+                            value = commandDraft,
+                            onValueChange = { commandDraft = it },
+                            enabled = commandInputEnabled,
+                            running = commandRunning,
+                            reducedMotion = reducedMotion,
+                            onSubmit = ::submitCommand,
+                        )
+                        TerminalCommonCommandsRow(
+                            commands = TerminalLogBuffer.COMMON_TERMINAL_COMMANDS,
+                            selectedCommand = commandDraft.trim(),
+                            enabled = commandInputEnabled && !commandRunning,
+                            onSelectCommand = { commandDraft = it },
+                        )
+                    }
                     TerminalCapsuleActionBar(
                         hasLogs = logs.isNotEmpty(),
                         refreshEnabled = refreshEnabled,
@@ -322,7 +322,11 @@ fun TerminalConsoleCard(
             logs = logs,
             transcript = transcript,
             lastEntryId = lastEntryId,
-            lastLevel = lastEntry?.level,
+            commandDraft = commandDraft,
+            onCommandDraftChange = { commandDraft = it },
+            commandInputEnabled = commandInputEnabled,
+            commandRunning = commandRunning,
+            onSubmitCommand = ::submitCommand,
             reducedMotion = reducedMotion,
             refreshEnabled = refreshEnabled,
             onRefreshStatus = onRefreshStatus,
@@ -338,7 +342,6 @@ private fun TerminalViewport(
     transcript: AnnotatedString,
     isEmpty: Boolean,
     lastEntryId: Long,
-    lastLevel: TerminalLogLevel?,
     reducedMotion: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -352,110 +355,240 @@ private fun TerminalViewport(
             }
         }
     }
-    val liveDotColor = when (lastLevel) {
-        TerminalLogLevel.ERROR -> TerminalPalette.error
-        TerminalLogLevel.WARN -> TerminalPalette.warn
-        TerminalLogLevel.COMMAND -> TerminalPalette.command
-        else -> TerminalPalette.dotMint
-    }
     Surface(
         modifier = modifier,
-        shape = TerminalWindowShape,
-        color = TerminalPalette.background,
-        contentColor = TerminalPalette.info,
-        border = BorderStroke(1.dp, TerminalPalette.border),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         shadowElevation = 0.dp,
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Subtle terminal window chrome bar
-            Row(
+        SelectionContainer {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .background(TerminalPalette.headerBar)
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .padding(12.dp),
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(TerminalPalette.dotCoral))
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(TerminalPalette.dotAmber))
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(TerminalPalette.dotMint))
+                if (isEmpty) {
+                    Text(
+                        text = stringResource(R.string.ui_console_empty),
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.5.sp,
+                            lineHeight = 17.sp,
+                        ).tabularNumbers(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Text(
+                        text = transcript,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.5.sp,
+                            lineHeight = 17.sp,
+                        ).tabularNumbers(),
+                        softWrap = true,
+                    )
                 }
-                Text(
-                    text = "wifi7core · shell",
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelSmall.copy(
+            }
+        }
+    }
+}
+
+@Composable
+private fun TerminalCommandInputBar(
+    value: String,
+    onValueChange: (String) -> Unit,
+    enabled: Boolean,
+    running: Boolean,
+    reducedMotion: Boolean,
+    onSubmit: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val canSubmit = enabled && !running && value.isNotBlank()
+    val runInteraction = remember { MutableInteractionSource() }
+    val runPressed by runInteraction.collectIsPressedAsState()
+    val runScale by animateFloatAsState(
+        targetValue = if (runPressed && canSubmit && !reducedMotion) 0.96f else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "Console run capsule scale",
+    )
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = AppSpacing.minimumTouchTarget),
+        shape = AppPillShape,
+        color = scheme.surfaceContainerLowest,
+        contentColor = scheme.onSurface,
+        shadowElevation = 0.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "$",
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = scheme.primary,
+            )
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.ui_console_input_placeholder),
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                        ),
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    enabled = enabled && !running,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodySmall.copy(
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 10.5.sp,
-                        letterSpacing = 0.2.sp,
+                        fontSize = 12.sp,
+                        color = scheme.onSurface,
                     ),
-                    color = TerminalPalette.headerLabel,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    cursorBrush = SolidColor(scheme.primary),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Ascii,
+                        imeAction = ImeAction.Send,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onSend = { onSubmit() },
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
                 )
+            }
+            if (value.isNotEmpty() && !running) {
                 Surface(
+                    onClick = { onValueChange("") },
                     shape = AppPillShape,
-                    color = TerminalPalette.liveBadgeBg,
-                    contentColor = TerminalPalette.liveBadgeText,
+                    color = Color.Transparent,
+                    contentColor = scheme.onSurfaceVariant,
+                    modifier = Modifier.size(36.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(liveDotColor),
-                        )
-                        Text(
-                            text = "LIVE",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 0.5.sp,
-                            ),
-                            maxLines = 1,
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = ClearInputIcon,
+                            contentDescription = stringResource(R.string.ui_console_clear_input),
+                            modifier = Modifier.size(16.dp),
                         )
                     }
                 }
             }
-            HorizontalDivider(thickness = 1.dp, color = TerminalPalette.border)
-            SelectionContainer(
+            Surface(
+                onClick = onSubmit,
+                enabled = canSubmit,
+                interactionSource = runInteraction,
+                shape = AppPillShape,
+                color = if (canSubmit) scheme.primary else scheme.surfaceContainerHigh,
+                contentColor = if (canSubmit) scheme.onPrimary else scheme.onSurfaceVariant,
+                shadowElevation = 0.dp,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
+                    .heightIn(min = 40.dp)
+                    .graphicsLayer {
+                        scaleX = runScale
+                        scaleY = runScale
+                    }
+                    .alpha(if (canSubmit || running) 1f else 0.6f),
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(scrollState)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    if (isEmpty) {
-                        Text(
-                            text = stringResource(R.string.ui_console_empty),
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.5.sp,
-                                lineHeight = 17.sp,
-                            ).tabularNumbers(),
-                            color = TerminalPalette.timestamp,
+                    if (running) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                            color = scheme.primary,
                         )
                     } else {
+                        Icon(
+                            imageVector = RunCommandIcon,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.ui_console_send),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TerminalCommonCommandsRow(
+    commands: List<String>,
+    selectedCommand: String,
+    enabled: Boolean,
+    onSelectCommand: (String) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.ui_console_presets_label),
+            style = MaterialTheme.typography.labelSmall,
+            color = scheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            commands.forEach { cmd ->
+                val isSelected = selectedCommand == cmd
+                Surface(
+                    onClick = { onSelectCommand(cmd) },
+                    enabled = enabled,
+                    shape = AppPillShape,
+                    color = if (isSelected) scheme.secondaryContainer else scheme.surfaceContainerHigh,
+                    contentColor = if (isSelected) scheme.onSecondaryContainer else scheme.onSurface,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier
+                        .heightIn(min = 36.dp)
+                        .alpha(if (enabled) 1f else 0.45f),
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Text(
-                            text = transcript,
-                            style = MaterialTheme.typography.bodySmall.copy(
+                            text = cmd,
+                            style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 11.5.sp,
-                                lineHeight = 17.sp,
-                            ).tabularNumbers(),
-                            softWrap = true,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
@@ -514,43 +647,53 @@ private fun TerminalCapsuleActionBar(
     }
 
     val largeFont = LocalDensity.current.fontScale >= LargeFontCapsuleThreshold
-    if (largeFont) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            actions.forEach { action ->
-                TerminalCapsulePillButton(
-                    spec = action,
-                    reducedMotion = reducedMotion,
-                    compact = false,
-                )
-            }
-        }
-    } else {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = AppPillShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            shadowElevation = 0.dp,
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        if (largeFont || maxWidth < CompactDockMinWidth) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                actions.forEach { action ->
-                    val slotWeight = if (action.label.length >= 6) 1.18f else 1f
-                    TerminalCapsulePillButton(
-                        spec = action,
-                        reducedMotion = reducedMotion,
-                        compact = true,
-                        modifier = Modifier.weight(slotWeight),
-                    )
+                actions.chunked(2).forEach { rowActions ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        rowActions.forEach { action ->
+                            TerminalCapsulePillButton(
+                                spec = action,
+                                reducedMotion = reducedMotion,
+                                compact = false,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = AppPillShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                shadowElevation = 0.dp,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    actions.forEach { action ->
+                        val slotWeight = if (action.label.length >= 6) 1.16f else 1f
+                        TerminalCapsulePillButton(
+                            spec = action,
+                            reducedMotion = reducedMotion,
+                            compact = true,
+                            modifier = Modifier.weight(slotWeight),
+                        )
+                    }
                 }
             }
         }
@@ -571,16 +714,17 @@ private fun TerminalCapsulePillButton(
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "Console capsule press scale",
     )
+    val scheme = MaterialTheme.colorScheme
     val containerColor = when {
-        spec.emphasized && spec.enabled -> MaterialTheme.colorScheme.primaryContainer
-        spec.emphasized -> MaterialTheme.colorScheme.surfaceContainerHighest
-        compact -> MaterialTheme.colorScheme.surfaceContainerLow
-        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        spec.emphasized && spec.enabled -> scheme.primaryContainer
+        spec.emphasized -> scheme.surfaceContainerHighest
+        compact -> scheme.surfaceContainerLowest
+        else -> scheme.surfaceContainerHigh
     }
     val contentColor = when {
-        spec.emphasized && spec.enabled -> MaterialTheme.colorScheme.onPrimaryContainer
-        spec.enabled -> MaterialTheme.colorScheme.onSurface
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        spec.emphasized && spec.enabled -> scheme.onPrimaryContainer
+        spec.enabled -> scheme.onSurface
+        else -> scheme.onSurfaceVariant
     }
     Surface(
         onClick = spec.onClick,
@@ -591,7 +735,7 @@ private fun TerminalCapsulePillButton(
         contentColor = contentColor,
         shadowElevation = 0.dp,
         modifier = modifier
-            .heightIn(min = 44.dp)
+            .heightIn(min = AppSpacing.minimumTouchTarget)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -600,16 +744,19 @@ private fun TerminalCapsulePillButton(
     ) {
         Row(
             modifier = Modifier.padding(
-                horizontal = if (compact) 8.dp else 14.dp,
+                horizontal = if (compact) 4.dp else 12.dp,
                 vertical = 10.dp,
             ),
-            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(
+                if (compact) 3.dp else 5.dp,
+                Alignment.CenterHorizontally,
+            ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 imageVector = spec.icon,
                 contentDescription = null,
-                modifier = Modifier.size(15.dp),
+                modifier = Modifier.size(if (compact) 14.dp else 15.dp),
             )
             Text(
                 text = spec.label,
@@ -628,7 +775,11 @@ private fun TerminalConsoleDialog(
     logs: List<TerminalLogEntry>,
     transcript: AnnotatedString,
     lastEntryId: Long,
-    lastLevel: TerminalLogLevel?,
+    commandDraft: String,
+    onCommandDraftChange: (String) -> Unit,
+    commandInputEnabled: Boolean,
+    commandRunning: Boolean,
+    onSubmitCommand: () -> Unit,
     reducedMotion: Boolean,
     refreshEnabled: Boolean,
     onRefreshStatus: () -> Unit,
@@ -636,6 +787,7 @@ private fun TerminalConsoleDialog(
     onClearLogs: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val scheme = MaterialTheme.colorScheme
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -644,10 +796,10 @@ private fun TerminalConsoleDialog(
             modifier = Modifier
                 .fillMaxWidth(0.95f)
                 .widthIn(max = 880.dp)
-                .fillMaxHeight(0.84f),
+                .fillMaxHeight(0.86f),
             shape = BrandShapes.hero,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+            color = scheme.surfaceContainerHigh,
+            contentColor = scheme.onSurface,
             shadowElevation = 0.dp,
         ) {
             Column(
@@ -663,8 +815,8 @@ private fun TerminalConsoleDialog(
                 ) {
                     Surface(
                         shape = AppPillShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        color = scheme.secondaryContainer,
+                        contentColor = scheme.onSecondaryContainer,
                         modifier = Modifier.size(34.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -689,7 +841,7 @@ private fun TerminalConsoleDialog(
                         Text(
                             text = "${stringResource(R.string.ui_console_lines_count, logs.size)} · ${stringResource(R.string.ui_console_redacted_hint)}",
                             style = MaterialTheme.typography.labelSmall.tabularNumbers(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = scheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -697,12 +849,12 @@ private fun TerminalConsoleDialog(
                     Surface(
                         onClick = onDismiss,
                         shape = AppPillShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.heightIn(min = 40.dp),
+                        color = scheme.surfaceContainerHighest,
+                        contentColor = scheme.onSurface,
+                        modifier = Modifier.heightIn(min = AppSpacing.minimumTouchTarget),
                     ) {
                         Box(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -717,11 +869,24 @@ private fun TerminalConsoleDialog(
                     transcript = transcript,
                     isEmpty = logs.isEmpty(),
                     lastEntryId = lastEntryId,
-                    lastLevel = lastLevel,
                     reducedMotion = reducedMotion,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
+                )
+                TerminalCommandInputBar(
+                    value = commandDraft,
+                    onValueChange = onCommandDraftChange,
+                    enabled = commandInputEnabled,
+                    running = commandRunning,
+                    reducedMotion = reducedMotion,
+                    onSubmit = onSubmitCommand,
+                )
+                TerminalCommonCommandsRow(
+                    commands = TerminalLogBuffer.COMMON_TERMINAL_COMMANDS,
+                    selectedCommand = commandDraft.trim(),
+                    enabled = commandInputEnabled && !commandRunning,
+                    onSelectCommand = onCommandDraftChange,
                 )
                 TerminalCapsuleActionBar(
                     hasLogs = logs.isNotEmpty(),
@@ -738,36 +903,30 @@ private fun TerminalConsoleDialog(
     }
 }
 
-private fun buildTerminalTranscript(logs: List<TerminalLogEntry>): AnnotatedString =
-    buildAnnotatedString {
-        logs.forEachIndexed { index, entry ->
-            if (index > 0) append('\n')
-            if (entry.timestamp.isNotEmpty()) {
-                withStyle(SpanStyle(color = TerminalPalette.timestamp)) {
-                    append('[')
-                    append(entry.timestamp)
-                    append("] ")
-                }
-            }
-            withStyle(
-                SpanStyle(
-                    color = TerminalPalette.colorFor(entry.level),
-                    fontWeight = if (entry.level == TerminalLogLevel.COMMAND) FontWeight.SemiBold else FontWeight.Normal,
-                ),
-            ) {
-                append(entry.message)
+private fun buildTerminalTranscript(
+    logs: List<TerminalLogEntry>,
+    scheme: ColorScheme,
+    status: StatusColors,
+): AnnotatedString = buildAnnotatedString {
+    logs.forEachIndexed { index, entry ->
+        if (index > 0) append('\n')
+        if (entry.timestamp.isNotEmpty()) {
+            withStyle(SpanStyle(color = scheme.onSurfaceVariant)) {
+                append('[')
+                append(entry.timestamp)
+                append("] ")
             }
         }
-        if (logs.isNotEmpty()) {
-            append('\n')
-            withStyle(SpanStyle(color = TerminalPalette.command)) {
-                append("$ ")
-            }
-            withStyle(SpanStyle(color = TerminalPalette.timestamp)) {
-                append("▌")
-            }
+        withStyle(
+            SpanStyle(
+                color = terminalLevelColor(entry.level, scheme, status),
+                fontWeight = if (entry.level == TerminalLogLevel.COMMAND) FontWeight.SemiBold else FontWeight.Normal,
+            ),
+        ) {
+            append(entry.message)
         }
     }
+}
 
 private val TerminalPromptIcon: ImageVector by lazy {
     ImageVector.Builder(
@@ -809,6 +968,45 @@ private val ChevronDownIcon: ImageVector by lazy {
             moveTo(6f, 9f)
             lineTo(12f, 15f)
             lineTo(18f, 9f)
+        }
+    }.build()
+}
+
+private val ClearInputIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "ConsoleClearInput",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2.2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(6f, 6f); lineTo(18f, 18f)
+            moveTo(18f, 6f); lineTo(6f, 18f)
+        }
+    }.build()
+}
+
+private val RunCommandIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "ConsoleRunCommand",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2.2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(7f, 5f); lineTo(19f, 12f); lineTo(7f, 19f); close()
         }
     }.build()
 }

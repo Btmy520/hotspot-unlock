@@ -94,6 +94,7 @@ import com.btmy.wifi7hotspot.ui.theme.AppTheme
 import com.btmy.wifi7hotspot.ui.theme.BrandShapes
 import com.btmy.wifi7hotspot.ui.theme.UiDockStyle
 import com.btmy.wifi7hotspot.ui.theme.UiLayoutMode
+import com.btmy.wifi7hotspot.ui.theme.UiThemeMode
 import com.btmy.wifi7hotspot.ui.theme.tabularNumbers
 import com.btmy.wifi7hotspot.ui.screens.home.HomeSampleGallery
 import com.btmy.wifi7hotspot.ui.screens.home.HomeScreen
@@ -143,6 +144,7 @@ data class HotspotLiveBindings(
     val snackbarMessage: String?,
     val snackbarVersion: Int,
     val terminalLogs: List<TerminalLogEntry> = emptyList(),
+    val terminalCommandRunning: Boolean = false,
     val onToggleHotspot: (RadioDraftState) -> Unit,
     val onCancelStartup: () -> Unit = {},
     val onSaveOnly: (RadioDraftState) -> Unit,
@@ -160,6 +162,7 @@ data class HotspotLiveBindings(
     val onClearTerminalLogs: () -> Unit = {},
     val onCopyTerminalLogs: () -> Unit = {},
     val onRefreshTerminalStatus: () -> Unit = {},
+    val onRunTerminalCommand: (String) -> Unit = {},
 )
 
 private const val PendingActionStart = "start"
@@ -177,6 +180,8 @@ fun HotspotApp(
     sampleState: SignalState = SignalState.Unknown,
     onToggleHotspot: () -> Unit = {},
     liveBindings: HotspotLiveBindings? = null,
+    uiThemeMode: UiThemeMode = UiThemeMode.SYSTEM,
+    onSelectUiThemeMode: ((UiThemeMode) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val inspectionMode = LocalInspectionMode.current
@@ -204,9 +209,18 @@ fun HotspotApp(
     var previewBypassConcurrency by rememberSaveable { mutableStateOf(false) }
     var layoutModeKey by rememberSaveable { mutableStateOf(initialLayoutMode.key) }
     var dockStyleKey by rememberSaveable { mutableStateOf(initialDockStyle.key) }
+    var previewThemeModeKey by rememberSaveable { mutableStateOf(uiThemeMode.key) }
     val activeLayoutMode = UiLayoutMode.fromKey(layoutModeKey)
     val activeDockStyle = UiDockStyle.fromKey(dockStyleKey)
+    val activeThemeMode = if (onSelectUiThemeMode != null) uiThemeMode else UiThemeMode.fromKey(previewThemeModeKey)
     val reducedMotion = AppTheme.reducedMotion
+    fun selectThemeMode(mode: UiThemeMode) {
+        if (onSelectUiThemeMode != null) {
+            onSelectUiThemeMode(mode)
+        } else {
+            previewThemeModeKey = mode.key
+        }
+    }
     fun selectLayoutMode(mode: UiLayoutMode) {
         layoutModeKey = mode.key
         if (liveBindings != null && !inspectionMode) {
@@ -541,7 +555,36 @@ fun HotspotApp(
                             privilegedRfChip = liveBindings?.privilegedRfChip,
                             uiLayoutMode = activeLayoutMode,
                             terminalLogs = liveBindings?.terminalLogs ?: previewTerminalLogs,
-                            terminalRefreshEnabled = if (liveBindings != null) !isBusy else true,
+                            terminalRefreshEnabled = if (liveBindings != null) {
+                                !isBusy && !liveBindings.terminalCommandRunning
+                            } else {
+                                true
+                            },
+                            terminalCommandRunning = liveBindings?.terminalCommandRunning ?: false,
+                            terminalCommandEnabled = if (liveBindings != null) {
+                                !isBusy && !liveBindings.terminalCommandRunning
+                            } else {
+                                true
+                            },
+                            onRunTerminalCommand = { rawCmd ->
+                                if (liveBindings != null) {
+                                    liveBindings.onRunTerminalCommand(rawCmd)
+                                } else {
+                                    val trimmed = rawCmd.trim()
+                                    if (trimmed.equals("clear", ignoreCase = true)) {
+                                        val nextId = (previewTerminalLogs.lastOrNull()?.id ?: 0L) + 1L
+                                        previewTerminalLogs = listOf(
+                                            TerminalLogEntry(nextId, "12:00:00", TerminalLogLevel.SUCCESS, previewConsoleCleared),
+                                        )
+                                    } else if (trimmed.isNotEmpty()) {
+                                        val nextId = (previewTerminalLogs.lastOrNull()?.id ?: 0L) + 1L
+                                        previewTerminalLogs = previewTerminalLogs + listOf(
+                                            TerminalLogEntry(nextId, "12:00:03", TerminalLogLevel.COMMAND, "$ $trimmed"),
+                                            TerminalLogEntry(nextId + 1L, "12:00:03", TerminalLogLevel.INFO, previewSampleLine3),
+                                        )
+                                    }
+                                }
+                            },
                             onRefreshTerminalStatus = {
                                 if (liveBindings != null) {
                                     liveBindings.onRefreshTerminalStatus()
@@ -607,6 +650,8 @@ fun HotspotApp(
                             onSelectUiLayoutMode = ::selectLayoutMode,
                             uiDockStyle = activeDockStyle,
                             onSelectUiDockStyle = ::selectDockStyle,
+                            uiThemeMode = activeThemeMode,
+                            onSelectUiThemeMode = ::selectThemeMode,
                             regulatoryState = liveBindings?.regulatoryState,
                             autoUnlockRegdomOnLaunch = liveBindings?.autoUnlockRegdomOnLaunch ?: false,
                             onUnlockClientSixGhz = { liveBindings?.onUnlockClientSixGhz?.invoke() },

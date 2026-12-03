@@ -20,12 +20,13 @@ import androidx.compose.ui.platform.LocalContext
 fun AppTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
+    pureBlackOled: Boolean = false,
     motionPreference: MotionPreference = MotionPreference.System,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     // Resolve in composition so wallpaper/configuration changes update the active scheme.
-    val scheme = selectColorScheme(darkTheme, dynamicColor) {
+    val scheme = selectColorScheme(darkTheme, dynamicColor, pureBlackOled) {
         if (it) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     }
     val status = remember(darkTheme, scheme) { statusColors(darkTheme, scheme) }
@@ -44,17 +45,22 @@ fun AppTheme(
 }
 
 /**
- * Selects dynamic or brand fallback [ColorScheme] with a lazy provider for easy JVM verification.
- * 中文：按开关选择动态壁纸配色或品牌兜底配色，通过延迟提供器便于在 JVM 单元测试中校验。
+ * Selects dynamic or brand fallback [ColorScheme] with optional pure-black OLED surface remapping,
+ * using a lazy provider for easy JVM verification.
+ * 中文：按开关选择动态壁纸配色或品牌兜底配色，并按需叠加 `#000000` OLED 纯黑表面映射，通过延迟提供器便于在 JVM 单元测试中校验。
  */
 internal fun selectColorScheme(
     darkTheme: Boolean,
     dynamicColor: Boolean,
+    pureBlackOled: Boolean = false,
     dynamicScheme: (Boolean) -> ColorScheme,
-): ColorScheme = when {
-    dynamicColor -> dynamicScheme(darkTheme)
-    darkTheme -> BrandDarkColors
-    else -> BrandLightColors
+): ColorScheme {
+    val base = when {
+        dynamicColor -> dynamicScheme(darkTheme)
+        darkTheme -> BrandDarkColors
+        else -> BrandLightColors
+    }
+    return if (darkTheme && pureBlackOled) oledPureBlackColorScheme(base) else base
 }
 
 /**

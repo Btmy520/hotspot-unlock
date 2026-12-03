@@ -71,6 +71,8 @@ internal class HotspotBackendController(private val activity: Activity) {
         private set
     var terminalLogs by mutableStateOf<List<TerminalLogEntry>>(emptyList())
         private set
+    var terminalCommandRunning by mutableStateOf(false)
+        private set
 
     private val terminalLogBuffer = TerminalLogBuffer()
     private var lastLoggedPrivilegeSignature: String? = null
@@ -576,7 +578,7 @@ internal class HotspotBackendController(private val activity: Activity) {
      * 中文：手动触发一次实时状态探测（或权限刷新），并将执行指令与实测回显输出到终端控制台。
      */
     fun refreshStatusWithLog() {
-        if (activity.isDestroyed || isBusy()) return
+        if (activity.isDestroyed || isBusy() || terminalCommandRunning) return
         val current = ShellUtils.getPrivilegeState()
         applyPrivilegeState(current)
         if (!current.isReady) {
@@ -585,6 +587,62 @@ internal class HotspotBackendController(private val activity: Activity) {
             return
         }
         queryStatus(verbose = true)
+    }
+
+    /**
+     * Executes a user-entered shell or `wifi7core` command via the active Root/Shizuku session,
+     * streaming `[S8]`-redacted stdout/stderr and exit codes to the Real-time Kernel Console.
+     * 中文：通过当前已授权的 Root 或 Shizuku 会话执行用户在终端输入的 shell 或 `wifi7core` 命令，
+     * 并将脱敏后的实时输出与退出码流式写入终端控制台。
+     */
+    fun runTerminalCommand(rawInput: String) {
+        if (activity.isDestroyed || terminalCommandRunning || isBusy()) return
+        when (val resolved = TerminalLogBuffer.resolveTerminalCommand(rawInput)) {
+            ResolvedTerminalCommand.Empty -> return
+            ResolvedTerminalCommand.Clear -> {
+                clearTerminalLogs()
+                return
+            }
+            is ResolvedTerminalCommand.Execute -> {
+                val current = ShellUtils.getPrivilegeState()
+                applyPrivilegeState(current)
+                if (!current.isReady) {
+                    val warn = activity.getString(R.string.ui_console_need_privilege)
+                    appendTerminalLog(warn, TerminalLogLevel.WARN)
+                    postFeedback(activity.getString(R.string.warn_privilege_required))
+                    return
+                }
+                val command = resolved.shellCommand
+                terminalCommandRunning = true
+                appendTerminalLog(TerminalLogBuffer.formatCommandLine(command), TerminalLogLevel.COMMAND)
+                ShellUtils.runCommand(command, ShellUtils.COMMAND_TIMEOUT_MS, object : ShellUtils.OutputCallback {
+                    override fun onLine(line: String) {
+                        if (!activity.isDestroyed) {
+                            appendTerminalLog(line)
+                        }
+                    }
+
+                    override fun onFinished(exitCode: Int) {
+                        terminalCommandRunning = false
+                        if (activity.isDestroyed) return
+                        appendTerminalLog(
+                            activity.getString(
+                                if (exitCode == 0) R.string.log_cmd_finished else R.string.log_cmd_exit_failed,
+                                exitCode,
+                            ),
+                            if (exitCode == 0) TerminalLogLevel.SUCCESS else TerminalLogLevel.ERROR,
+                        )
+                    }
+
+                    override fun onError(error: Throwable) {
+                        terminalCommandRunning = false
+                        if (activity.isDestroyed) return
+                        val msg = LanguageSettings.errorMessage(activity, error)
+                        appendTerminalLog(activity.getString(R.string.log_cmd_failed, msg), TerminalLogLevel.ERROR)
+                    }
+                })
+            }
+        }
     }
 
     /**
@@ -843,6 +901,7 @@ internal class HotspotBackendController(private val activity: Activity) {
             snackbarMessage = snackbarMessage,
             snackbarVersion = snackbarVersion,
             terminalLogs = terminalLogs,
+            terminalCommandRunning = terminalCommandRunning,
             onToggleHotspot = ::onPrimaryHotspotAction,
             onCancelStartup = ::cancelStartupAndStop,
             onSaveOnly = ::saveDraftOnly,
@@ -860,6 +919,7 @@ internal class HotspotBackendController(private val activity: Activity) {
             onClearTerminalLogs = ::clearTerminalLogs,
             onCopyTerminalLogs = ::copyTerminalLogs,
             onRefreshTerminalStatus = ::refreshStatusWithLog,
+            onRunTerminalCommand = ::runTerminalCommand,
         )
     }
 

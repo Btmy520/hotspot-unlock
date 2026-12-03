@@ -24,8 +24,10 @@ import com.btmy.wifi7hotspot.ui.theme.MotionPreference
 import com.btmy.wifi7hotspot.ui.theme.MotionStyle
 import com.btmy.wifi7hotspot.ui.theme.UiDockStyle
 import com.btmy.wifi7hotspot.ui.theme.UiLayoutMode
+import com.btmy.wifi7hotspot.ui.theme.UiThemeMode
 import com.btmy.wifi7hotspot.ui.theme.WindowWidthClass
 import com.btmy.wifi7hotspot.ui.theme.motionPolicy
+import com.btmy.wifi7hotspot.ui.theme.oledPureBlackColorScheme
 import com.btmy.wifi7hotspot.ui.theme.scheme
 import com.btmy.wifi7hotspot.ui.theme.selectColorScheme
 import com.btmy.wifi7hotspot.ui.theme.statusColors
@@ -283,5 +285,38 @@ class ThemeTokensTest {
             "Satellite inner edge ($innerEdgeRadius dp) must clear ${fabRadius}dp FAB",
             innerEdgeRadius - fabRadius >= 25f,
         )
+    }
+
+    @Test fun oledPureBlackSchemeUsesTrueBlackSurfacesAndMeetsContrast() {
+        assertEquals(UiThemeMode.SYSTEM, UiThemeMode.fromKey(null))
+        assertEquals(UiThemeMode.OLED, UiThemeMode.fromKey("oled"))
+        assertTrue(UiThemeMode.OLED.resolveDarkTheme(systemDarkTheme = false))
+        assertTrue(UiThemeMode.OLED.isPureBlackOled)
+        assertFalse(UiThemeMode.DARK.isPureBlackOled)
+        assertFalse(UiThemeMode.LIGHT.resolveDarkTheme(systemDarkTheme = true))
+
+        val oledBrand = selectColorScheme(darkTheme = true, dynamicColor = false, pureBlackOled = true) {
+            error("Brand fallback must stay lazy")
+        }
+        assertEquals(Color.Black, oledBrand.background)
+        assertEquals(Color.Black, oledBrand.surface)
+        assertEquals(Color.Black, oledBrand.surfaceDim)
+        assertEquals(Color.Black, oledBrand.surfaceContainerLowest)
+        assertTrue(oledBrand.surfaceContainer.luminance() > 0f)
+        assertTrue(oledBrand.surfaceContainerHigh.luminance() > oledBrand.surfaceContainer.luminance())
+        verifyScheme("oled-dark", oledBrand)
+
+        // Dynamic wallpaper accent color survives OLED pure-black surface remapping.
+        val dynamicWallpaper = BrandDarkColors.copy(primary = Color(0xFFA8C7FA))
+        val oledDynamic = selectColorScheme(darkTheme = true, dynamicColor = true, pureBlackOled = true) {
+            dynamicWallpaper
+        }
+        val expectedOledDynamic = oledPureBlackColorScheme(dynamicWallpaper)
+        assertEquals(Color.Black, oledDynamic.background)
+        assertEquals(Color.Black, oledDynamic.surface)
+        assertEquals(Color.Black, oledDynamic.surfaceContainerLowest)
+        assertEquals(Color(0xFFA8C7FA), oledDynamic.primary)
+        assertEquals(expectedOledDynamic.surfaceContainer, oledDynamic.surfaceContainer)
+        assertEquals(expectedOledDynamic.surfaceContainerHigh, oledDynamic.surfaceContainerHigh)
     }
 }

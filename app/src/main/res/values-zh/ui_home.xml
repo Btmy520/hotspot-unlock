@@ -140,4 +140,15 @@
     <string name="ui_console_preview_sample_1">[Ready] 预览控制台 — 真机运行时的特权指令与内核回显将实时输出于此</string>
     <string name="ui_console_preview_sample_2">$ /data/local/tmp/wifi7core status --json</string>
     <string name="ui_console_preview_sample_3">[OK] 实测 5 GHz · 信道 36 · 160 MHz · WPA3-SAE（预览样本）</string>
+    <string name="ui_console_input_placeholder">输入 shell 或 wifi7core 命令…</string>
+    <string name="ui_console_send">执行</string>
+    <string name="ui_console_clear_input">清空命令输入</string>
+    <string name="ui_console_need_privilege">[!] 请先验证 Root 或 Shizuku 权限后再执行命令</string>
+    <string name="ui_console_presets_label">常用命令</string>
+    <string name="ui_theme_mode_title">色彩主题</string>
+    <string name="ui_theme_mode_hint">OLED 纯黑模式将背景与内嵌视口完全置于纯黑 #000000，同时保留壁纸动态取色强调色与 MD3E 色调层次</string>
+    <string name="ui_theme_mode_system">跟随系统</string>
+    <string name="ui_theme_mode_light">浅色</string>
+    <string name="ui_theme_mode_dark">深色</string>
+    <string name="ui_theme_mode_oled">OLED</string>
 </resources>

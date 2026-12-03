@@ -37,6 +37,16 @@ data class TerminalLogEntry(
 }
 
 /**
+ * Parsed user input action from the interactive terminal command bar.
+ * 中文：交互式终端命令输入框解析后的执行动作。
+ */
+internal sealed interface ResolvedTerminalCommand {
+    data object Empty : ResolvedTerminalCommand
+    data object Clear : ResolvedTerminalCommand
+    data class Execute(val shellCommand: String) : ResolvedTerminalCommand
+}
+
+/**
  * Thread-safe bounded ring buffer capturing sanitized shell commands, stdout/stderr, and runtime
  * status events for the Compose Real-time Kernel Console (`[S8]` credential redaction enforced).
  * 中文：线程安全的有界环形日志缓冲区，为 Compose 实时内核控制台记录脱敏后的特权指令、实时回显与状态事件（强制遵循 `[S8]` 凭据脱敏）。
@@ -203,5 +213,38 @@ internal class TerminalLogBuffer(
 
         private fun defaultTerminalTimestamp(): String =
             SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date())
+
+        /**
+         * Curated read-only & control commands supported by this project's `wifi7core` engine and
+         * Android RF diagnostics, surfaced as quick-fill capsule chips in the terminal console.
+         * 中文：本项目 `wifi7core` 核心引擎与 Android 射频诊断常用命令预设列表，供终端快捷填入。
+         */
+        val COMMON_TERMINAL_COMMANDS: List<String> = listOf(
+            "wifi7core status",
+            "wifi7core channels --device --band 5g --width 160",
+            "wifi7core clients --json",
+            "iw dev",
+            "iw reg get",
+            "cmd wifi status",
+            "wifi7core stop",
+            "id",
+        )
+
+        /**
+         * Normalizes user-entered terminal input: `clear` resets the console, bare `wifi7core`
+         * invocations expand to `/data/local/tmp/wifi7core`, and blank input is ignored.
+         * 中文：规范化终端输入：`clear` 清空日志，`wifi7core` 简写自动补全为 `/data/local/tmp/wifi7core`，空白输入忽略。
+         */
+        fun resolveTerminalCommand(rawInput: String?): ResolvedTerminalCommand {
+            val trimmed = rawInput?.trim().orEmpty()
+            if (trimmed.isEmpty()) return ResolvedTerminalCommand.Empty
+            if (trimmed.equals("clear", ignoreCase = true)) return ResolvedTerminalCommand.Clear
+            val expanded = when {
+                trimmed == "wifi7core" -> "/data/local/tmp/wifi7core"
+                trimmed.startsWith("wifi7core ") -> "/data/local/tmp/wifi7core " + trimmed.removePrefix("wifi7core ")
+                else -> trimmed
+            }
+            return ResolvedTerminalCommand.Execute(expanded)
+        }
     }
 }

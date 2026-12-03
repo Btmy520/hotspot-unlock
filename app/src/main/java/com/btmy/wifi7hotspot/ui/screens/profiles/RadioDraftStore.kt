@@ -5,6 +5,7 @@ import com.btmy.wifi7hotspot.PrivilegeState
 import com.btmy.wifi7hotspot.RadioConfig
 import com.btmy.wifi7hotspot.ui.theme.UiDockStyle
 import com.btmy.wifi7hotspot.ui.theme.UiLayoutMode
+import com.btmy.wifi7hotspot.ui.theme.UiThemeMode
 
 /**
  * Persists user radio configuration drafts and UI/runtime preferences in private `SharedPreferences`.
@@ -24,6 +25,7 @@ object RadioDraftStore {
     private const val KEY_PRIVILEGE_BACKEND = "preferred_privilege_backend"
     private const val KEY_UI_LAYOUT_MODE = "ui_layout_mode"
     private const val KEY_UI_DOCK_STYLE = "ui_dock_style"
+    private const val KEY_UI_THEME_MODE = "ui_theme_mode"
     private const val KEY_AUTO_UNLOCK_6G_REGDOM = "auto_unlock_6g_regdom"
     private const val KEY_BYPASS_STA_AP_CONCURRENCY = "bypass_sta_ap_concurrency"
 
@@ -145,6 +147,21 @@ object RadioDraftStore {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_UI_DOCK_STYLE, style.key)
+            .apply()
+    }
+
+    /** Loads the saved [UiThemeMode] (System / Light / Dark / OLED). 中文：读取已保存的色彩主题模式（跟随系统/浅色/深色/OLED 纯黑）。 */
+    fun loadUiThemeMode(context: Context): UiThemeMode {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_UI_THEME_MODE, null)
+        return UiThemeMode.fromKey(raw)
+    }
+
+    /** Persists the selected [UiThemeMode]. 中文：持久化用户选择的色彩主题模式。 */
+    fun saveUiThemeMode(context: Context, mode: UiThemeMode) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_UI_THEME_MODE, mode.key)
             .apply()
     }
 
