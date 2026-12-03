@@ -39,7 +39,7 @@ impl VendorAdapter for OplusAdapter {
     }
 
     fn query_clients(&self) -> Result<(bool, Vec<crate::domain::client::ClientLink>), VendorError> {
-        super::qca_station::query().map_err(|error| VendorError::Telemetry(error.to_string()))
+        super::query_qca_clients()
     }
 
     fn pre_configure(&self, p: &RadioProfile, e: &dyn PrivilegeExecutor) -> Result<(), VendorError> {

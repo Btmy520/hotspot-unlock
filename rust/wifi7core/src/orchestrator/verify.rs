@@ -44,6 +44,24 @@ pub(super) fn verify_radio(
     )
 }
 
+#[inline]
+fn timeout_error(profile: RadioProfile, state: &HotspotState) -> OrchestratorError {
+    let req_b = profile.band.key();
+    let req_w = profile.bandwidth.mhz();
+    let req_ch = profile.channel.unwrap_or(0);
+    let obs_b = state.band.map_or("--", crate::domain::Band::key);
+    let obs_w = state.bandwidth_mhz.unwrap_or(0);
+    let dfs = profile.band == crate::domain::Band::B5G
+        && (52..=144).contains(&req_ch)
+        && !state.is_running;
+    let hint_en = if dfs { " (DFS)" } else { "" };
+    let hint_zh = if dfs { "（DFS 信道）" } else { "" };
+    OrchestratorError::RadioVerification(format!(
+        "requested {req_b} ch {req_ch} ({req_w} MHz); observed running={}, {obs_b} ch {}, {obs_w} MHz{hint_en} | 请求 {req_b} 信道 {req_ch}（{req_w} MHz），实测 running={} / {obs_b} 信道 {} / {obs_w} MHz{hint_zh}",
+        state.is_running, state.channel, state.is_running, state.channel,
+    ))
+}
+
 fn verify_samples(
     profile: RadioProfile,
     mut query: impl FnMut() -> Result<HotspotState, OrchestratorError>,
@@ -135,23 +153,7 @@ fn verify_samples(
             }
         }
         if Instant::now() >= deadline {
-            let req_b = profile.band.key();
-            let req_w = profile.bandwidth.mhz();
-            let req_ch = profile.channel.unwrap_or(0);
-            let obs_b = state.band.map_or("--", crate::domain::Band::key);
-            let obs_w = state.bandwidth_mhz.unwrap_or(0);
-            let dfs = profile.band == crate::domain::Band::B5G
-                && (52..=144).contains(&req_ch)
-                && !state.is_running;
-            let hint_en = if dfs { " (DFS)" } else { "" };
-            let hint_zh = if dfs { "（DFS 信道）" } else { "" };
-            return Err(OrchestratorError::RadioVerification(format!(
-                "requested {req_b} ch {req_ch} ({req_w} MHz); observed running={}, {obs_b} ch {}, {obs_w} MHz{hint_en} | 请求 {req_b} 信道 {req_ch}（{req_w} MHz），实测 running={} / {obs_b} 信道 {} / {obs_w} MHz{hint_zh}",
-                state.is_running,
-                state.channel,
-                state.is_running,
-                state.channel,
-            )));
+            return Err(timeout_error(profile, &state));
         }
         wait();
     }

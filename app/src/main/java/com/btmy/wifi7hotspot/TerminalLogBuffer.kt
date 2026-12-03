@@ -232,15 +232,15 @@ internal class TerminalLogBuffer(
                 """if [ -x /data/local/tmp/wifi7core ]; then /data/local/tmp/wifi7core status; /data/local/tmp/wifi7core channels --device --band 5g --width 160; else echo "wifi7core: not deployed yet"; fi; """ +
                 """echo "COUNTRY=${'$'}(cmd wifi get-country-code 2>/dev/null | tr '\n' ' ')"; """ +
                 """echo "--- SoftAp/Wifi (latest) ---"; """ +
-                """dumpsys wifi 2>/dev/null | grep -iE "SoftApManager|SoftAp|11be|bandwidth|StartFailure|Failure|Error" | grep -viE "passphrase|password|preSharedKey" | tail -n 25 || true; """ +
+                """dumpsys wifi 2>/dev/null | grep -v "^Resource Name:" | grep -iE "SoftApManager|SoftApStateMachine|ActiveModeWarden|mCurrentSoftAp|11be|StartFailure|Failure|Error" | grep -viE "passphrase|password|preSharedKey" | tail -n 25 || true; """ +
                 """echo "--- Tethering (latest) ---"; """ +
                 """dumpsys tethering 2>/dev/null | grep -iE "SoftAp|Wifi|Tether|Error|Failed|Upstream" | grep -viE "passphrase|password|preSharedKey" | tail -n 15 || true"""
 
         private val DIAG_6G_SHELL_SCRIPT: String =
             """echo "MODEL=${'$'}(getprop ro.product.model) HWC=${'$'}(getprop ro.boot.hwc) SDK=${'$'}(getprop ro.build.version.sdk) UID=${'$'}(id -u) SELINUX=${'$'}(getenforce 2>/dev/null)"; """ +
-                """lsmod 2>/dev/null | grep -iE "qca|wlan" || true; """ +
+                """lsmod 2>/dev/null | grep -iE "qca|wlan|kiwi|peach|cnss|cfg80211" || true; """ +
                 """echo "FW_PATH=${'$'}(cat /sys/module/firmware_class/parameters/path 2>/dev/null)"; """ +
-                """find /mnt/vendor/persist /vendor /odm /vendor_dlkm /odm_dlkm -maxdepth 5 \( -name "WCNSS_qcom_cfg.ini" -o -name "qca_cld3_*.ko" -o -name "wlan*.ko" -o -name "hostapd" \) 2>/dev/null || true; """ +
+                """find /mnt/vendor/persist /vendor /odm /vendor_dlkm /odm_dlkm /system/bin -maxdepth 5 \( -name "WCNSS_qcom_cfg.ini" -o -name "qca_cld3_*.ko" -o -name "wlan*.ko" -o -name "hostapd" -o -name "hostapd_cli" \) 2>/dev/null || true; """ +
                 """echo "--- BDF ---"; """ +
                 """find /vendor/firmware /vendor/firmware_mnt /odm/firmware -maxdepth 5 -name "bdwlan*" 2>/dev/null | head -n 20 || true; """ +
                 """iw reg get 2>/dev/null || true; """ +

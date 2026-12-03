@@ -52,6 +52,8 @@ class RegulatoryUnlockHelperTest {
         assertTrue(unlockCmd.contains("/sys/module/firmware_class/parameters/path"))
         assertTrue(unlockCmd.contains("mount -t tmpfs"))
         assertTrue(unlockCmd.contains("cleanup_mount"))
+        assertTrue(unlockCmd.contains("qca_cld3_\$n.ko"))
+        assertTrue(unlockCmd.contains("g11dSupportEnabled=0"))
         assertFalse("INI discovery must not accept mutable /data paths", unlockCmd.contains("/data/vendor/wifi"))
 
         val restoreCmd = RegulatoryUnlockHelper.buildRestoreDefaultCommand()

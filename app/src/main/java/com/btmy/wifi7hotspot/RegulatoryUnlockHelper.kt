@@ -35,7 +35,7 @@ internal object RegulatoryUnlockHelper {
 
     private val READBACK_SNIPPET = """
         CC=${'$'}(cmd wifi get-country-code 2>/dev/null | awk '{print ${'$'}NF; exit}' | tr -cd 'A-Za-z0-9')
-        [ -z "${'$'}CC" ] && CC=${'$'}(iw reg get 2>/dev/null | awk '/country /{print ${'$'}2; exit}' | tr -cd 'A-Za-z0-9')
+        [ -z "${'$'}CC" ] && CC=${'$'}(iw reg get 2>/dev/null | awk '/country /{c=${'$'}2}END{print c}' | tr -cd 'A-Za-z0-9')
         [ -z "${'$'}CC" ] && CC="UNKNOWN"
         READY6G=${'$'}(iw phy 2>/dev/null | awk '
           /^\tBand 4:/ { in_b4=1; next }
@@ -91,15 +91,21 @@ internal object RegulatoryUnlockHelper {
     private val DISCOVER_DRIVER_AND_INI_SNIPPET = """
         rl() { readlink -f "${'$'}1" 2>/dev/null || echo "${'$'}1"; }
         L1=/vendor/lib/modules; L2=/vendor_dlkm/lib/modules; L3=/odm_dlkm/lib/modules; N=''; MP=''
-        for n in ${'$'}(awk '${'$'}1~/^(qca_cld3_[A-Za-z0-9_]+|wlan)${'$'}/{print ${'$'}1}' /proc/modules 2>/dev/null); do
+        for n in ${'$'}(awk '{print ${'$'}1}' /proc/modules 2>/dev/null); do
+          case "${'$'}n" in cnss*|rmnet*|qmi*|cfg80211|mac80211|wlan_firmware_service) continue;; esac
           for d in ${'$'}L1 ${'$'}L2 ${'$'}L3; do
-            if [ -f "${'$'}d/${'$'}n.ko" ]; then N="${'$'}n"; MP=${'$'}(rl "${'$'}d/${'$'}n.ko"); break 2; fi
-            found_ko=${'$'}(find "${'$'}d" -maxdepth 3 -name "${'$'}n.ko" 2>/dev/null | head -n 1)
-            if [ -n "${'$'}found_ko" ] && [ -f "${'$'}found_ko" ]; then N="${'$'}n"; MP=${'$'}(rl "${'$'}found_ko"); break 2; fi
+            if [ -f "${'$'}d/qca_cld3_${'$'}n.ko" ]; then N="${'$'}n"; MP=${'$'}(rl "${'$'}d/qca_cld3_${'$'}n.ko"); break 2; fi
+            case "${'$'}n" in
+              qca_cld3_*|wlan)
+                if [ -f "${'$'}d/${'$'}n.ko" ]; then N="${'$'}n"; MP=${'$'}(rl "${'$'}d/${'$'}n.ko"); break 2; fi
+                found_ko=${'$'}(find "${'$'}d" -maxdepth 3 -name "${'$'}n.ko" 2>/dev/null | head -n 1)
+                if [ -n "${'$'}found_ko" ] && [ -f "${'$'}found_ko" ]; then N="${'$'}n"; MP=${'$'}(rl "${'$'}found_ko"); break 2; fi
+                ;;
+            esac
           done
         done
         if [ -z "${'$'}MP" ]; then
-          for f in "${'$'}L1"/qca_cld3_*.ko "${'$'}L2"/qca_cld3_*.ko "${'$'}L3"/qca_cld3_*.ko "${'$'}L1/wlan.ko" "${'$'}L2/wlan.ko"; do
+          for f in "${'$'}L2/qca_cld3_peach_v2.ko" "${'$'}L2/qca_cld3_kiwi_v2.ko" "${'$'}L1/qca_cld3_peach_v2.ko" "${'$'}L1/qca_cld3_kiwi_v2.ko" "${'$'}L1"/qca_cld3_*.ko "${'$'}L2"/qca_cld3_*.ko "${'$'}L3"/qca_cld3_*.ko "${'$'}L1/wlan.ko" "${'$'}L2/wlan.ko"; do
             [ -f "${'$'}f" ] && MP=${'$'}(rl "${'$'}f") && n="${'$'}{f##*/}" && N="${'$'}{n%.ko}" && break
           done
         fi
@@ -143,11 +149,23 @@ internal object RegulatoryUnlockHelper {
         set -e
         if [ "${'$'}(id -u)" != "0" ]; then echo "ERR_ROOT_REQUIRED" >&2; exit 1; fi
         $ENSURE_WIFI_ON_FN
+        READY_NOW=0
         HAS_B4=${'$'}(iw phy 2>/dev/null | grep -cE '\* (59[5-9][0-9]|6[0-9]{3}|70[0-9]{2}|71[01][0-9])(\.[0-9]+)? MHz' || true)
-        if [ "${'$'}{HAS_B4:-0}" -eq 0 ] && [ ! -f "$KIWI_DRIVER_READY_MARKER" ]; then
+        if [ "${'$'}{HAS_B4:-0}" -gt 0 ]; then
+          ensure_wifi_on
+          ip link set wlan0 up 2>/dev/null || true
+          cmd wifi force-country-code enabled US >/dev/null 2>&1 || true
+          iw reg set US >/dev/null 2>&1 || true
+          for _ in 1 2 3 4 5 6; do
+            READY_NOW=${'$'}(iw phy 2>/dev/null | awk '/^\tBand 4:/{b=1;next}/^\tBand [0-9]+:/{b=0}/^Wiphy /{b=0}b&&/\* 6135(\.0)? MHz/&&!/disabled/{c++}END{print c+0}')
+            [ "${'$'}{READY_NOW:-0}" -gt 0 ] && break
+            sleep 0.4
+          done
+        fi
+        if [ "${'$'}{READY_NOW:-0}" -eq 0 ] && [ ! -f "$KIWI_DRIVER_READY_MARKER" ]; then
           $DISCOVER_DRIVER_AND_INI_SNIPPET
           if [ -n "${'$'}MP" ] && [ -n "${'$'}INI" ]; then
-            if ! (grep -Eq '^BandCapability=7[[:space:]]*${'$'}' "${'$'}INI" && grep -Eq '^gindoor_channel_support=1[[:space:]]*${'$'}' "${'$'}INI"); then
+            if ! (grep -Eq '^BandCapability[[:space:]]*=[[:space:]]*7[[:space:]]*${'$'}' "${'$'}INI" && grep -Eq '^gindoor_channel_support[[:space:]]*=[[:space:]]*1[[:space:]]*${'$'}' "${'$'}INI" && grep -Eq '^gSapAllowAllChannel[[:space:]]*=[[:space:]]*1[[:space:]]*${'$'}' "${'$'}INI" && ! grep -Eq '^g11dSupportEnabled[[:space:]]*=[[:space:]]*1[[:space:]]*${'$'}' "${'$'}INI"); then
               STAGE="/dev/hu6g_ini_stage"
               I="${'$'}STAGE/WCNSS_qcom_cfg.ini"
               cleanup_mount() {
@@ -159,7 +177,7 @@ internal object RegulatoryUnlockHelper {
               cleanup_mount
               mkdir -m 0700 -p "${'$'}STAGE"
               mount -t tmpfs -o size=64k,mode=0755 tmpfs "${'$'}STAGE"
-              awk '/^BandCapability[[:space:]]*=/{print "BandCapability=7";b=1;next}/^gindoor_channel_support[[:space:]]*=/{print "gindoor_channel_support=1";i=1;next}/^gSapAllowAllChannel[[:space:]]*=/{print "gSapAllowAllChannel=1";s=1;next}/^END[[:space:]]*${'$'}/{if(!b)print "BandCapability=7";if(!i)print "gindoor_channel_support=1";if(!s)print "gSapAllowAllChannel=1";print "END";e=1;next}{print}END{if(!e){if(!b)print "BandCapability=7";if(!i)print "gindoor_channel_support=1";if(!s)print "gSapAllowAllChannel=1"}}' "${'$'}INI" > "${'$'}I"
+              awk '/^BandCapability[[:space:]]*=/{print "BandCapability=7";b=1;next}/^gindoor_channel_support[[:space:]]*=/{print "gindoor_channel_support=1";i=1;next}/^gSapAllowAllChannel[[:space:]]*=/{print "gSapAllowAllChannel=1";s=1;next}/^g11dSupportEnabled[[:space:]]*=/{print "g11dSupportEnabled=0";d11=1;next}/^END[[:space:]]*${'$'}/{if(!b)print "BandCapability=7";if(!i)print "gindoor_channel_support=1";if(!s)print "gSapAllowAllChannel=1";if(!d11)print "g11dSupportEnabled=0";print "END";e=1;next}{print}END{if(!e){if(!b)print "BandCapability=7";if(!i)print "gindoor_channel_support=1";if(!s)print "gSapAllowAllChannel=1";if(!d11)print "g11dSupportEnabled=0"}}' "${'$'}INI" > "${'$'}I"
               chown system:wifi "${'$'}I" 2>/dev/null || true
               chmod 0644 "${'$'}I"
               CTX=${'$'}(ls -Z "${'$'}INI" 2>/dev/null | awk '{print ${'$'}1}')
@@ -169,13 +187,15 @@ internal object RegulatoryUnlockHelper {
               mount --bind "${'$'}I" "${'$'}INI"
               wait_wifi_off
               ip link set wlan0 down 2>/dev/null || true
-              if grep -q "^${'$'}N " /proc/modules 2>/dev/null; then
+              RM="${'$'}N"
+              grep -q "^${'$'}RM " /proc/modules 2>/dev/null || RM="${'$'}{N#qca_cld3_}"
+              if grep -q "^${'$'}RM " /proc/modules 2>/dev/null; then
                 for _ in 1 2 3 4 5 6 7 8 9 10; do
                   ip link set wlan0 down 2>/dev/null || true
-                  rmmod "${'$'}N" 2>/dev/null && break
+                  rmmod "${'$'}RM" 2>/dev/null && break
                   sleep 0.4
                 done
-                grep -q "^${'$'}N " /proc/modules 2>/dev/null && rmmod "${'$'}N"
+                grep -q "^${'$'}RM " /proc/modules 2>/dev/null && rmmod "${'$'}RM"
               fi
               insmod "${'$'}MP"
               for _ in ${'$'}(seq 1 40); do
@@ -256,13 +276,15 @@ internal object RegulatoryUnlockHelper {
           mount --bind "${'$'}I" "${'$'}INI"
           wait_wifi_off
           ip link set wlan0 down 2>/dev/null || true
-          if grep -q "^${'$'}N " /proc/modules 2>/dev/null; then
+          RM="${'$'}N"
+          grep -q "^${'$'}RM " /proc/modules 2>/dev/null || RM="${'$'}{N#qca_cld3_}"
+          if grep -q "^${'$'}RM " /proc/modules 2>/dev/null; then
             for _ in 1 2 3 4 5 6 7 8 9 10; do
               ip link set wlan0 down 2>/dev/null || true
-              rmmod "${'$'}N" 2>/dev/null && break
+              rmmod "${'$'}RM" 2>/dev/null && break
               sleep 0.4
             done
-            grep -q "^${'$'}N " /proc/modules 2>/dev/null && rmmod "${'$'}N"
+            grep -q "^${'$'}RM " /proc/modules 2>/dev/null && rmmod "${'$'}RM"
           fi
           insmod "${'$'}MP"
           for _ in ${'$'}(seq 1 40); do
@@ -311,13 +333,15 @@ internal object RegulatoryUnlockHelper {
             iw dev swlan0 del 2>/dev/null || true
             wait_wifi_off
             ip link set wlan0 down 2>/dev/null || true
-            if grep -q "^${'$'}N " /proc/modules 2>/dev/null; then
+            RM="${'$'}N"
+            grep -q "^${'$'}RM " /proc/modules 2>/dev/null || RM="${'$'}{N#qca_cld3_}"
+            if grep -q "^${'$'}RM " /proc/modules 2>/dev/null; then
               for _ in 1 2 3 4 5 6 7 8 9 10; do
                 ip link set wlan0 down 2>/dev/null || true
-                rmmod "${'$'}N" 2>/dev/null && break
+                rmmod "${'$'}RM" 2>/dev/null && break
                 sleep 0.4
               done
-              grep -q "^${'$'}N " /proc/modules 2>/dev/null && rmmod "${'$'}N"
+              grep -q "^${'$'}RM " /proc/modules 2>/dev/null && rmmod "${'$'}RM"
             fi
             insmod "${'$'}MP"
             for _ in ${'$'}(seq 1 40); do
@@ -370,13 +394,15 @@ internal object RegulatoryUnlockHelper {
             mount --bind "${'$'}I" "${'$'}INI"
             wait_wifi_off
             ip link set wlan0 down 2>/dev/null || true
-            if grep -q "^${'$'}N " /proc/modules 2>/dev/null; then
+            RM="${'$'}N"
+            grep -q "^${'$'}RM " /proc/modules 2>/dev/null || RM="${'$'}{N#qca_cld3_}"
+            if grep -q "^${'$'}RM " /proc/modules 2>/dev/null; then
               for _ in 1 2 3 4 5 6 7 8 9 10; do
                 ip link set wlan0 down 2>/dev/null || true
-                rmmod "${'$'}N" 2>/dev/null && break
+                rmmod "${'$'}RM" 2>/dev/null && break
                 sleep 0.4
               done
-              grep -q "^${'$'}N " /proc/modules 2>/dev/null && rmmod "${'$'}N"
+              grep -q "^${'$'}RM " /proc/modules 2>/dev/null && rmmod "${'$'}RM"
             fi
             insmod "${'$'}MP"
             for _ in ${'$'}(seq 1 40); do

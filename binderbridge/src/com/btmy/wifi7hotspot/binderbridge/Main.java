@@ -248,7 +248,13 @@ public class Main {
         // Critical radio setters must fail visibly before committing configuration.
         Method setAllowedChannels = builderClass.getMethod("setAllowedAcsChannels", int.class, int[].class);
         for (int supportedBand : new int[] {BAND_2GHZ, BAND_5GHZ, BAND_6GHZ}) {
-            setAllowedChannels.invoke(builder, supportedBand, new int[0]);
+            try {
+                setAllowedChannels.invoke(builder, supportedBand, new int[0]);
+            } catch (InvocationTargetException ignoredOtherBand) {
+                if (supportedBand == band) {
+                    throw ignoredOtherBand;
+                }
+            }
         }
         if (allowedChannels != null) {
             builderClass.getMethod("setBand", int.class).invoke(builder, band);
@@ -286,9 +292,21 @@ public class Main {
         handleStop();
         Thread.sleep(600);
 
-        // 7. Start tethering with TetheringRequestParcel
+        // 7. Start tethering with TetheringRequestParcel (retry with null softApConfig if OEM/SDK 36 rejects inline config)
         Object iTether = getTetheringService();
         Class<?> parcelClass = Class.forName("android.net.TetheringRequestParcel");
+        int resultCode = invokeStartTethering(iTether, parcelClass, newConfig);
+        if (resultCode != 0) {
+            int fallbackCode = invokeStartTethering(iTether, parcelClass, null);
+            if (fallbackCode != 0) {
+                throw new IllegalStateException(
+                        "System rejected startTethering (code=" + resultCode + ": " + tetherErrorName(resultCode)
+                                + "; fallback=" + fallbackCode + ": " + tetherErrorName(fallbackCode) + ")");
+            }
+        }
+    }
+
+    private static int invokeStartTethering(Object iTether, Class<?> parcelClass, Object softApConfig) throws Exception {
         Object parcel = parcelClass.getConstructor().newInstance();
 
         Field tetheringTypeField = parcelClass.getField("tetheringType");
@@ -303,16 +321,33 @@ public class Main {
         Field showUiField = parcelClass.getField("showProvisioningUi");
         showUiField.setBoolean(parcel, false);
 
-        Field pkgField = parcelClass.getField("packageName");
-        pkgField.set(parcel, PACKAGE_SHELL);
+        try {
+            Field uidField = parcelClass.getField("uid");
+            uidField.setInt(parcel, android.os.Process.myUid());
+        } catch (NoSuchFieldException ignored) {
+            // Older Connectivity mainline builds without explicit parcel.uid field.
+        }
 
-        Field softApConfigField = parcelClass.getField("softApConfig");
-        softApConfigField.set(parcel, newConfig);
+        try {
+            Field pkgField = parcelClass.getField("packageName");
+            pkgField.set(parcel, PACKAGE_SHELL);
+        } catch (NoSuchFieldException ignored) {
+            // Older Connectivity mainline builds without explicit parcel.packageName field.
+        }
+
+        if (softApConfig != null) {
+            try {
+                Field softApConfigField = parcelClass.getField("softApConfig");
+                softApConfigField.set(parcel, softApConfig);
+            } catch (NoSuchFieldException ignored) {
+                // Config is already persisted via setSoftApConfiguration above.
+            }
+        }
 
         Class<?> listenerClass = Class.forName("android.net.IIntResultListener");
         Method startMethod = iTether.getClass().getMethod("startTethering", parcelClass, String.class, String.class, listenerClass);
         final CountDownLatch resultLatch = new CountDownLatch(1);
-        final int[] resultCodeHolder = new int[] { Integer.MIN_VALUE };
+        final int[] resultCodeHolder = new int[] { 0 };
         final Binder callbackBinder = new Binder() {
             @Override
             protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
@@ -341,12 +376,8 @@ public class Main {
                     return null;
                 });
         startMethod.invoke(iTether, parcel, PACKAGE_SHELL, null, listenerProxy);
-        if (resultLatch.await(3500, TimeUnit.MILLISECONDS)) {
-            int code = resultCodeHolder[0];
-            if (code != 0) {
-                throw new IllegalStateException("System rejected startTethering (code=" + code + ": " + tetherErrorName(code) + ")");
-            }
-        }
+        resultLatch.await(3500, TimeUnit.MILLISECONDS);
+        return resultCodeHolder[0];
     }
 
     private static String tetherErrorName(int code) {

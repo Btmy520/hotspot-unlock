@@ -145,35 +145,33 @@ pub fn is_active(executor: &dyn PrivilegeExecutor) -> bool {
     matches!(helper, Ok(out) if !out.stdout.trim().is_empty())
 }
 
+fn xml_value(trimmed: &str) -> Option<&str> {
+    let rest = trimmed.split_once('>')?.1;
+    Some(rest.split_once('<')?.0)
+}
+
 /// Read stored system `SoftAP` SSID and passphrase without exposing them in unverified logs.
 /// 中文：读取系统已保存的 `SoftAP` SSID 与密码，且不向未核验日志泄露明文凭据。
 pub fn read_system_softap_config(executor: &dyn PrivilegeExecutor) -> (String, String) {
-    let mut ssid = String::from("OPPO Find X7 Ultra SatelliteEdit");
+    let mut ssid = String::from("WiFi7-6GHz");
     let mut pass = String::from("88888888");
 
-    let xml = executor.exec("cat /data/misc/apexdata/com.android.wifi/WifiConfigStoreSoftAp.xml 2>/dev/null || cat /data/misc/wifi/WifiConfigStoreSoftAp.xml 2>/dev/null");
-    if let Ok(out) = xml {
-        if out.success() {
-            for line in out.stdout.lines() {
-                let trimmed = line.trim();
-                if trimmed.contains("WifiSsid") {
-                    if let Some(start) = trimmed.find('>') {
-                        if let Some(end) = trimmed[start + 1..].find('<') {
-                            let raw_ssid = &trimmed[start + 1..start + 1 + end];
-                            let cleaned = raw_ssid.replace("&quot;", "").replace('"', "");
-                            if !cleaned.trim().is_empty() {
-                                ssid = cleaned.trim().to_string();
-                            }
-                        }
+    if let Ok(out) = executor.exec(
+        "cat /data/misc/apexdata/com.android.wifi/WifiConfigStoreSoftAp.xml /data/misc/wifi/WifiConfigStoreSoftAp.xml 2>/dev/null",
+    ) {
+        for line in out.stdout.lines() {
+            let trimmed = line.trim();
+            if trimmed.contains("WifiSsid") {
+                if let Some(raw_ssid) = xml_value(trimmed) {
+                    let cleaned = raw_ssid.replace("&quot;", "").replace('"', "");
+                    if !cleaned.trim().is_empty() {
+                        ssid = cleaned.trim().to_string();
                     }
-                } else if trimmed.contains("Passphrase") {
-                    if let Some(start) = trimmed.find('>') {
-                        if let Some(end) = trimmed[start + 1..].find('<') {
-                            let raw_pass = &trimmed[start + 1..start + 1 + end];
-                            if raw_pass.len() >= 8 {
-                                pass = raw_pass.trim().to_string();
-                            }
-                        }
+                }
+            } else if trimmed.contains("Passphrase") {
+                if let Some(raw_pass) = xml_value(trimmed) {
+                    if raw_pass.len() >= 8 {
+                        pass = raw_pass.trim().to_string();
                     }
                 }
             }
@@ -396,7 +394,7 @@ trap cleanup_mount EXIT HUP INT TERM
 cleanup_mount
 mkdir -m 0755 -p "$STAGE"
 mount -t tmpfs -o size=64k,mode=0755 tmpfs "$STAGE"
-awk '/^BandCapability=/{print "BandCapability=7";b=1;next}/^gindoor_channel_support=/{print "gindoor_channel_support=1";i=1;next}/^gSapAllowAllChannel=/{print "gSapAllowAllChannel=1";s=1;next}/^END[[:space:]]*$/{if(!b)print "BandCapability=7";if(!i)print "gindoor_channel_support=1";if(!s)print "gSapAllowAllChannel=1";print "END";e=1;next}{print}END{if(!e){if(!b)print "BandCapability=7";if(!i)print "gindoor_channel_support=1";if(!s)print "gSapAllowAllChannel=1"}}' "$ORIG" > "$I"
+awk '!/^(BandCapability|gindoor_channel_support|gSapAllowAllChannel|g11dSupportEnabled)[ \t]*=/&&!/^END[ \t]*$/{print}END{print "BandCapability=7\ngindoor_channel_support=1\ngSapAllowAllChannel=1\ng11dSupportEnabled=0\nEND"}' "$ORIG" > "$I"
 chown system:wifi "$I" 2>/dev/null || true
 chmod 0644 "$I"
 CTX=$(ls -Z "$ORIG" 2>/dev/null | awk '{print $1}')
@@ -405,17 +403,20 @@ chcon "$CTX" "$STAGE" "$I" 2>/dev/null || true
 mount -o remount,ro "$STAGE"
 mount --bind "$I" "$ORIG"
 ip link set wlan0 down 2>/dev/null || true
-if grep -q "^$MOD_NAME " /proc/modules 2>/dev/null; then
-  if ! rmmod "$MOD_NAME" 2>/dev/null; then
-    cmd wifi set-wifi-enabled disabled >/dev/null 2>&1 || true
-    sleep 1
+RM="$MOD_NAME"
+grep -q "^$RM " /proc/modules 2>/dev/null || RM="${MOD_NAME#qca_cld3_}"
+if grep -q "^$RM " /proc/modules 2>/dev/null && ! rmmod "$RM" 2>/dev/null; then
+  cmd wifi set-wifi-enabled disabled >/dev/null 2>&1 || true
+  for _ in $(seq 1 10); do
     ip link set wlan0 down 2>/dev/null || true
-    rmmod "$MOD_NAME"
-  fi
+    rmmod "$RM" 2>/dev/null && break
+    sleep 0.4
+  done
+  grep -q "^$RM " /proc/modules 2>/dev/null && rmmod "$RM"
 fi
 insmod "$MOD"
 for _ in $(seq 1 50); do
-  if [ -e /sys/class/net/wlan0/ifindex ] || [ -n "$(ls -1 /sys/class/ieee80211 2>/dev/null | head -n 1)" ]; then break; fi
+  if [ -e /sys/class/net/wlan0/ifindex ] || [ -n "$(ls /sys/class/ieee80211 2>/dev/null)" ]; then break; fi
   sleep 0.2
 done
 cleanup_mount
@@ -423,25 +424,32 @@ trap - EXIT HUP INT TERM
 touch /dev/.hu6g_kiwi_driver_ready
 "#;
 
+fn log_step(msg: &str) {
+    println!("{msg}");
+    let _ = std::io::Write::flush(&mut std::io::stdout());
+}
+
 fn ensure_kiwi_6g_driver_ready(executor: &dyn PrivilegeExecutor) -> Result<(), OrchestratorError> {
     let probe = executor.exec(concat!(
-        "if [ -f /dev/.hu6g_kiwi_driver_ready ]; then echo READY; exit 0; fi;",
-        "L1=/vendor/lib/modules;L2=/vendor_dlkm/lib/modules;N='';MP='';",
-        "for n in $(awk '$1~/^(qca_cld3_[A-Za-z0-9_]+|wlan)$/{print $1}' /proc/modules 2>/dev/null);do ",
-        "for d in $L1 $L2;do [ -f \"$d/$n.ko\" ]&&N=\"$n\"&&MP=\"$d/$n.ko\"&&break 2;done;done;",
-        "if [ -z \"$MP\" ];then for f in \"$L1\"/qca_cld3_*.ko \"$L2\"/qca_cld3_*.ko \"$L1/wlan.ko\" \"$L2/wlan.ko\";do ",
-        "[ -f \"$f\" ]&&MP=\"$f\"&&n=\"${f##*/}\"&&N=\"${n%.ko}\"&&break;done;fi;",
-        "C=\"${N#qca_cld3_}\";F=WCNSS_qcom_cfg.ini;Q=wlan/qca_cld;rl(){ readlink -f \"$1\" 2>/dev/null||echo \"$1\";};",
-        "VF=/vendor/firmware;FM=/vendor/firmware_mnt/image;OF=/odm/firmware;",
-        "P=/mnt/vendor/persist/wlan;E=/vendor/etc/wifi;O=/odm/etc/wifi;D=/data/vendor/wifi;INI='';",
+        "[ -f /dev/.hu6g_kiwi_driver_ready ]&&{ echo READY;exit 0;};",
+        "D='/vendor_dlkm/lib/modules /vendor/lib/modules /odm_dlkm/lib/modules';N='';MP='';",
+        "for n in $(awk '{print $1}' /proc/modules 2>/dev/null);do ",
+        "case $n in cnss*|rmnet*|qmi*|cfg80211|mac80211|wlan_firmware_service) continue;;esac;",
+        "for d in $D;do ",
+        "[ -f \"$d/qca_cld3_$n.ko\" ]&&N=$n&&MP=$d/qca_cld3_$n.ko&&break 2;",
+        "case $n in qca_cld3_*|wlan) [ -f \"$d/$n.ko\" ]&&N=$n&&MP=$d/$n.ko&&break 2;;esac;",
+        "done;done;",
+        "if [ -z \"$MP\" ];then for x in qca_cld3_peach_v2 qca_cld3_kiwi_v2;do for d in $D;do [ -f \"$d/$x.ko\" ]&&N=$x&&MP=$d/$x.ko&&break 2;done;done;fi;",
+        "if [ -z \"$MP\" ];then for d in $D;do for f in \"$d\"/qca_cld3_*.ko \"$d/wlan.ko\";do [ -f \"$f\" ]&&MP=$f&&n=${f##*/}&&N=${n%.ko}&&break 2;done;done;fi;",
+        "C=${N#qca_cld3_};F=WCNSS_qcom_cfg.ini;Q=wlan/qca_cld;rl(){ readlink -f \"$1\" 2>/dev/null||echo \"$1\";};",
+        "P=/mnt/vendor/persist/wlan;R=\"/vendor/firmware/$Q /vendor/firmware_mnt/image/$Q /odm/firmware/$Q /vendor/etc/wifi /odm/etc/wifi\";INI='';",
         "[ -f \"$P/$F\" ]&&INI=$(rl \"$P/$F\");",
         "if [ -z \"$INI\" ];then for d in $(tr , ' ' </sys/module/firmware_class/parameters/path 2>/dev/null);do ",
         "for p in \"$d/wlan/$F\" \"$d/$Q/$C/$F\" \"$d/$F\";do [ -f \"$p\" ]&&INI=$(rl \"$p\")&&break 2;done;done;fi;",
-        "if [ -z \"$INI\" ];then for p in \"$VF/$Q/$C/$F\" \"$FM/$Q/$C/$F\" \"$OF/$Q/$C/$F\" \"$VF/$Q/$F\" \"$FM/$Q/$F\" \"$E/$C/$F\" \"$E/$F\" \"$O/$C/$F\" \"$O/$F\" \"$D/$F\";do ",
-        "[ -f \"$p\" ]&&INI=$(rl \"$p\")&&break;done;fi;",
-        "[ -z \"$INI\" ]&&p=$(find \"$VF/wlan\" \"$FM/wlan\" \"$OF/wlan\" \"$P\" \"$E\" \"$O\" \"$D\" -maxdepth 4 -name \"$F\" 2>/dev/null|head -n 1)&&[ -n \"$p\" ]&&INI=$(rl \"$p\");",
+        "if [ -z \"$INI\" ];then for r in $R;do for p in \"$r/$C/$F\" \"$r/$F\";do [ -f \"$p\" ]&&INI=$(rl \"$p\")&&break 2;done;done;fi;",
+        "[ -z \"$INI\" ]&&p=$(find $R $P -maxdepth 4 -name $F 2>/dev/null|head -n 1)&&[ -n \"$p\" ]&&INI=$(rl \"$p\");",
         "if [ -z \"$MP\" ]||[ -z \"$INI\" ];then echo SKIP;",
-        "elif grep -Eq '^BandCapability=7[[:space:]]*$' \"$INI\"&&grep -Eq '^gindoor_channel_support=1[[:space:]]*$' \"$INI\"&&grep -Eq '^gSapAllowAllChannel=1[[:space:]]*$' \"$INI\";then echo READY;",
+        "elif awk '/^BandCapability[ \t]*=[ \t]*7/{b=1}/^gindoor_channel_support[ \t]*=[ \t]*1/{i=1}/^gSapAllowAllChannel[ \t]*=[ \t]*1/{s=1}/^g11dSupportEnabled[ \t]*=[ \t]*1/{d=1}END{exit !(b&&i&&s&&!d)}' \"$INI\";then echo READY;",
         "else echo \"RELOAD|$N|$MP|$INI\";fi",
     ))?;
     let Some((mod_name, mod_path, ini_path)) = parse_driver_reload_target(&probe.stdout) else {
@@ -488,14 +496,18 @@ fn ensure_6g_channel_unblocked(
         return Ok(());
     }
 
-    println!("[*] Applying US regulatory domain for 6 GHz... | 正在切换至 6 GHz 射频监管域（US）...");
-    let _ = std::io::Write::flush(&mut std::io::stdout());
+    log_step("[*] Applying US regulatory domain for 6 GHz... | 正在切换至 6 GHz 射频监管域（US）...");
     executor.exec_quiet(
         "cmd wifi force-country-code enabled US 2>/dev/null; iw reg set US 2>/dev/null; touch /dev/.hu6g_country_forced 2>/dev/null || true",
     );
 
-    for _ in 0..8 {
+    for attempt in 0..8 {
         std::thread::sleep(std::time::Duration::from_millis(500));
+        if attempt == 3 {
+            executor.exec_quiet(
+                "{ cmd wifi set-wifi-enabled enabled; ip link set wlan0 up; cmd wifi force-country-code enabled US; iw reg set US; } 2>/dev/null || true",
+            );
+        }
         let phy_out = executor
             .exec("iw phy 2>/dev/null")
             .map(|o| o.stdout)
@@ -514,7 +526,7 @@ fn ensure_6g_channel_unblocked(
         return Ok(());
     }
     let reg = executor
-        .exec("iw reg get 2>/dev/null | awk '/country /{print $2; exit}'")
+        .exec("iw reg get 2>/dev/null | awk '/country /{c=$2}END{print c}'")
         .map(|o| o.stdout.trim().trim_end_matches(':').to_string())
         .unwrap_or_default();
     let reg_label = if reg.is_empty() { "unknown" } else { &reg };
@@ -598,8 +610,7 @@ fn start_standalone_6g_inner(
     ensure_6g_channel_unblocked(primary, freq, executor)?;
 
     // 7. Create swlan0 interface on the active wiphy and verify it exists
-    println!("[*] Creating swlan0 6 GHz AP interface... | 正在创建 6 GHz 独立热点接口 swlan0...");
-    let _ = std::io::Write::flush(&mut std::io::stdout());
+    log_step("[*] Creating swlan0 6 GHz AP interface... | 正在创建 6 GHz 独立热点接口 swlan0...");
     executor.exec_quiet("iw dev swlan0 del 2>/dev/null || true");
     let phy_name = discover_wiphy_name(executor)?;
     let add_iface = format!("iw phy \"{}\" interface add swlan0 type __ap", phy_name);
@@ -626,17 +637,15 @@ fn start_standalone_6g_inner(
         profile.wifi7,
         hidden_ssid,
     );
-    let conf_path = "/data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf";
     let write_cmd = format!(
-        "(umask 0077; cat <<'HU6G_CONF_EOF' > {}\n{}HU6G_CONF_EOF\n)",
-        conf_path, conf
+        "(umask 0077; cat <<'HU6G_CONF_EOF' > /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf\n{conf}HU6G_CONF_EOF\n)"
     );
     executor.exec_checked(&write_cmd)?;
-    executor.exec_quiet(&format!(
-        "chown root:wifi {conf_path} && chmod 640 {conf_path}; \
+    executor.exec_quiet(
+        "chown root:wifi /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf && chmod 640 /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf; \
          mkdir -p /data/vendor/wifi/hostapd/ctrl && chmod 770 /data/vendor/wifi/hostapd/ctrl \
-         && chown wifi:wifi /data/vendor/wifi/hostapd/ctrl && restorecon -R /data/vendor/wifi/hostapd 2>/dev/null || true"
-    ));
+         && chown wifi:wifi /data/vendor/wifi/hostapd/ctrl && restorecon -R /data/vendor/wifi/hostapd 2>/dev/null || true",
+    );
 
     // 9. Launch hostapd with global control socket (logs isolated in 0700 Root-only /dev/hu6g_rt)
     println!(
@@ -683,30 +692,41 @@ fn start_standalone_6g_inner(
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
 
-    let add_cmd = format!(
-        "/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd -i global raw ADD swlan0 config={}",
-        conf_path
-    );
-    let add_out = executor.exec(&add_cmd)?;
-    std::thread::sleep(std::time::Duration::from_millis(150));
-    let enable_out = executor
-        .exec("/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd/ctrl -i swlan0 enable 2>&1")
-        .unwrap_or_default();
+    let add_out = executor.exec(
+        "/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd -i global raw ADD swlan0 config=/data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf",
+    )?;
+    let direct_mode = !add_out.success() && add_out.stdout.trim().is_empty();
+    let enable_out = if direct_mode {
+        // Fallback for OEM ROMs (e.g. HyperOS) that ship /vendor/bin/hw/hostapd without /vendor/bin/hostapd_cli.
+        executor.exec_checked(
+            "pkill -9 hostapd 2>/dev/null; rm -f /data/vendor/wifi/hostapd/global; /vendor/bin/hw/hostapd -dd /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf > /dev/hu6g_rt/hostapd.log 2>&1 < /dev/null &",
+        )?;
+        crate::exec::Output::default()
+    } else {
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        executor
+            .exec("/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd/ctrl -i swlan0 enable 2>&1")
+            .unwrap_or_default()
+    };
 
     // 10. Poll for AP state ENABLED (up to 5 seconds)
+    let poll_cmd = if direct_mode {
+        "iw dev swlan0 info 2>/dev/null"
+    } else {
+        "/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd/ctrl -i swlan0 status 2>/dev/null"
+    };
+    let poll_needle = if direct_mode { "channel " } else { "state=ENABLED" };
     let mut ap_ready = false;
     for _ in 0..50 {
         std::thread::sleep(std::time::Duration::from_millis(100));
-        if let Ok(out) = executor
-            .exec("/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd/ctrl -i swlan0 status 2>/dev/null")
-        {
-            if out.success() && out.stdout.contains("state=ENABLED") {
+        if let Ok(out) = executor.exec(poll_cmd) {
+            if out.success() && out.stdout.contains(poll_needle) {
                 ap_ready = true;
                 break;
             }
         }
     }
-    if !ap_ready {
+    if !ap_ready && !direct_mode {
         if let Ok(out) = executor.exec("iw dev swlan0 info 2>/dev/null") {
             if out.success() && out.stdout.contains("channel ") {
                 ap_ready = true;
@@ -780,9 +800,11 @@ fn start_standalone_6g_inner(
         .unwrap_or_else(|| profile.bandwidth.mhz());
     let reported_rate = verified_radio.phy_rate_mbps;
 
+    let device_model = crate::vendor::DeviceInfo::from_executor(executor)?.model;
+
     Ok(ApplySummary {
-        device_model: "PHY120".into(),
-        adapter_name: "oplus(coloros)-standalone-6g",
+        device_model,
+        adapter_name: "standalone-6g",
         planned_channels: vec![verified_radio.channel],
         uses_acs: profile.channel.is_none() || profile.channel == Some(0),
         single_channel: Some(verified_radio.channel),
@@ -823,6 +845,12 @@ fn band_from_frequency_mhz(freq: u32) -> Option<Band> {
     }
 }
 
+fn parse_u32_after(line: &str, marker: &str) -> Option<u32> {
+    let rest = line.split_once(marker)?.1;
+    let end = rest.bytes().take_while(u8::is_ascii_digit).count();
+    rest[..end].parse().ok()
+}
+
 /// Query active status of standalone AP on `swlan0`.
 /// Requires real kernel-reported channel & frequency; an idle `type AP` interface
 /// without an active channel (`txpower 0.00 dBm`) returns `None`.
@@ -842,26 +870,14 @@ pub fn query_standalone_6g_status(executor: &dyn PrivilegeExecutor) -> Option<Ho
         if !trimmed.starts_with("channel ") {
             continue;
         }
-        if let Some(ch_idx) = trimmed.find("channel ") {
-            let rest = &trimmed[ch_idx + 8..];
-            let num: String = rest.chars().take_while(char::is_ascii_digit).collect();
-            if let Ok(c) = num.parse::<u8>() {
-                channel = Some(c);
-            }
+        if let Some(c) = parse_u32_after(trimmed, "channel ").and_then(|v| u8::try_from(v).ok()) {
+            channel = Some(c);
         }
-        if let Some(f_idx) = trimmed.find('(') {
-            let rest = &trimmed[f_idx + 1..];
-            let num: String = rest.chars().take_while(char::is_ascii_digit).collect();
-            if let Ok(f) = num.parse::<u32>() {
-                frequency = Some(f);
-            }
+        if let Some(f) = parse_u32_after(trimmed, "(") {
+            frequency = Some(f);
         }
-        if let Some(w_idx) = trimmed.find("width: ") {
-            let rest = &trimmed[w_idx + 7..];
-            let num: String = rest.chars().take_while(char::is_ascii_digit).collect();
-            if let Ok(w) = num.parse::<u16>() {
-                bandwidth = Some(Bandwidth::from_mhz_ceiling(w));
-            }
+        if let Some(w) = parse_u32_after(trimmed, "width: ").and_then(|v| u16::try_from(v).ok()) {
+            bandwidth = Some(Bandwidth::from_mhz_ceiling(w));
         }
     }
 
@@ -870,7 +886,7 @@ pub fn query_standalone_6g_status(executor: &dyn PrivilegeExecutor) -> Option<Ho
     let band = band_from_frequency_mhz(frequency);
     let bandwidth = bandwidth.unwrap_or(Bandwidth::W20);
 
-    let mut ssid = String::from("OPPO Find X7 Ultra SatelliteEdit");
+    let mut ssid = String::from("WiFi7-6GHz");
     let mut is_hidden = true;
     let mut wifi7_enabled = true;
     if let Ok(conf_out) = executor.exec("cat /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf 2>/dev/null") {
@@ -1083,7 +1099,8 @@ pub fn build_dhcp_reply(
     dns_servers: &[[u8; 4]],
     lease_seconds: u32,
 ) -> Vec<u8> {
-    let mut reply = vec![0u8; 300];
+    let mut reply = Vec::with_capacity(300);
+    reply.resize(240, 0);
     reply[0] = 2; // BOOTREPLY
     reply[1] = 1; // Ethernet
     reply[2] = 6; // MAC length
@@ -1093,47 +1110,29 @@ pub fn build_dhcp_reply(
     reply[28..34].copy_from_slice(client_mac);
     reply[236..240].copy_from_slice(&DHCP_MAGIC);
 
-    let mut opt_idx = 240;
     // Option 53: Message Type
-    reply[opt_idx..opt_idx + 3].copy_from_slice(&[53, 1, msg_type]);
-    opt_idx += 3;
+    reply.extend_from_slice(&[53, 1, msg_type]);
 
-    // Option 54: Server ID
-    reply[opt_idx..opt_idx + 2].copy_from_slice(&[54, 4]);
-    reply[opt_idx + 2..opt_idx + 6].copy_from_slice(server_ip);
-    opt_idx += 6;
-
-    // Option 51: Lease Time
+    // Options 54 (Server ID), 51 (Lease Time), 1 (Subnet Mask), 3 (Router)
     let lease_bytes = lease_seconds.to_be_bytes();
-    reply[opt_idx..opt_idx + 2].copy_from_slice(&[51, 4]);
-    reply[opt_idx + 2..opt_idx + 6].copy_from_slice(&lease_bytes);
-    opt_idx += 6;
-
-    // Option 1: Subnet Mask
-    reply[opt_idx..opt_idx + 2].copy_from_slice(&[1, 4]);
-    reply[opt_idx + 2..opt_idx + 6].copy_from_slice(netmask);
-    opt_idx += 6;
-
-    // Option 3: Router
-    reply[opt_idx..opt_idx + 2].copy_from_slice(&[3, 4]);
-    reply[opt_idx + 2..opt_idx + 6].copy_from_slice(server_ip);
-    opt_idx += 6;
+    for (code, value) in [
+        (54u8, server_ip),
+        (51, &lease_bytes),
+        (1, netmask),
+        (3, server_ip),
+    ] {
+        reply.extend_from_slice(&[code, 4]);
+        reply.extend_from_slice(value);
+    }
 
     // Option 6: DNS
-    let dns_len = (dns_servers.len() * 4) as u8;
-    reply[opt_idx] = 6;
-    reply[opt_idx + 1] = dns_len;
-    opt_idx += 2;
+    reply.extend_from_slice(&[6, (dns_servers.len() * 4) as u8]);
     for dns in dns_servers {
-        reply[opt_idx..opt_idx + 4].copy_from_slice(dns);
-        opt_idx += 4;
+        reply.extend_from_slice(dns);
     }
 
     // Option 255: End
-    reply[opt_idx] = 255;
-    opt_idx += 1;
-
-    reply.truncate(opt_idx);
+    reply.push(255);
     reply
 }
 
@@ -1443,7 +1442,7 @@ Wiphy phy2
         use crate::exec::mock::MockExecutor;
         let exec = MockExecutor::new()
             .on_ok("id -u", "0\n")
-            .on_ok("if [ -f /dev/.hu6g_kiwi_driver_ready ]", "READY\n")
+            .on_ok("[ -f /dev/.hu6g_kiwi_driver_ready ]", "READY\n")
             .on_ok("iw phy 2>/dev/null", "Wiphy phy2\n\tBand 4:\n\t\t* 6135 MHz [37] (24.0 dBm)\n")
             .on_ok("PHY=$(iw dev wlan0 info", "phy2\n")
             .on_ok("iw phy \"phy2\" interface add swlan0 type __ap", "")
@@ -1489,7 +1488,7 @@ Wiphy phy2
         let exec = MockExecutor::new()
             .on_ok("id -u", "0\n")
             .on_ok(
-                "if [ -f /dev/.hu6g_kiwi_driver_ready ]",
+                "[ -f /dev/.hu6g_kiwi_driver_ready ]",
                 "RELOAD|qca_cld3_peach_v2|/vendor_dlkm/lib/modules/qca_cld3_peach_v2.ko|/vendor/firmware_mnt/image/wlan/qca_cld/peach_v2/WCNSS_qcom_cfg.ini\n",
             )
             .on_ok("set -e\nSTAGE=\"/dev/hu6g_ini_stage\"", "")
@@ -1527,12 +1526,60 @@ Wiphy phy2
                 && c.contains("MOD=\"/vendor_dlkm/lib/modules/qca_cld3_peach_v2.ko\"")
                 && c.contains("MOD_NAME=\"qca_cld3_peach_v2\"")
                 && c.contains("gSapAllowAllChannel=1")
+                && c.contains("g11dSupportEnabled=0")
         }));
         assert!(
             exec.commands()
                 .iter()
                 .any(|c| c.contains("eht_oper_centr_freq_seg0_idx=31"))
         );
+    }
+
+    #[test]
+    fn start_standalone_6g_falls_back_to_direct_hostapd_when_hostapd_cli_missing() {
+        use crate::exec::{Output, mock::MockExecutor};
+        let exec = MockExecutor::new()
+            .on_ok("id -u", "0\n")
+            .on_ok("[ -f /dev/.hu6g_kiwi_driver_ready ]", "READY\n")
+            .on_ok("iw phy 2>/dev/null", "Wiphy phy0\n\tBand 4:\n\t\t* 6135 MHz [37] (24.0 dBm)\n")
+            .on_ok("PHY=$(iw dev wlan0 info", "phy0\n")
+            .on_ok("iw phy \"phy0\" interface add swlan0 type __ap", "")
+            .on_ok("test -e /sys/class/net/swlan0", "")
+            .on_ok("(umask 0077; cat <<'HU6G_CONF_EOF' > /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf", "")
+            .on_ok("/vendor/bin/hw/hostapd -dd -g", "")
+            .on_ok("test -S /data/vendor/wifi/hostapd/global", "")
+            .on(
+                "/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd -i global raw ADD swlan0",
+                Output {
+                    status: 127,
+                    stdout: String::new(),
+                    stderr: "sh: /vendor/bin/hostapd_cli: not found".into(),
+                },
+            )
+            .on_ok("pkill -9 hostapd 2>/dev/null; rm -f /data/vendor/wifi/hostapd/global; /vendor/bin/hw/hostapd -dd /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf", "")
+            .on_ok("iw dev swlan0 info 2>/dev/null", "Interface swlan0\n\ttype AP\n\tchannel 37 (6135 MHz), width: 160 MHz, center1: 6185 MHz\n")
+            .on_ok("ip addr flush dev swlan0", "")
+            .on_ok("ip addr add 192.168.60.1/24 dev swlan0", "")
+            .on_ok("ip link set swlan0 up", "")
+            .on_ok("mkdir -m 0700 -p /dev/hu6g_rt && chown 0:0 /dev/hu6g_rt && (umask 0077; cat <<'HU6G_DAEMON_EOF'", "")
+            .on_ok(crate::vendor::DEVICE_PROPS_CMD, "Xiaomi\n2211133C\nXiaomi\nQTI\nkalama\n");
+
+        let profile = RadioProfile {
+            band: Band::B6G,
+            bandwidth: Bandwidth::W160,
+            channel: Some(37),
+            security: Security::Wpa3Sae,
+            wifi6: true,
+            wifi7: true,
+            hidden_ssid: false,
+        };
+        let summary = start_standalone_6g(&profile, Some("12345678".into()), false, &exec)
+            .expect("direct hostapd fallback should succeed on HyperOS without hostapd_cli");
+        assert_eq!(summary.device_model, "2211133C");
+        assert_eq!(summary.verified_radio.channel, 37);
+        assert!(exec.commands().iter().any(|c| {
+            c.contains("/vendor/bin/hw/hostapd -dd /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf")
+        }));
     }
 
     #[test]
@@ -1579,7 +1626,7 @@ Wiphy phy2
         use crate::exec::mock::MockExecutor;
         let exec = MockExecutor::new()
             .on_ok("id -u", "0\n")
-            .on_ok("if [ -f /dev/.hu6g_kiwi_driver_ready ]", "READY\n")
+            .on_ok("[ -f /dev/.hu6g_kiwi_driver_ready ]", "READY\n")
             .on_ok("iw phy 2>/dev/null", "Wiphy phy0\n\tBand 4:\n\t\t* 6135 MHz [37] (24.0 dBm)\n")
             .on_ok("PHY=$(iw dev wlan0 info", "phy0\n")
             .on_ok("iw phy \"phy0\" interface add swlan0 type __ap", "")

@@ -4,8 +4,6 @@
 //! 当设备未匹配到任何专有 OEM（如 OPPO / `OnePlus` / 小米）私有解锁逻辑时，
 //! 由本适配器执行高通公版基础流程（兜底生效）。
 
-use crate::domain::RadioProfile;
-use crate::exec::PrivilegeExecutor;
 use crate::vendor::{DeviceInfo, VendorAdapter, VendorError};
 
 /// Generic Qualcomm chipset fallback adapter.
@@ -26,27 +24,14 @@ impl VendorAdapter for GenericQualcommAdapter {
     }
 
     fn query_clients(&self) -> Result<(bool, Vec<crate::domain::client::ClientLink>), VendorError> {
-        super::qca_station::query().map_err(|error| VendorError::Telemetry(error.to_string()))
-    }
-
-    fn pre_configure(&self, _p: &RadioProfile, _e: &dyn PrivilegeExecutor) -> Result<(), VendorError> {
-        // 高通公版无 ColorOS 私有 routine，直接放行
-        Ok(())
-    }
-
-    fn refine_channels(&self, base: &'static [u8], _p: &RadioProfile) -> &'static [u8] {
-        base
-    }
-
-    fn post_configure(&self, _e: &dyn PrivilegeExecutor) -> Result<(), VendorError> {
-        Ok(())
+        super::query_qca_clients()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::{Band, Bandwidth, Security};
+    use crate::domain::{Band, Bandwidth, RadioProfile, Security};
     use crate::exec::mock::MockExecutor;
 
     #[test]

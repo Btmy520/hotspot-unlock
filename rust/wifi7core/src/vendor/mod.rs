@@ -23,9 +23,11 @@ mod generic_qcom;
 mod oplus;
 mod oplus_channel;
 mod qca_station;
+mod xiaomi;
 
 pub use generic_qcom::GenericQualcommAdapter;
 pub use oplus::OplusAdapter;
+pub use xiaomi::XiaomiAdapter;
 
 use crate::domain::RadioProfile;
 use crate::exec::{ExecError, PrivilegeExecutor};
@@ -129,7 +131,9 @@ pub trait VendorAdapter: Send + Sync {
     ///
     /// # Errors
     /// 当私有解锁失败时抛出 [`VendorError::RfPreConfigure`]。
-    fn pre_configure(&self, p: &RadioProfile, e: &dyn PrivilegeExecutor) -> Result<(), VendorError>;
+    fn pre_configure(&self, _p: &RadioProfile, _e: &dyn PrivilegeExecutor) -> Result<(), VendorError> {
+        Ok(())
+    }
 
     /// Filters or refines the planner's base channel set for vendor RF constraints.
     /// 中文：针对特定厂商射频滤波特性，对规划器的基础合法信道集做过滤或细化（装饰器语义）。
@@ -162,12 +166,16 @@ pub trait VendorAdapter: Send + Sync {
     }
 }
 
+pub(super) fn query_qca_clients() -> Result<(bool, Vec<crate::domain::client::ClientLink>), VendorError> {
+    qca_station::query().map_err(|error| VendorError::Telemetry(error.to_string()))
+}
+
 /// Ordered static registry of all vendor adapter singletons (most specific first).
 /// 中文：静态注册表：按优先级排列的全部厂商适配器单例切片。
 ///
 /// **匹配契约**：首个 `detect() == true` 的适配器获胜；
 /// [`GenericQualcommAdapter`] 恒真且位于末尾作为最终兜底。
-pub static REGISTRY: &[&dyn VendorAdapter] = &[&OplusAdapter, &GenericQualcommAdapter];
+pub static REGISTRY: &[&dyn VendorAdapter] = &[&OplusAdapter, &XiaomiAdapter, &GenericQualcommAdapter];
 
 /// Detects and returns the first vendor adapter matching `dev`.
 /// 中文：根据当前设备信息探测并返回首个匹配的厂商适配器。
@@ -199,6 +207,17 @@ mod tests {
 
         let adapter = detect_adapter(&oplus_dev);
         assert_eq!(adapter.name(), "oplus(coloros)");
+
+        let xiaomi_dev = DeviceInfo {
+            brand: "Xiaomi".to_string(),
+            model: "2211133C".to_string(),
+            manufacturer: "Xiaomi".to_string(),
+            soc_manufacturer: "QTI".to_string(),
+            board_platform: "kalama".to_string(),
+        };
+
+        let xiaomi_adapter = detect_adapter(&xiaomi_dev);
+        assert_eq!(xiaomi_adapter.name(), "xiaomi(hyperos)");
 
         let generic_dev = DeviceInfo {
             brand: "Meizu".to_string(),
