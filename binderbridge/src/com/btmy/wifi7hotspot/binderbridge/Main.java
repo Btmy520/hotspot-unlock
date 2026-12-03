@@ -1,5 +1,10 @@
 package com.btmy.wifi7hotspot.binderbridge;
 
+import android.os.Binder;
+import android.os.IBinder;
+import android.os.Parcel;
+import android.os.RemoteException;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.json.JSONTokener;
@@ -8,9 +13,12 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Minimal zero-business-logic Java Binder transport bridge.
@@ -303,6 +311,63 @@ public class Main {
 
         Class<?> listenerClass = Class.forName("android.net.IIntResultListener");
         Method startMethod = iTether.getClass().getMethod("startTethering", parcelClass, String.class, String.class, listenerClass);
-        startMethod.invoke(iTether, parcel, PACKAGE_SHELL, null, null);
+        final CountDownLatch resultLatch = new CountDownLatch(1);
+        final int[] resultCodeHolder = new int[] { Integer.MIN_VALUE };
+        final Binder callbackBinder = new Binder() {
+            @Override
+            protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
+                if (code == FIRST_CALL_TRANSACTION) {
+                    data.enforceInterface("android.net.IIntResultListener");
+                    resultCodeHolder[0] = data.readInt();
+                    resultLatch.countDown();
+                    return true;
+                }
+                return super.onTransact(code, data, reply, flags);
+            }
+        };
+        Object listenerProxy = Proxy.newProxyInstance(
+                listenerClass.getClassLoader(),
+                new Class<?>[] { listenerClass },
+                (proxy, method, methodArgs) -> {
+                    String name = method.getName();
+                    if ("asBinder".equals(name)) {
+                        return callbackBinder;
+                    }
+                    if ("onResult".equals(name) && methodArgs != null && methodArgs.length > 0
+                            && methodArgs[0] instanceof Integer) {
+                        resultCodeHolder[0] = (Integer) methodArgs[0];
+                        resultLatch.countDown();
+                    }
+                    return null;
+                });
+        startMethod.invoke(iTether, parcel, PACKAGE_SHELL, null, listenerProxy);
+        if (resultLatch.await(3500, TimeUnit.MILLISECONDS)) {
+            int code = resultCodeHolder[0];
+            if (code != 0) {
+                throw new IllegalStateException("System rejected startTethering (code=" + code + ": " + tetherErrorName(code) + ")");
+            }
+        }
+    }
+
+    private static String tetherErrorName(int code) {
+        switch (code) {
+            case 0: return "TETHER_ERROR_NO_ERROR";
+            case 1: return "TETHER_ERROR_UNKNOWN_IFACE";
+            case 2: return "TETHER_ERROR_SERVICE_UNAVAIL";
+            case 3: return "TETHER_ERROR_UNSUPPORTED";
+            case 4: return "TETHER_ERROR_UNAVAIL_IFACE";
+            case 5: return "TETHER_ERROR_MASTER_ERROR";
+            case 6: return "TETHER_ERROR_TETHER_IFACE_ERROR";
+            case 7: return "TETHER_ERROR_UNTETHER_IFACE_ERROR";
+            case 8: return "TETHER_ERROR_ENABLE_FORWARDING_ERROR";
+            case 9: return "TETHER_ERROR_DISABLE_FORWARDING_ERROR";
+            case 10: return "TETHER_ERROR_IFACE_CFG_ERROR";
+            case 11: return "TETHER_ERROR_PROVISIONING_FAILED";
+            case 12: return "TETHER_ERROR_DHCPSERVER_ERROR";
+            case 13: return "TETHER_ERROR_ENTITLEMENT_UNKNOWN";
+            case 14: return "TETHER_ERROR_NO_CHANGE_TETHERING_PERMISSION";
+            case 15: return "TETHER_ERROR_NO_ACCESS_TETHERING_PERMISSION_SET";
+            default: return "TETHER_ERROR_" + code;
+        }
     }
 }

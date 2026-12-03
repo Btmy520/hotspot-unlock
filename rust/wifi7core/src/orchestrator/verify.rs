@@ -135,15 +135,22 @@ fn verify_samples(
             }
         }
         if Instant::now() >= deadline {
+            let req_b = profile.band.key();
+            let req_w = profile.bandwidth.mhz();
+            let req_ch = profile.channel.unwrap_or(0);
+            let obs_b = state.band.map_or("--", crate::domain::Band::key);
+            let obs_w = state.bandwidth_mhz.unwrap_or(0);
+            let dfs = profile.band == crate::domain::Band::B5G
+                && (52..=144).contains(&req_ch)
+                && !state.is_running;
+            let hint_en = if dfs { " (DFS)" } else { "" };
+            let hint_zh = if dfs { "（DFS 信道）" } else { "" };
             return Err(OrchestratorError::RadioVerification(format!(
-                "requested {} / channel {:?} / {} MHz; observed running={}, band={:?}, channel={}, width={:?} MHz. Startup may still be pending; refresh status. / 请求与实测不符或启动尚未完成，请刷新状态；未确认应用成功",
-                profile.band.key(),
-                profile.channel,
-                profile.bandwidth.mhz(),
+                "requested {req_b} ch {req_ch} ({req_w} MHz); observed running={}, {obs_b} ch {}, {obs_w} MHz{hint_en} | 请求 {req_b} 信道 {req_ch}（{req_w} MHz），实测 running={} / {obs_b} 信道 {} / {obs_w} MHz{hint_zh}",
                 state.is_running,
-                state.band,
                 state.channel,
-                state.bandwidth_mhz,
+                state.is_running,
+                state.channel,
             )));
         }
         wait();
@@ -216,6 +223,16 @@ mod tests {
         };
         let result = verify_samples(profile, || Ok(running(44, 160)), || {}, Duration::ZERO);
         assert!(matches!(result, Err(OrchestratorError::RadioVerification(_))));
+
+        let dfs_profile = RadioProfile {
+            channel: Some(64),
+            ..RadioProfile::default()
+        };
+        let dfs_err = verify_samples(dfs_profile, || Ok(HotspotState::default()), || {}, Duration::ZERO)
+            .expect_err("dfs timeout must fail");
+        let msg = dfs_err.to_string();
+        assert!(!msg.contains("Some(") && !msg.contains("None"), "raw Debug leak: {msg}");
+        assert!(msg.contains("DFS"), "expected DFS hint in: {msg}");
     }
 
     #[test]

@@ -345,7 +345,8 @@ class HotspotRuntimeModelsTest {
         )
         assertTrue(sameEngine.contains("svc wifi disable"))
         assertTrue(sameEngine.contains("Wifi is connected"))
-        assertTrue(sameEngine.endsWith(fiveG160.buildApplyCommand("zh")))
+        assertTrue(sameEngine.contains("${fiveG160.buildApplyCommand("zh")} && (cmd wifi set-wifi-enabled enabled"))
+        assertTrue(sameEngine.contains("svc wifi enable"))
         assertFalse(sameEngine.contains(stopCmd))
 
         val crossEngine = fiveG160.selectBand(RadioConfig.Band.BAND_6G).buildDisableWifiAndRetryCommand(
@@ -356,5 +357,6 @@ class HotspotRuntimeModelsTest {
         )
         assertTrue(crossEngine.contains("svc wifi disable"))
         assertTrue(crossEngine.contains("$stopCmd && /data/local/tmp/wifi7core apply --band 6g"))
+        assertFalse(crossEngine.contains("cmd wifi set-wifi-enabled enabled"))
     }
 }

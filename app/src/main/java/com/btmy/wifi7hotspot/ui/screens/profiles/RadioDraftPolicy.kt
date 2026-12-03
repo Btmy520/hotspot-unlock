@@ -870,8 +870,10 @@ data class RadioDraftState(
 
     /**
      * Turns off phone Wi-Fi (STA), waits briefly for driver concurrency to release 160 MHz / 6 GHz,
-     * then applies the profile; invoked only after explicit user confirmation.
-     * 中文：仅在用户显式点击确认后关闭手机 Wi-Fi（STA）并短暂等待驱动释放并发约束，随后重试启动热点。
+     * applies the profile, and automatically re-enables phone Wi-Fi once 5 GHz 160 MHz succeeds;
+     * invoked only after explicit user confirmation.
+     * 中文：仅在用户显式点击确认后关闭手机 Wi-Fi（STA）并短暂等待驱动释放并发约束，随后重试启动热点；
+     * 若 5 GHz 160 MHz 热点确认开启成功，自动重新打开手机 Wi-Fi 免去手动恢复。
      */
     fun buildDisableWifiAndRetryCommand(
         languageCode: String,
@@ -887,10 +889,15 @@ data class RadioDraftState(
             stopCommand = stopCommand,
             currentMultiBandMode = currentMultiBandMode,
         )
+        val reenableWifiSuffix = if (band == RadioConfig.Band.BAND_5G && bandwidthMhz >= 160) {
+            " && (cmd wifi set-wifi-enabled enabled >/dev/null 2>&1 || svc wifi enable >/dev/null 2>&1 || true)"
+        } else {
+            ""
+        }
         return "(cmd wifi set-wifi-enabled disabled >/dev/null 2>&1 || svc wifi disable >/dev/null 2>&1 || true); " +
             "i=0; while [ \$i -lt 16 ]; do " +
             "(cmd wifi status 2>/dev/null | grep -q 'Wifi is connected' || iw dev wlan0 link 2>/dev/null | grep -q 'Connected to') || break; " +
-            "sleep 0.25; i=\$((i+1)); done; sleep 0.5; $restartCmd"
+            "sleep 0.25; i=\$((i+1)); done; sleep 0.5; $restartCmd$reenableWifiSuffix"
     }
 
     private fun clampBandwidth(requested: Int, allowed: List<Int>): Int =

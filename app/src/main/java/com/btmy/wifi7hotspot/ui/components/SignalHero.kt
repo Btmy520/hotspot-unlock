@@ -74,6 +74,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.RoundedPolygon
@@ -667,24 +669,30 @@ private fun SpectrumAtlasPanel(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     stringResource(R.string.ui_hero_spectrum_mhz, axisMinMhz),
                     style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                     color = scheme.onSurfaceVariant,
+                    maxLines = 1,
                 )
                 Text(
                     spanLabel,
+                    modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                     fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
                     color = if (active) scheme.onSurface else scheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     stringResource(R.string.ui_hero_spectrum_mhz, axisMaxMhz),
                     style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                     color = scheme.onSurfaceVariant,
+                    maxLines = 1,
                 )
             }
         }
