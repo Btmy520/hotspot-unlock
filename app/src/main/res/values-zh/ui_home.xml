@@ -151,4 +151,8 @@
     <string name="ui_theme_mode_light">浅色</string>
     <string name="ui_theme_mode_dark">深色</string>
     <string name="ui_theme_mode_oled">OLED</string>
+    <string name="ui_console_diag_5g">5G 排障探测</string>
+    <string name="ui_console_diag_6g">6G 适配探测</string>
+    <string name="ui_console_diag_ini">INI 参数读取</string>
+    <string name="ui_console_need_root">[!] 该适配探测命令需要已验证的 Root（UID 0）权限</string>
 </resources>

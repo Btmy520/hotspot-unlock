@@ -151,4 +151,8 @@
     <string name="ui_theme_mode_light">Light</string>
     <string name="ui_theme_mode_dark">Dark</string>
     <string name="ui_theme_mode_oled">OLED</string>
+    <string name="ui_console_diag_5g">5G Probe</string>
+    <string name="ui_console_diag_6g">6G Adapt Probe</string>
+    <string name="ui_console_diag_ini">INI Probe</string>
+    <string name="ui_console_need_root">[!] This diagnostic probe requires verified Root (UID 0) permission</string>
 </resources>

@@ -206,6 +206,7 @@ fun HomeScreen(
     privilegedRfChip: String? = null,
     uiLayoutMode: UiLayoutMode = UiLayoutMode.AUTO,
     terminalLogs: List<TerminalLogEntry> = emptyList(),
+    canUseRoot: Boolean = false,
     terminalRefreshEnabled: Boolean = false,
     terminalCommandRunning: Boolean = false,
     terminalCommandEnabled: Boolean = false,
@@ -242,6 +243,7 @@ fun HomeScreen(
                 }
                 TerminalConsoleCard(
                     logs = terminalLogs,
+                    canUseRoot = canUseRoot,
                     refreshEnabled = terminalRefreshEnabled,
                     commandRunning = terminalCommandRunning,
                     commandInputEnabled = terminalCommandEnabled,
@@ -260,6 +262,7 @@ fun HomeScreen(
                 SignalHero(sample)
                 TerminalConsoleCard(
                     logs = terminalLogs,
+                    canUseRoot = canUseRoot,
                     refreshEnabled = terminalRefreshEnabled,
                     commandRunning = terminalCommandRunning,
                     commandInputEnabled = terminalCommandEnabled,

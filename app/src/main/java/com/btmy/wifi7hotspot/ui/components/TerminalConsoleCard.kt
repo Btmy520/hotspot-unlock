@@ -127,6 +127,7 @@ internal fun terminalLevelColor(
 fun TerminalConsoleCard(
     logs: List<TerminalLogEntry>,
     modifier: Modifier = Modifier,
+    canUseRoot: Boolean = false,
     refreshEnabled: Boolean = true,
     commandRunning: Boolean = false,
     commandInputEnabled: Boolean = true,
@@ -296,9 +297,11 @@ fun TerminalConsoleCard(
                             onSubmit = ::submitCommand,
                         )
                         TerminalCommonCommandsRow(
-                            commands = TerminalLogBuffer.COMMON_TERMINAL_COMMANDS,
+                            commands = TerminalLogBuffer.commonCommandsForPrivilege(canUseRoot),
+                            canUseRoot = canUseRoot,
                             selectedCommand = commandDraft.trim(),
                             enabled = commandInputEnabled && !commandRunning,
+                            onRunQuickProbe = onRunCommand,
                             onSelectCommand = { commandDraft = it },
                         )
                     }
@@ -322,10 +325,12 @@ fun TerminalConsoleCard(
             logs = logs,
             transcript = transcript,
             lastEntryId = lastEntryId,
+            canUseRoot = canUseRoot,
             commandDraft = commandDraft,
             onCommandDraftChange = { commandDraft = it },
             commandInputEnabled = commandInputEnabled,
             commandRunning = commandRunning,
+            onRunQuickProbe = onRunCommand,
             onSubmitCommand = ::submitCommand,
             reducedMotion = reducedMotion,
             refreshEnabled = refreshEnabled,
@@ -542,11 +547,20 @@ private fun TerminalCommandInputBar(
 @Composable
 private fun TerminalCommonCommandsRow(
     commands: List<String>,
+    canUseRoot: Boolean,
     selectedCommand: String,
     enabled: Boolean,
+    onRunQuickProbe: (String) -> Unit,
     onSelectCommand: (String) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val quickProbes = buildList {
+        add(stringResource(R.string.ui_console_diag_5g) to TerminalLogBuffer.CMD_DIAG_5G)
+        if (canUseRoot) {
+            add(stringResource(R.string.ui_console_diag_6g) to TerminalLogBuffer.CMD_DIAG_6G)
+            add(stringResource(R.string.ui_console_diag_ini) to TerminalLogBuffer.CMD_DIAG_INI)
+        }
+    }
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -564,6 +578,38 @@ private fun TerminalCommonCommandsRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            quickProbes.forEach { (label, shortcut) ->
+                Surface(
+                    onClick = { onRunQuickProbe(shortcut) },
+                    enabled = enabled,
+                    shape = AppPillShape,
+                    color = scheme.tertiaryContainer,
+                    contentColor = scheme.onTertiaryContainer,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier
+                        .heightIn(min = 36.dp)
+                        .alpha(if (enabled) 1f else 0.45f),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = RunCommandIcon,
+                            contentDescription = null,
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
             commands.forEach { cmd ->
                 val isSelected = selectedCommand == cmd
                 Surface(
@@ -775,10 +821,12 @@ private fun TerminalConsoleDialog(
     logs: List<TerminalLogEntry>,
     transcript: AnnotatedString,
     lastEntryId: Long,
+    canUseRoot: Boolean,
     commandDraft: String,
     onCommandDraftChange: (String) -> Unit,
     commandInputEnabled: Boolean,
     commandRunning: Boolean,
+    onRunQuickProbe: (String) -> Unit,
     onSubmitCommand: () -> Unit,
     reducedMotion: Boolean,
     refreshEnabled: Boolean,
@@ -883,9 +931,11 @@ private fun TerminalConsoleDialog(
                     onSubmit = onSubmitCommand,
                 )
                 TerminalCommonCommandsRow(
-                    commands = TerminalLogBuffer.COMMON_TERMINAL_COMMANDS,
+                    commands = TerminalLogBuffer.commonCommandsForPrivilege(canUseRoot),
+                    canUseRoot = canUseRoot,
                     selectedCommand = commandDraft.trim(),
                     enabled = commandInputEnabled && !commandRunning,
+                    onRunQuickProbe = onRunQuickProbe,
                     onSelectCommand = onCommandDraftChange,
                 )
                 TerminalCapsuleActionBar(

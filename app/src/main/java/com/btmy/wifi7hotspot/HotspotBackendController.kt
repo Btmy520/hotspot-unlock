@@ -612,9 +612,18 @@ internal class HotspotBackendController(private val activity: Activity) {
                     postFeedback(activity.getString(R.string.warn_privilege_required))
                     return
                 }
+                if (resolved.requiresRoot && !current.canUse6Ghz()) {
+                    val warn = activity.getString(R.string.ui_console_need_root)
+                    appendTerminalLog(warn, TerminalLogLevel.WARN)
+                    showSixGhzRootDialog = true
+                    return
+                }
                 val command = resolved.shellCommand
                 terminalCommandRunning = true
-                appendTerminalLog(TerminalLogBuffer.formatCommandLine(command), TerminalLogLevel.COMMAND)
+                appendTerminalLog(
+                    TerminalLogBuffer.formatCommandLine(command, resolved.displayLabel),
+                    TerminalLogLevel.COMMAND,
+                )
                 ShellUtils.runCommand(command, ShellUtils.COMMAND_TIMEOUT_MS, object : ShellUtils.OutputCallback {
                     override fun onLine(line: String) {
                         if (!activity.isDestroyed) {

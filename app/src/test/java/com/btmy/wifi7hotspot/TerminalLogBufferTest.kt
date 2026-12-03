@@ -137,5 +137,29 @@ class TerminalLogBufferTest {
                 TerminalLogBuffer.resolveTerminalCommand(preset) is ResolvedTerminalCommand.Execute,
             )
         }
+
+        // Built-in one-tap diagnostic probes respect Root vs non-Root privilege gating.
+        val diag5g = TerminalLogBuffer.resolveTerminalCommand("diag-5g") as ResolvedTerminalCommand.Execute
+        assertFalse(diag5g.requiresRoot)
+        assertTrue(diag5g.shellCommand.contains("ro.product.model"))
+        assertTrue(diag5g.shellCommand.contains("dumpsys wifi"))
+        assertTrue(diag5g.shellCommand.contains("dumpsys tethering"))
+        assertTrue(diag5g.shellCommand.contains("tail -n 25"))
+        assertTrue(diag5g.displayLabel!!.contains("diag-5g"))
+
+        val diag6g = TerminalLogBuffer.resolveTerminalCommand("DIAG-6G") as ResolvedTerminalCommand.Execute
+        assertTrue(diag6g.requiresRoot)
+        assertTrue(diag6g.shellCommand.contains("WCNSS_qcom_cfg.ini"))
+        assertTrue(diag6g.shellCommand.contains("getenforce"))
+        assertTrue(diag6g.shellCommand.contains("bdwlan*"))
+        assertTrue(diag6g.shellCommand.contains("iw phy"))
+
+        val diagIni = TerminalLogBuffer.resolveTerminalCommand("diag-ini") as ResolvedTerminalCommand.Execute
+        assertTrue(diagIni.requiresRoot)
+        assertTrue(diagIni.shellCommand.contains("BandCapability"))
+
+        // Non-Root command presets hide Root-only client telemetry.
+        assertFalse(TerminalLogBuffer.commonCommandsForPrivilege(canUseRoot = false).contains("wifi7core clients --json"))
+        assertTrue(TerminalLogBuffer.commonCommandsForPrivilege(canUseRoot = true).contains("wifi7core clients --json"))
     }
 }

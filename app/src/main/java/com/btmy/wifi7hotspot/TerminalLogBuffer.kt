@@ -43,7 +43,11 @@ data class TerminalLogEntry(
 internal sealed interface ResolvedTerminalCommand {
     data object Empty : ResolvedTerminalCommand
     data object Clear : ResolvedTerminalCommand
-    data class Execute(val shellCommand: String) : ResolvedTerminalCommand
+    data class Execute(
+        val shellCommand: String,
+        val displayLabel: String? = null,
+        val requiresRoot: Boolean = false,
+    ) : ResolvedTerminalCommand
 }
 
 /**
@@ -214,6 +218,39 @@ internal class TerminalLogBuffer(
         private fun defaultTerminalTimestamp(): String =
             SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date())
 
+        /** Built-in read-only 5 GHz / cross-OEM diagnostic shortcut (Shizuku & Root). 中文：内置 5 GHz 跨机型只读排障快捷指令（Shizuku 与 Root 均可用）。 */
+        internal const val CMD_DIAG_5G: String = "diag-5g"
+
+        /** Built-in read-only 6 GHz driver & Band 4 adaptation probe shortcut (Root only). 中文：内置 6 GHz 驱动与 Band 4 适配只读探测快捷指令（仅 Root）。 */
+        internal const val CMD_DIAG_6G: String = "diag-6g"
+
+        /** Built-in read-only WCNSS_qcom_cfg.ini 6 GHz & concurrency key reader (Root only). 中文：内置 WCNSS_qcom_cfg.ini 关键射频参数只读检查快捷指令（仅 Root）。 */
+        internal const val CMD_DIAG_INI: String = "diag-ini"
+
+        private val DIAG_5G_SHELL_SCRIPT: String =
+            """echo "MODEL=${'$'}(getprop ro.product.model) HWC=${'$'}(getprop ro.boot.hwc) SDK=${'$'}(getprop ro.build.version.sdk) UID=${'$'}(id -u)"; """ +
+                """if [ -x /data/local/tmp/wifi7core ]; then /data/local/tmp/wifi7core status; /data/local/tmp/wifi7core channels --device --band 5g --width 160; else echo "wifi7core: not deployed yet"; fi; """ +
+                """echo "COUNTRY=${'$'}(cmd wifi get-country-code 2>/dev/null | tr '\n' ' ')"; """ +
+                """echo "--- SoftAp/Wifi (latest) ---"; """ +
+                """dumpsys wifi 2>/dev/null | grep -iE "SoftApManager|SoftAp|11be|bandwidth|StartFailure|Failure|Error" | grep -viE "passphrase|password|preSharedKey" | tail -n 25 || true; """ +
+                """echo "--- Tethering (latest) ---"; """ +
+                """dumpsys tethering 2>/dev/null | grep -iE "SoftAp|Wifi|Tether|Error|Failed|Upstream" | grep -viE "passphrase|password|preSharedKey" | tail -n 15 || true"""
+
+        private val DIAG_6G_SHELL_SCRIPT: String =
+            """echo "MODEL=${'$'}(getprop ro.product.model) HWC=${'$'}(getprop ro.boot.hwc) SDK=${'$'}(getprop ro.build.version.sdk) UID=${'$'}(id -u) SELINUX=${'$'}(getenforce 2>/dev/null)"; """ +
+                """lsmod 2>/dev/null | grep -iE "qca|wlan" || true; """ +
+                """echo "FW_PATH=${'$'}(cat /sys/module/firmware_class/parameters/path 2>/dev/null)"; """ +
+                """find /mnt/vendor/persist /vendor /odm /vendor_dlkm /odm_dlkm -maxdepth 5 \( -name "WCNSS_qcom_cfg.ini" -o -name "qca_cld3_*.ko" -o -name "wlan*.ko" -o -name "hostapd" \) 2>/dev/null || true; """ +
+                """echo "--- BDF ---"; """ +
+                """find /vendor/firmware /vendor/firmware_mnt /odm/firmware -maxdepth 5 -name "bdwlan*" 2>/dev/null | head -n 20 || true; """ +
+                """iw reg get 2>/dev/null || true; """ +
+                """iw phy 2>/dev/null | grep -E "Wiphy|Band [0-9]:|5955|6135|6455|6775|7095" || true"""
+
+        private val DIAG_INI_SHELL_SCRIPT: String =
+            """FOUND=0; for f in ${'$'}(find /mnt/vendor/persist /vendor /odm -maxdepth 5 -name "WCNSS_qcom_cfg.ini" 2>/dev/null); do """ +
+                """FOUND=1; echo "=== ${'$'}f ==="; grep -iE "BandCapability|gindoor|gSapAllowAllChannel|MccToScc|enable_sbs|g11dSupportEnabled" "${'$'}f" || echo "(no matching keys)"; """ +
+                """done; [ "${'$'}FOUND" -eq 0 ] && echo "WCNSS_qcom_cfg.ini not found" || true"""
+
         /**
          * Curated read-only & control commands supported by this project's `wifi7core` engine and
          * Android RF diagnostics, surfaced as quick-fill capsule chips in the terminal console.
@@ -231,20 +268,55 @@ internal class TerminalLogBuffer(
         )
 
         /**
-         * Normalizes user-entered terminal input: `clear` resets the console, bare `wifi7core`
-         * invocations expand to `/data/local/tmp/wifi7core`, and blank input is ignored.
-         * 中文：规范化终端输入：`clear` 清空日志，`wifi7core` 简写自动补全为 `/data/local/tmp/wifi7core`，空白输入忽略。
+         * Returns curated quick-fill commands filtered for the current privilege capability so
+         * non-Root (Shizuku/ADB) users are not shown Root-only telemetry commands.
+         * 中文：按当前权限等级过滤终端常用快捷命令，非 Root（Shizuku/ADB）模式下隐藏仅 Root 可用的命令。
+         */
+        fun commonCommandsForPrivilege(canUseRoot: Boolean): List<String> =
+            if (canUseRoot) {
+                COMMON_TERMINAL_COMMANDS
+            } else {
+                COMMON_TERMINAL_COMMANDS.filterNot { it == "wifi7core clients --json" }
+            }
+
+        /**
+         * Normalizes user-entered terminal input: `clear` resets the console, `diag-5g` / `diag-6g`
+         * / `diag-ini` expand to curated read-only compatibility probes, bare `wifi7core` expands
+         * to `/data/local/tmp/wifi7core`, and blank input is ignored.
+         * 中文：规范化终端输入：`clear` 清空日志，`diag-5g`/`diag-6g`/`diag-ini` 展开为内置只读适配探测脚本，
+         * `wifi7core` 简写补全为 `/data/local/tmp/wifi7core`，空白输入忽略。
          */
         fun resolveTerminalCommand(rawInput: String?): ResolvedTerminalCommand {
             val trimmed = rawInput?.trim().orEmpty()
             if (trimmed.isEmpty()) return ResolvedTerminalCommand.Empty
             if (trimmed.equals("clear", ignoreCase = true)) return ResolvedTerminalCommand.Clear
+            if (trimmed.equals(CMD_DIAG_5G, ignoreCase = true)) {
+                return ResolvedTerminalCommand.Execute(
+                    shellCommand = DIAG_5G_SHELL_SCRIPT,
+                    displayLabel = "diag-5g (5 GHz compatibility probe)",
+                    requiresRoot = false,
+                )
+            }
+            if (trimmed.equals(CMD_DIAG_6G, ignoreCase = true)) {
+                return ResolvedTerminalCommand.Execute(
+                    shellCommand = DIAG_6G_SHELL_SCRIPT,
+                    displayLabel = "diag-6g (6 GHz driver & Band 4 probe)",
+                    requiresRoot = true,
+                )
+            }
+            if (trimmed.equals(CMD_DIAG_INI, ignoreCase = true)) {
+                return ResolvedTerminalCommand.Execute(
+                    shellCommand = DIAG_INI_SHELL_SCRIPT,
+                    displayLabel = "diag-ini (WCNSS_qcom_cfg.ini RF keys)",
+                    requiresRoot = true,
+                )
+            }
             val expanded = when {
                 trimmed == "wifi7core" -> "/data/local/tmp/wifi7core"
                 trimmed.startsWith("wifi7core ") -> "/data/local/tmp/wifi7core " + trimmed.removePrefix("wifi7core ")
                 else -> trimmed
             }
-            return ResolvedTerminalCommand.Execute(expanded)
+            return ResolvedTerminalCommand.Execute(shellCommand = expanded)
         }
     }
 }

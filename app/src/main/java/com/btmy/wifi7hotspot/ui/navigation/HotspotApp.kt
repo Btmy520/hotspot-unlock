@@ -555,6 +555,7 @@ fun HotspotApp(
                             privilegedRfChip = liveBindings?.privilegedRfChip,
                             uiLayoutMode = activeLayoutMode,
                             terminalLogs = liveBindings?.terminalLogs ?: previewTerminalLogs,
+                            canUseRoot = liveBindings?.canUse6Ghz ?: true,
                             terminalRefreshEnabled = if (liveBindings != null) {
                                 !isBusy && !liveBindings.terminalCommandRunning
                             } else {
