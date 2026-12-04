@@ -1,5 +1,6 @@
 package com.btmy.wifi7hotspot.binderbridge;
 
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.UUID;
 
@@ -33,7 +34,7 @@ public final class TransactionBackend implements TransactionBridge.Backend {
         /** Deletes the journal after verifying it still matches {@code expected}. 中文：核对一致后删除事务日志。 */
         void discard(byte[] expected) throws Exception;
         /** Releases the underlying exclusive file lock. 中文：释放底层独占文件锁。 */
-        @Override void close() throws Exception;
+        @Override void close() throws IOException;
     }
     /**
      * Validated pair of a serialized {@code SoftApConfiguration} parcel and its auto-shutdown enabled flag.

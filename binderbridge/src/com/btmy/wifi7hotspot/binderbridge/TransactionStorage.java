@@ -1,5 +1,6 @@
 package com.btmy.wifi7hotspot.binderbridge;
 
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.UUID;
 
@@ -265,13 +266,13 @@ public final class TransactionStorage implements TransactionBackend.Store {
             if (lockFile == null || currentLock.size != 0 || !lockFile.sameFile(currentLock)) throw unsafe();
         }
 
-        @Override public void close() throws Exception {
+        @Override public void close() throws IOException {
             if (closed) return;
             closed = true;
-            translate(() -> { sharedLock.close(); return null; });
+            sharedLock.close();
         }
 
-        private final class Temporary implements AutoCloseable {
+        private final class Temporary {
             final String path;
             CheckpointStorage.Metadata metadata;
             boolean owned;
@@ -281,7 +282,7 @@ public final class TransactionStorage implements TransactionBackend.Store {
                 privateFile(current, 1);
                 if (metadata == null || !metadata.sameFile(current)) throw unsafe();
             }
-            @Override public void close() throws Exception {
+            void close() throws Exception {
                 if (!owned) return;
                 CheckpointStorage.Metadata current = files.metadata(path);
                 // Never delete a replaced file or an unknown temp entry during failure cleanup.

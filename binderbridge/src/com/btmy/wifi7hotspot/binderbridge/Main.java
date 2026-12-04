@@ -131,7 +131,7 @@ public class Main {
             } else if ("channels".equalsIgnoreCase(op)) {
                 handleChannels(json.getInt("scanner_band"));
             } else if ("stop".equalsIgnoreCase(op)) {
-                handleStop();
+                handleStop(false);
                 System.out.println("[OK] Hotspot stopped");
             } else {
                 System.err.println("[ERROR] Unknown operation: " + op);
@@ -147,15 +147,29 @@ public class Main {
     private static Object getWifiService() throws Exception {
         Class<?> smClass = Class.forName("android.os.ServiceManager");
         Object binder = smClass.getMethod("getService", String.class).invoke(null, "wifi");
+        if (binder == null) {
+            throw new IllegalStateException("System service 'wifi' is unavailable");
+        }
         Class<?> stubClass = Class.forName("android.net.wifi.IWifiManager$Stub");
-        return stubClass.getMethod("asInterface", Class.forName("android.os.IBinder")).invoke(null, binder);
+        Object proxy = stubClass.getMethod("asInterface", Class.forName("android.os.IBinder")).invoke(null, binder);
+        if (proxy == null) {
+            throw new IllegalStateException("IWifiManager.Stub.asInterface returned null");
+        }
+        return proxy;
     }
 
     private static Object getTetheringService() throws Exception {
         Class<?> smClass = Class.forName("android.os.ServiceManager");
         Object binder = smClass.getMethod("getService", String.class).invoke(null, "tethering");
+        if (binder == null) {
+            throw new IllegalStateException("System service 'tethering' is unavailable");
+        }
         Class<?> stubClass = Class.forName("android.net.ITetheringConnector$Stub");
-        return stubClass.getMethod("asInterface", Class.forName("android.os.IBinder")).invoke(null, binder);
+        Object proxy = stubClass.getMethod("asInterface", Class.forName("android.os.IBinder")).invoke(null, binder);
+        if (proxy == null) {
+            throw new IllegalStateException("ITetheringConnector.Stub.asInterface returned null");
+        }
+        return proxy;
     }
 
     private static void handleChannels(int scannerBand) throws Exception {
@@ -189,11 +203,21 @@ public class Main {
         System.out.println(frequencies.toString());
     }
 
-    private static void handleStop() throws Exception {
+    private static void handleStop(boolean ignoreStopError) throws Exception {
         Object iTether = getTetheringService();
         Class<?> listenerClass = Class.forName("android.net.IIntResultListener");
-        Method stopMethod = iTether.getClass().getMethod("stopTethering", int.class, String.class, String.class, listenerClass);
-        stopMethod.invoke(iTether, TETHERING_WIFI, PACKAGE_SHELL, null, null);
+        Method stopMethod = iTether.getClass().getMethod(
+                "stopTethering", int.class, String.class, String.class, listenerClass);
+        IntResultCallback callback = new IntResultCallback(listenerClass);
+        stopMethod.invoke(iTether, TETHERING_WIFI, PACKAGE_SHELL, null, callback.proxy);
+        int stopCode = callback.await(2500, 0);
+        if (!ignoreStopError && stopCode != 0) {
+            Object iWifi = getWifiService();
+            if (getWifiApState(iWifi) != 11) {
+                throw new IllegalStateException(
+                        "System rejected stopTethering (code=" + stopCode + ": " + tetherErrorName(stopCode) + ")");
+            }
+        }
     }
 
     private static void handleApply(JSONObject json) throws Exception {
@@ -227,21 +251,32 @@ public class Main {
         Object iWifi = getWifiService();
         Method getSoftApConfigMethod = iWifi.getClass().getMethod("getSoftApConfiguration");
         Object currentConfig = getSoftApConfigMethod.invoke(iWifi);
+        if (currentConfig == null) {
+            throw new IllegalStateException("IWifiManager.getSoftApConfiguration() returned null");
+        }
 
         Class<?> configClass = Class.forName("android.net.wifi.SoftApConfiguration");
         Class<?> builderClass = Class.forName("android.net.wifi.SoftApConfiguration$Builder");
         Constructor<?> builderCtor = builderClass.getConstructor(configClass);
         Object builder = builderCtor.newInstance(currentConfig);
 
-        // 1. Wi-Fi 6 & 7 protocols + SSID visibility
-        builderClass.getMethod("setIeee80211axEnabled", boolean.class).invoke(builder, wifi6);
-        builderClass.getMethod("setIeee80211beEnabled", boolean.class).invoke(builder, wifi7);
+        // 1. Wi-Fi 6 & 7 protocols + SSID visibility (capability-gated so non-11be ROMs can still apply Wi-Fi 5/6)
+        invokeBooleanBuilderSetter(builderClass, builder, "setIeee80211axEnabled", wifi6,
+                "Device framework does not support 802.11ax SoftAP");
+        invokeBooleanBuilderSetter(builderClass, builder, "setIeee80211beEnabled", wifi7,
+                "Device framework does not support 802.11be (Wi-Fi 7) SoftAP");
         if (hiddenSsid != null) {
             builderClass.getMethod("setHiddenSsid", boolean.class).invoke(builder, hiddenSsid.booleanValue());
         }
 
         // 2. Max channel bandwidth
-        builderClass.getMethod("setMaxChannelBandwidth", int.class).invoke(builder, bandwidth);
+        try {
+            builderClass.getMethod("setMaxChannelBandwidth", int.class).invoke(builder, bandwidth);
+        } catch (NoSuchMethodException unsupportedBw) {
+            throw new UnsupportedOperationException(
+                    "Device framework does not support SoftApConfiguration.Builder.setMaxChannelBandwidth",
+                    unsupportedBw);
+        }
 
         // 3. Replace inherited ACS restrictions, including when returning to auto.
         // Critical radio setters must fail visibly before committing configuration.
@@ -272,7 +307,9 @@ public class Main {
             if (pass == null || pass.length() < 8) {
                 try {
                     pass = (String) configClass.getMethod("getPassphrase").invoke(currentConfig);
-                } catch (Throwable ignored) {}
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                    // Fall back to default passphrase below when existing config has no valid WPA2/3 passphrase.
+                }
             }
             if (pass == null || pass.length() < 8) {
                 pass = "12345678";
@@ -290,7 +327,7 @@ public class Main {
         // 6. Stop existing hotspot only when active, and wait for WIFI_AP_STATE_DISABLED (11)
         int initialApState = getWifiApState(iWifi);
         if (initialApState != 11) {
-            handleStop();
+            handleStop(true);
             for (int i = 0; i < 20; i++) {
                 Thread.sleep(150);
                 if (getWifiApState(iWifi) == 11) {
@@ -321,13 +358,28 @@ public class Main {
         }
     }
 
+    private static void invokeBooleanBuilderSetter(
+            Class<?> builderClass,
+            Object builder,
+            String methodName,
+            boolean enabled,
+            String missingRequiredMessage) throws Exception {
+        try {
+            builderClass.getMethod(methodName, boolean.class).invoke(builder, enabled);
+        } catch (NoSuchMethodException missing) {
+            if (enabled) {
+                throw new UnsupportedOperationException(missingRequiredMessage, missing);
+            }
+        }
+    }
+
     private static int getWifiApState(Object iWifi) {
         try {
             Object val = iWifi.getClass().getMethod("getWifiApEnabledState").invoke(iWifi);
             if (val instanceof Integer) {
                 return (Integer) val;
             }
-        } catch (Throwable ignored) {
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
             // Fall back to unknown state (-1) if OEM hides getWifiApEnabledState.
         }
         return -1;
@@ -369,7 +421,7 @@ public class Main {
             if (parcelClass.isInstance(builtParcel)) {
                 return builtParcel;
             }
-        } catch (Throwable ignored) {
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
             // Fall back to direct TetheringRequestParcel construction below.
         }
 
@@ -399,41 +451,52 @@ public class Main {
             Object softApConfig,
             boolean exemptFromEntitlementCheck) throws Exception {
         Object parcel = buildTetheringRequestParcel(parcelClass, softApConfig, exemptFromEntitlementCheck);
-
         Class<?> listenerClass = Class.forName("android.net.IIntResultListener");
-        Method startMethod = iTether.getClass().getMethod("startTethering", parcelClass, String.class, String.class, listenerClass);
-        final CountDownLatch resultLatch = new CountDownLatch(1);
-        final int[] resultCodeHolder = new int[] { 0 };
-        final Binder callbackBinder = new Binder() {
-            @Override
-            protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
-                if (code == FIRST_CALL_TRANSACTION) {
-                    data.enforceInterface("android.net.IIntResultListener");
-                    resultCodeHolder[0] = data.readInt();
-                    resultLatch.countDown();
-                    return true;
+        Method startMethod = iTether.getClass().getMethod(
+                "startTethering", parcelClass, String.class, String.class, listenerClass);
+        IntResultCallback callback = new IntResultCallback(listenerClass);
+        startMethod.invoke(iTether, parcel, PACKAGE_SHELL, null, callback.proxy);
+        return callback.await(3500, 0);
+    }
+
+    private static final class IntResultCallback {
+        private final CountDownLatch latch = new CountDownLatch(1);
+        private volatile int resultCode = 0;
+        final Object proxy;
+
+        IntResultCallback(Class<?> listenerClass) {
+            final Binder callbackBinder = new Binder() {
+                @Override
+                protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
+                    if (code == FIRST_CALL_TRANSACTION) {
+                        data.enforceInterface("android.net.IIntResultListener");
+                        resultCode = data.readInt();
+                        latch.countDown();
+                        return true;
+                    }
+                    return super.onTransact(code, data, reply, flags);
                 }
-                return super.onTransact(code, data, reply, flags);
-            }
-        };
-        Object listenerProxy = Proxy.newProxyInstance(
-                listenerClass.getClassLoader(),
-                new Class<?>[] { listenerClass },
-                (proxy, method, methodArgs) -> {
-                    String name = method.getName();
-                    if ("asBinder".equals(name)) {
-                        return callbackBinder;
-                    }
-                    if ("onResult".equals(name) && methodArgs != null && methodArgs.length > 0
-                            && methodArgs[0] instanceof Integer) {
-                        resultCodeHolder[0] = (Integer) methodArgs[0];
-                        resultLatch.countDown();
-                    }
-                    return null;
-                });
-        startMethod.invoke(iTether, parcel, PACKAGE_SHELL, null, listenerProxy);
-        resultLatch.await(3500, TimeUnit.MILLISECONDS);
-        return resultCodeHolder[0];
+            };
+            this.proxy = Proxy.newProxyInstance(
+                    listenerClass.getClassLoader(),
+                    new Class<?>[] { listenerClass },
+                    (instance, method, methodArgs) -> {
+                        String name = method.getName();
+                        if ("asBinder".equals(name)) {
+                            return callbackBinder;
+                        }
+                        if ("onResult".equals(name) && methodArgs != null && methodArgs.length > 0
+                                && methodArgs[0] instanceof Integer) {
+                            resultCode = (Integer) methodArgs[0];
+                            latch.countDown();
+                        }
+                        return null;
+                    });
+        }
+
+        int await(long timeoutMs, int timeoutDefault) throws InterruptedException {
+            return latch.await(timeoutMs, TimeUnit.MILLISECONDS) ? resultCode : timeoutDefault;
+        }
     }
 
     private static String tetherErrorName(int code) {

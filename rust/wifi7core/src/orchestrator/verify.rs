@@ -51,9 +51,7 @@ fn timeout_error(profile: RadioProfile, state: &HotspotState) -> OrchestratorErr
     let req_ch = profile.channel.unwrap_or(0);
     let obs_b = state.band.map_or("--", crate::domain::Band::key);
     let obs_w = state.bandwidth_mhz.unwrap_or(0);
-    let dfs = profile.band == crate::domain::Band::B5G
-        && (52..=144).contains(&req_ch)
-        && !state.is_running;
+    let dfs = profile.band == crate::domain::Band::B5G && (52..=144).contains(&req_ch) && !state.is_running;
     let hint_en = if dfs { " (DFS)" } else { "" };
     let hint_zh = if dfs { "（DFS 信道）" } else { "" };
     OrchestratorError::RadioVerification(format!(
@@ -233,7 +231,10 @@ mod tests {
         let dfs_err = verify_samples(dfs_profile, || Ok(HotspotState::default()), || {}, Duration::ZERO)
             .expect_err("dfs timeout must fail");
         let msg = dfs_err.to_string();
-        assert!(!msg.contains("Some(") && !msg.contains("None"), "raw Debug leak: {msg}");
+        assert!(
+            !msg.contains("Some(") && !msg.contains("None"),
+            "raw Debug leak: {msg}"
+        );
         assert!(msg.contains("DFS"), "expected DFS hint in: {msg}");
     }
 

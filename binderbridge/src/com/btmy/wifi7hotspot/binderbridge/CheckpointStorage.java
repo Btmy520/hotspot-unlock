@@ -1,5 +1,6 @@
 package com.btmy.wifi7hotspot.binderbridge;
 
+import java.io.IOException;
 import java.util.UUID;
 import java.util.List;
 
@@ -74,7 +75,7 @@ public final class CheckpointStorage implements CheckpointBackend.Store {
      */
     public interface Lock extends AutoCloseable {
         /** Releases the acquired file lock. 中文：释放已持有的文件锁。 */
-        @Override void close() throws Exception;
+        @Override void close() throws IOException;
     }
     /**
      * Opened private file handle supporting bounded I/O, {@code fstat}, {@code fsync}, and locking.
@@ -92,7 +93,7 @@ public final class CheckpointStorage implements CheckpointBackend.Store {
         /** Attempts a non-blocking exclusive lock; returns {@code null} if busy. 中文：尝试非阻塞独占加锁。 */
         Lock tryLock() throws Exception;
         /** Closes the underlying file descriptor and stream. 中文：关闭底层文件描述符与流。 */
-        @Override void close() throws Exception;
+        @Override void close() throws IOException;
     }
     /**
      * Low-level filesystem operations abstracted for Android syscalls and host fault-injection doubles.
@@ -287,7 +288,7 @@ public final class CheckpointStorage implements CheckpointBackend.Store {
         private void openLease() throws CheckpointBridge.Failure {
             if (closed) throw new CheckpointBridge.Failure(CheckpointBridge.Status.IO_ERROR);
         }
-        @Override public void close() throws Exception {
+        @Override public void close() throws IOException {
             if (closed) return;
             closed = true;
             try { lock.close(); } finally { lockHandle.close(); }
