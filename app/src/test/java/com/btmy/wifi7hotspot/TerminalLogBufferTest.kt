@@ -145,6 +145,7 @@ class TerminalLogBufferTest {
         assertTrue(diag5g.shellCommand.contains("dumpsys wifi"))
         assertTrue(diag5g.shellCommand.contains("grep -v \"^Resource Name:\""))
         assertTrue(diag5g.shellCommand.contains("dumpsys tethering"))
+        assertTrue(diag5g.shellCommand.contains("logcat -d"))
         assertTrue(diag5g.shellCommand.contains("tail -n 25"))
         assertTrue(diag5g.displayLabel!!.contains("diag-5g"))
 

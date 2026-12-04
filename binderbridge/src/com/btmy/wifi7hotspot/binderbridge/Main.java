@@ -10,7 +10,6 @@ import org.json.JSONObject;
 import org.json.JSONTokener;
 
 import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
@@ -288,61 +287,118 @@ public class Main {
             throw new IllegalStateException("System rejected SoftApConfiguration");
         }
 
-        // 6. Stop existing hotspot
-        handleStop();
-        Thread.sleep(600);
+        // 6. Stop existing hotspot only when active, and wait for WIFI_AP_STATE_DISABLED (11)
+        int initialApState = getWifiApState(iWifi);
+        if (initialApState != 11) {
+            handleStop();
+            for (int i = 0; i < 20; i++) {
+                Thread.sleep(150);
+                if (getWifiApState(iWifi) == 11) {
+                    break;
+                }
+            }
+            Thread.sleep(200);
+        }
 
-        // 7. Start tethering with TetheringRequestParcel (retry with null softApConfig if OEM/SDK 36 rejects inline config)
+        // 7. Start tethering via TetheringRequest.Builder (preserving Android 15/16 parcel defaults)
+        // with progressive fallbacks for OEM/Android 16 TETHER_ERROR_INTERNAL_ERROR (code=5).
         Object iTether = getTetheringService();
         Class<?> parcelClass = Class.forName("android.net.TetheringRequestParcel");
-        int resultCode = invokeStartTethering(iTether, parcelClass, newConfig);
+        int resultCode = invokeStartTethering(iTether, parcelClass, newConfig, true);
         if (resultCode != 0) {
-            int fallbackCode = invokeStartTethering(iTether, parcelClass, null);
-            if (fallbackCode != 0) {
-                throw new IllegalStateException(
-                        "System rejected startTethering (code=" + resultCode + ": " + tetherErrorName(resultCode)
-                                + "; fallback=" + fallbackCode + ": " + tetherErrorName(fallbackCode) + ")");
+            int fallbackNullCfg = invokeStartTethering(iTether, parcelClass, null, true);
+            if (fallbackNullCfg != 0) {
+                int fallbackNoExempt = invokeStartTethering(iTether, parcelClass, null, false);
+                if (fallbackNoExempt != 0) {
+                    int finalApState = getWifiApState(iWifi);
+                    throw new IllegalStateException(
+                            "System rejected startTethering (code=" + resultCode + ": " + tetherErrorName(resultCode)
+                                    + "; nullCfg=" + fallbackNullCfg + ": " + tetherErrorName(fallbackNullCfg)
+                                    + "; noExempt=" + fallbackNoExempt + ": " + tetherErrorName(fallbackNoExempt)
+                                    + "; apState=" + finalApState + ")");
+                }
             }
         }
     }
 
-    private static int invokeStartTethering(Object iTether, Class<?> parcelClass, Object softApConfig) throws Exception {
-        Object parcel = parcelClass.getConstructor().newInstance();
-
-        Field tetheringTypeField = parcelClass.getField("tetheringType");
-        tetheringTypeField.setInt(parcel, TETHERING_WIFI);
-
-        Field scopeField = parcelClass.getField("connectivityScope");
-        scopeField.setInt(parcel, CONNECTIVITY_SCOPE_GLOBAL);
-
-        Field exemptField = parcelClass.getField("exemptFromEntitlementCheck");
-        exemptField.setBoolean(parcel, true);
-
-        Field showUiField = parcelClass.getField("showProvisioningUi");
-        showUiField.setBoolean(parcel, false);
-
+    private static int getWifiApState(Object iWifi) {
         try {
-            Field uidField = parcelClass.getField("uid");
-            uidField.setInt(parcel, android.os.Process.myUid());
+            Object val = iWifi.getClass().getMethod("getWifiApEnabledState").invoke(iWifi);
+            if (val instanceof Integer) {
+                return (Integer) val;
+            }
+        } catch (Throwable ignored) {
+            // Fall back to unknown state (-1) if OEM hides getWifiApEnabledState.
+        }
+        return -1;
+    }
+
+    private static Object buildTetheringRequestParcel(
+            Class<?> parcelClass,
+            Object softApConfig,
+            boolean exemptFromEntitlementCheck) throws Exception {
+        try {
+            Class<?> builderClass = Class.forName("android.net.TetheringManager$TetheringRequest$Builder");
+            Object builder = builderClass.getConstructor(int.class).newInstance(TETHERING_WIFI);
+            try {
+                builderClass.getMethod("setConnectivityScope", int.class).invoke(builder, CONNECTIVITY_SCOPE_GLOBAL);
+            } catch (NoSuchMethodException ignored) {
+                // Older API without setConnectivityScope.
+            }
+            try {
+                builderClass.getMethod("setExemptFromEntitlementCheck", boolean.class)
+                        .invoke(builder, exemptFromEntitlementCheck);
+            } catch (NoSuchMethodException ignored) {
+                // Older API without setExemptFromEntitlementCheck.
+            }
+            try {
+                builderClass.getMethod("setShouldShowEntitlementUi", boolean.class).invoke(builder, false);
+            } catch (NoSuchMethodException ignored) {
+                // Older API without setShouldShowEntitlementUi.
+            }
+            if (softApConfig != null) {
+                try {
+                    Class<?> softApCfgClass = Class.forName("android.net.wifi.SoftApConfiguration");
+                    builderClass.getMethod("setSoftApConfiguration", softApCfgClass).invoke(builder, softApConfig);
+                } catch (NoSuchMethodException ignored) {
+                    // Older API without inline softApConfig; setSoftApConfiguration already persisted it.
+                }
+            }
+            Object request = builderClass.getMethod("build").invoke(builder);
+            Object builtParcel = request.getClass().getMethod("getParcel").invoke(request);
+            if (parcelClass.isInstance(builtParcel)) {
+                return builtParcel;
+            }
+        } catch (Throwable ignored) {
+            // Fall back to direct TetheringRequestParcel construction below.
+        }
+
+        Object parcel = parcelClass.getConstructor().newInstance();
+        parcelClass.getField("tetheringType").setInt(parcel, TETHERING_WIFI);
+        parcelClass.getField("connectivityScope").setInt(parcel, CONNECTIVITY_SCOPE_GLOBAL);
+        parcelClass.getField("exemptFromEntitlementCheck").setBoolean(parcel, exemptFromEntitlementCheck);
+        parcelClass.getField("showProvisioningUi").setBoolean(parcel, false);
+        try {
+            parcelClass.getField("uid").setInt(parcel, -1);
         } catch (NoSuchFieldException ignored) {
             // Older Connectivity mainline builds without explicit parcel.uid field.
         }
-
-        try {
-            Field pkgField = parcelClass.getField("packageName");
-            pkgField.set(parcel, PACKAGE_SHELL);
-        } catch (NoSuchFieldException ignored) {
-            // Older Connectivity mainline builds without explicit parcel.packageName field.
-        }
-
         if (softApConfig != null) {
             try {
-                Field softApConfigField = parcelClass.getField("softApConfig");
-                softApConfigField.set(parcel, softApConfig);
+                parcelClass.getField("softApConfig").set(parcel, softApConfig);
             } catch (NoSuchFieldException ignored) {
                 // Config is already persisted via setSoftApConfiguration above.
             }
         }
+        return parcel;
+    }
+
+    private static int invokeStartTethering(
+            Object iTether,
+            Class<?> parcelClass,
+            Object softApConfig,
+            boolean exemptFromEntitlementCheck) throws Exception {
+        Object parcel = buildTetheringRequestParcel(parcelClass, softApConfig, exemptFromEntitlementCheck);
 
         Class<?> listenerClass = Class.forName("android.net.IIntResultListener");
         Method startMethod = iTether.getClass().getMethod("startTethering", parcelClass, String.class, String.class, listenerClass);
@@ -387,7 +443,7 @@ public class Main {
             case 2: return "TETHER_ERROR_SERVICE_UNAVAIL";
             case 3: return "TETHER_ERROR_UNSUPPORTED";
             case 4: return "TETHER_ERROR_UNAVAIL_IFACE";
-            case 5: return "TETHER_ERROR_MASTER_ERROR";
+            case 5: return "TETHER_ERROR_INTERNAL_ERROR";
             case 6: return "TETHER_ERROR_TETHER_IFACE_ERROR";
             case 7: return "TETHER_ERROR_UNTETHER_IFACE_ERROR";
             case 8: return "TETHER_ERROR_ENABLE_FORWARDING_ERROR";

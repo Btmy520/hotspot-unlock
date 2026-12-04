@@ -234,7 +234,9 @@ internal class TerminalLogBuffer(
                 """echo "--- SoftAp/Wifi (latest) ---"; """ +
                 """dumpsys wifi 2>/dev/null | grep -v "^Resource Name:" | grep -iE "SoftApManager|SoftApStateMachine|ActiveModeWarden|mCurrentSoftAp|11be|StartFailure|Failure|Error" | grep -viE "passphrase|password|preSharedKey" | tail -n 25 || true; """ +
                 """echo "--- Tethering (latest) ---"; """ +
-                """dumpsys tethering 2>/dev/null | grep -iE "SoftAp|Wifi|Tether|Error|Failed|Upstream" | grep -viE "passphrase|password|preSharedKey" | tail -n 15 || true"""
+                """dumpsys tethering 2>/dev/null | grep -iE "SoftAp|Wifi|Tether|Error|Failed|Upstream" | grep -viE "passphrase|password|preSharedKey" | tail -n 15 || true; """ +
+                """echo "--- Logcat (Tethering/SoftAp) ---"; """ +
+                """logcat -d -t 200 -s Tethering:I TetheringService:I WifiService:I SoftApManager:I WifiApConfigStore:I ActiveModeWarden:I 2>/dev/null | grep -viE "passphrase|password|preSharedKey" | tail -n 20 || true"""
 
         private val DIAG_6G_SHELL_SCRIPT: String =
             """echo "MODEL=${'$'}(getprop ro.product.model) HWC=${'$'}(getprop ro.boot.hwc) SDK=${'$'}(getprop ro.build.version.sdk) UID=${'$'}(id -u) SELINUX=${'$'}(getenforce 2>/dev/null)"; """ +
