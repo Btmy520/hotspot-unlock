@@ -113,6 +113,9 @@ class MultiBandHotspotHelperTest {
         for (cmd in listOf(cmd24_5_80, cmd24_5_160, cmd24_6, cmd5_6)) {
             assertFalse(cmd.contains("bridge=hu_br0"))
             assertFalse(cmd.contains("noscan=1"))
+            assertFalse(cmd.contains("OPPO Find X7 Ultra"))
+            assertTrue(cmd.contains("WiFi7-Hotspot"))
+            assertTrue(cmd.contains("/system/bin/hostapd_cli"))
             assertTrue(cmd.contains("mld_ap=0"))
             assertTrue(cmd.contains("ctrl_interface=/data/vendor/wifi/hostapd/hu_mb/a"))
             assertTrue(cmd.contains("ctrl_interface=/data/vendor/wifi/hostapd/hu_mb/b"))

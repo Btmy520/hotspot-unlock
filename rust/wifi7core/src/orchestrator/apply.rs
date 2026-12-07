@@ -7,7 +7,7 @@
 
 use crate::domain::{Band, ChannelPlanner, RadioProfile};
 use crate::exec::PrivilegeExecutor;
-use crate::orchestrator::bridge::{bridge_command, check_bridge_output};
+use crate::orchestrator::bridge::{bridge_command, parse_control_response};
 use crate::orchestrator::error::OrchestratorError;
 use crate::orchestrator::payload::{ApplyPayload, BridgeRequest};
 use crate::vendor::{DeviceInfo, detect_adapter};
@@ -129,11 +129,11 @@ impl ApplyRfProfileUseCase {
         // The bridge validates/builds the new configuration before stopping the old AP.
         // Avoid a separate stop here: an unsupported setter must not tear down service.
 
-        // 经由 Binder 桥接提交已校验的强类型 JSON 负载
+        // 经由 Binder 桥接提交已校验的强类型 JSON 负载并解析结构化响应
         let start_cmd = bridge_command(&self.bridge_path, &BridgeRequest::Apply(payload))?;
 
-        let out = executor.exec_checked(&start_cmd)?;
-        check_bridge_output(&out)?;
+        let out = executor.exec(&start_cmd)?;
+        let _control = parse_control_response("apply", &out)?;
 
         // 厂商后置补偿不得覆写用户的自动关闭策略。
         adapter.post_configure(executor)?;

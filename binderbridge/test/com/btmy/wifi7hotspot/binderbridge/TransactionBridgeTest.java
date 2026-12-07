@@ -282,7 +282,7 @@ public final class TransactionBridgeTest {
                     if (failReplaceAt == replaces) throw new IOException("PRIVATE directory fsync");
                 }
                 public void discard(byte[] expected) { check(Arrays.equals(record, expected), "guarded discard"); record = null; }
-                public void close() throws Exception { closes++; if (failClose) throw new IOException("PRIVATE close"); }
+                public void close() throws IOException { closes++; if (failClose) throw new IOException("PRIVATE close"); }
             };
         }
     }

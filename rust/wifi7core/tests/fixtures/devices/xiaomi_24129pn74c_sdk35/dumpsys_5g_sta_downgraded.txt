@@ -1,0 +1,8 @@
+mCurrentSoftApConfiguration:
+  ssid = "Xiaomi-15-Fixture"
+  SecurityType = 3
+  HiddenSsid = false
+  Ieee80211axEnabled = true
+  Ieee80211beEnabled = true
+mCurrentSoftApInfoMap {wlan2=SoftApInfo{bandwidth= 4, frequency= 5200,bssid=02:00:00:00:00:11, wifiStandard= 8, mApInstanceIdentifier= wlan2, mIdleShutdownTimeoutMillis= 600000, mVendorData= []}}
+mWifiInfo SSID: <redacted>, BSSID: 02:00:00:00:00:12, MAC: 02:00:00:00:00:13, Supplicant state: COMPLETED, RSSI: -52, Link speed: 144Mbps, Frequency: 2417MHz

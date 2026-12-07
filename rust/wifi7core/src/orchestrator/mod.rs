@@ -30,6 +30,7 @@ mod stop;
 mod verify;
 
 pub use apply::{ApplyRfProfileUseCase, ApplySummary, DEFAULT_BRIDGE_PATH};
+pub use bridge::{BridgeApiProbe, ControlResponse, parse_control_response, probe_bridge_api};
 pub use error::OrchestratorError;
 pub use payload::{ApplyPayload, BridgeRequest};
 pub use stop::StopHotspotUseCase;

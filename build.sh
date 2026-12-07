@@ -95,7 +95,7 @@ chmod 755 "$PROJECT_DIR/app/src/main/assets/wifi7core"
 
 echo "-> Compiling binderbridge.dex (--release 17)..."
 mkdir -p "$BUILD_DIR/binderbridge_classes" "$BUILD_DIR/binderbridge_out"
-"$JAVAC_BIN" --release 17 \
+"$JAVAC_BIN" --release 17 -Xlint:all -Werror \
   -cp "$ANDROID_JAR" \
   -d "$BUILD_DIR/binderbridge_classes" \
   "$PROJECT_DIR/binderbridge/src/com/btmy/wifi7hotspot/binderbridge/"*.java

@@ -14,6 +14,12 @@ STATE=$BASE/state
 LOG=$BASE/daemon-private.log
 HOSTAPD=/vendor/bin/hw/hostapd
 HOSTAPD_CLI=/vendor/bin/hostapd_cli
+for _hc in /vendor/bin/hostapd_cli /system/bin/hostapd_cli /vendor/bin/hw/hostapd_cli; do
+    if [ -x "$_hc" ]; then
+        HOSTAPD_CLI="$_hc"
+        break
+    fi
+done
 IW=/system/bin/iw
 WIFI7CORE=/data/local/tmp/wifi7core
 KERNEL_READ=$BASE/hu-mlo-kernel-read
@@ -155,6 +161,7 @@ do_start() {
     [ "$(id -u)" = 0 ] || fail start root_required direct_root_required
     [ -x "$KERNEL_READ" ] || fail start missing_reader reader_asset_missing
     [ -x "$WIFI7CORE" ] || fail start missing_core core_asset_missing
+    [ -x "$HOSTAPD_CLI" ] || fail start missing_hostapd_cli hostapd_cli_missing
     read_state && fail start already_running existing_state
     daemon_absent || fail start hostapd_running existing_daemon
     no_system_ap || fail start system_hotspot_active disable_system_hotspot

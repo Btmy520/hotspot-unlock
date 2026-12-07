@@ -1,5 +1,6 @@
 package com.btmy.wifi7hotspot.binderbridge;
 
+import java.io.IOException;
 import java.util.Arrays;
 
 /**
@@ -49,7 +50,7 @@ public final class CheckpointBackend implements CheckpointBridge.Backend {
         /** Discards the currently observed checkpoint record. 中文：删除当前已观测的检查点记录。 */
         void discard() throws Exception;
         /** Releases the exclusive lock and underlying file handle. 中文：释放独占锁与底层文件句柄。 */
-        @Override void close() throws Exception;
+        @Override void close() throws IOException;
     }
 
     private final Store store;

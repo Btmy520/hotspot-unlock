@@ -143,13 +143,17 @@ class TerminalLogBufferTest {
         assertFalse(diag5g.requiresRoot)
         assertTrue(diag5g.shellCommand.contains("ro.product.model"))
         assertTrue(diag5g.shellCommand.contains("dumpsys wifi"))
+        assertTrue(diag5g.shellCommand.contains("grep -v \"^Resource Name:\""))
         assertTrue(diag5g.shellCommand.contains("dumpsys tethering"))
+        assertTrue(diag5g.shellCommand.contains("logcat -d"))
         assertTrue(diag5g.shellCommand.contains("tail -n 25"))
         assertTrue(diag5g.displayLabel!!.contains("diag-5g"))
 
         val diag6g = TerminalLogBuffer.resolveTerminalCommand("DIAG-6G") as ResolvedTerminalCommand.Execute
         assertTrue(diag6g.requiresRoot)
         assertTrue(diag6g.shellCommand.contains("WCNSS_qcom_cfg.ini"))
+        assertTrue(diag6g.shellCommand.contains("kiwi|peach|cnss"))
+        assertTrue(diag6g.shellCommand.contains("hostapd_cli"))
         assertTrue(diag6g.shellCommand.contains("getenforce"))
         assertTrue(diag6g.shellCommand.contains("bdwlan*"))
         assertTrue(diag6g.shellCommand.contains("iw phy"))

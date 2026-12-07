@@ -281,7 +281,7 @@ public final class TransactionStorageTest {
                     }
                 }
                 @Override public CheckpointStorage.Lock tryLock() throws Exception { return handle.tryLock(); }
-                @Override public void close() throws Exception { handle.close(); }
+                @Override public void close() throws IOException { handle.close(); }
             };
         }
         @Override public void linkNew(String from, String to) throws Exception { base.linkNew(from, to); }

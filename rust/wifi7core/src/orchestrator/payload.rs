@@ -21,6 +21,9 @@ pub enum BridgeRequest {
     /// Stops the hotspot service and releases RF resources.
     /// 中文：停止热点服务并释放射频资源。
     Stop,
+    /// Probes available SoftAP/Tethering reflection methods and fields without mutating settings.
+    /// 中文：只读探测当前系统框架可用的 SoftAP/Tethering 反射方法与字段，不修改任何设置。
+    ProbeApi,
     /// Read the saved auto-shutdown flag without changing configuration.
     /// 中文：只读查询已保存的热点自动关闭开关，不修改配置。
     IdleTimeoutStatus,

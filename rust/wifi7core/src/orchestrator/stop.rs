@@ -3,7 +3,7 @@
 
 use crate::exec::PrivilegeExecutor;
 use crate::orchestrator::apply::DEFAULT_BRIDGE_PATH;
-use crate::orchestrator::bridge::{bridge_command, check_bridge_output};
+use crate::orchestrator::bridge::{bridge_command, parse_control_response};
 use crate::orchestrator::error::OrchestratorError;
 use crate::orchestrator::payload::BridgeRequest;
 
@@ -37,8 +37,8 @@ impl StopHotspotUseCase {
     /// 当执行特权命令抛出 IO 错误时返回 [`OrchestratorError`]。
     pub fn execute(&self, executor: &dyn PrivilegeExecutor) -> Result<(), OrchestratorError> {
         let cmd = bridge_command(&self.bridge_path, &BridgeRequest::Stop)?;
-        let out = executor.exec_checked(&cmd)?;
-        check_bridge_output(&out)?;
+        let out = executor.exec(&cmd)?;
+        let _control = parse_control_response("stop", &out)?;
         Ok(())
     }
 }

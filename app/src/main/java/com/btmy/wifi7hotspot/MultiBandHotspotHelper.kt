@@ -305,8 +305,14 @@ internal object MultiBandHotspotHelper {
      */
     fun buildStopSnippet(): String = """
         if [ -e /sys/class/net/$COMPANION_IFACE ] || [ -d "$SESSION_DIR" ] || [ -f "$ENV_FILE" ] || [ -e /sys/class/net/hu_br0 ]; then
-          /vendor/bin/hostapd_cli -p "$SESSION_DIR" -i global raw REMOVE $COMPANION_IFACE 2>/dev/null || true
-          /vendor/bin/hostapd_cli -p "$SESSION_DIR" -i global raw REMOVE $PRIMARY_IFACE 2>/dev/null || true
+          HAPD_CLI=""
+          for _hc in /vendor/bin/hostapd_cli /system/bin/hostapd_cli /vendor/bin/hw/hostapd_cli; do
+            if [ -x "${'$'}_hc" ]; then HAPD_CLI="${'$'}_hc"; break; fi
+          done
+          if [ -n "${'$'}HAPD_CLI" ]; then
+            "${'$'}HAPD_CLI" -p "$SESSION_DIR" -i global raw REMOVE $COMPANION_IFACE 2>/dev/null || true
+            "${'$'}HAPD_CLI" -p "$SESSION_DIR" -i global raw REMOVE $PRIMARY_IFACE 2>/dev/null || true
+          fi
           pkill -f hu6g_forwarding_daemon.sh 2>/dev/null || true
           pkill -f 'wifi7core dhcp-server' 2>/dev/null || true
           pkill -f 'udhcpd.*192.168.60.1' 2>/dev/null || true
@@ -500,7 +506,7 @@ internal object MultiBandHotspotHelper {
                     gsub(/&lt;/, "<", s); gsub(/&gt;/, ">", s); gsub(/&amp;/, "\\&", s)
                     return s
                   }
-                  BEGIN { ssid="OPPO Find X7 Ultra"; pass="88888888" }
+                  BEGIN { ssid="WiFi7-Hotspot"; pass="88888888" }
                   /WifiSsid/ && match(${'$'}0, />[^<]+</) {
                     v = unesc(substr(${'$'}0, RSTART+1, RLENGTH-2))
                     gsub(/["\r\n\\]/, "", v)
@@ -520,8 +526,8 @@ internal object MultiBandHotspotHelper {
                     printf "%s=%s\n", pkb, pass > pb
                   }
                 ' "${'$'}XML_FILE" 2>/dev/null || {
-                  printf 'ssid2="OPPO Find X7 Ultra"\n' >> "$CONF_A"
-                  printf 'ssid2="OPPO Find X7 Ultra"\n' >> "$CONF_B"
+                  printf 'ssid2="WiFi7-Hotspot"\n' >> "$CONF_A"
+                  printf 'ssid2="WiFi7-Hotspot"\n' >> "$CONF_B"
                   printf '%s=88888888\n' "${specA.passKey}" > "$RT_DIR/.pa"
                   printf '%s=88888888\n' "${specB.passKey}" > "$RT_DIR/.pb"
                 }
@@ -641,6 +647,14 @@ internal object MultiBandHotspotHelper {
             restorecon -R "$SESSION_DIR" 2>/dev/null || true
 
             echo "[*] Starting ${mode.displayLabel} dual-band hostapd (${draft.band.displayName} ch $primaryCh/${draft.bandwidthMhz}M + ${companionBand.displayName} ch $companionCh/${companionWidth}M)... | 正在启动 ${mode.displayLabel} 双频并发热点（${draft.band.displayName} 信道 $primaryCh/${draft.bandwidthMhz}M + ${companionBand.displayName} 信道 $companionCh/${companionWidth}M）..."
+            HAPD_CLI=""
+            for _hc in /vendor/bin/hostapd_cli /system/bin/hostapd_cli /vendor/bin/hw/hostapd_cli; do
+              if [ -x "${'$'}_hc" ]; then HAPD_CLI="${'$'}_hc"; break; fi
+            done
+            if [ -z "${'$'}HAPD_CLI" ]; then
+              echo "[!] Vendor ROM does not include hostapd_cli required for dual-band global control. | 当前系统固件缺少双频全局控制所需的 hostapd_cli 组件。"
+              exit 1
+            fi
             rm -f "$SESSION_DIR/global" "$RT_DIR/hostapd.log"
             setsid /vendor/bin/hw/hostapd -dd -g "$SESSION_DIR/global" > "$RT_DIR/hostapd.log" 2>&1 < /dev/null &
 
@@ -648,7 +662,7 @@ internal object MultiBandHotspotHelper {
             HAPD_PID=""
             for _g in ${'$'}(seq 1 40); do
               HAPD_PID=${'$'}(pidof hostapd 2>/dev/null | awk '{print ${'$'}1}')
-              if [ -S "$SESSION_DIR/global" ] && [ "${'$'}(/vendor/bin/hostapd_cli -p "$SESSION_DIR" -i global ping 2>/dev/null)" = "PONG" ]; then
+              if [ -S "$SESSION_DIR/global" ] && [ "${'$'}("${'$'}HAPD_CLI" -p "$SESSION_DIR" -i global ping 2>/dev/null)" = "PONG" ]; then
                 G_OK=1; break
               fi
               sleep 0.2
@@ -660,7 +674,7 @@ internal object MultiBandHotspotHelper {
 
             recreate_ap_netdev() {
               _rif=${'$'}1
-              /vendor/bin/hostapd_cli -p "$SESSION_DIR" -i global raw REMOVE "${'$'}_rif" >/dev/null 2>&1 || true
+              "${'$'}HAPD_CLI" -p "$SESSION_DIR" -i global raw REMOVE "${'$'}_rif" >/dev/null 2>&1 || true
               ip link set "${'$'}_rif" down 2>/dev/null || true
               iw dev "${'$'}_rif" del 2>/dev/null || true
               sleep 0.2
@@ -669,16 +683,16 @@ internal object MultiBandHotspotHelper {
 
             try_add_enable() {
               _if=${'$'}1; _conf=${'$'}2; _ctrl=${'$'}3; _ticks=${'$'}4; _label=${'$'}5
-              _add=${'$'}(/vendor/bin/hostapd_cli -p "$SESSION_DIR" -i global raw ADD "${'$'}_if" "config=${'$'}_conf" 2>&1 || true)
+              _add=${'$'}("${'$'}HAPD_CLI" -p "$SESSION_DIR" -i global raw ADD "${'$'}_if" "config=${'$'}_conf" 2>&1 || true)
               if [ "${'$'}_add" != "OK" ]; then
                 LAST_MB_ERR="ADD=${'$'}_add"
                 return 1
               fi
               sleep 0.2
-              _en=${'$'}(/vendor/bin/hostapd_cli -p "${'$'}_ctrl" -i "${'$'}_if" enable 2>&1 || true)
+              _en=${'$'}("${'$'}HAPD_CLI" -p "${'$'}_ctrl" -i "${'$'}_if" enable 2>&1 || true)
               _dfs_noted=0
               for _t in ${'$'}(seq 1 "${'$'}_ticks"); do
-                _st=${'$'}(/vendor/bin/hostapd_cli -p "${'$'}_ctrl" -i "${'$'}_if" status 2>/dev/null | awk -F= '${'$'}1=="state"{print ${'$'}2; exit}')
+                _st=${'$'}("${'$'}HAPD_CLI" -p "${'$'}_ctrl" -i "${'$'}_if" status 2>/dev/null | awk -F= '${'$'}1=="state"{print ${'$'}2; exit}')
                 if [ "${'$'}_st" = "ENABLED" ]; then return 0; fi
                 if [ "${'$'}_st" = "DFS" ] && [ "${'$'}_dfs_noted" -eq 0 ]; then
                   echo "[*] ${'$'}_label is running DFS radar check (~60s)... | ${'$'}_label 正在进行 DFS 雷达信道检测（约 60 秒）..."
