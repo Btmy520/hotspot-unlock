@@ -77,12 +77,14 @@ import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import android.net.Uri
 import com.btmy.wifi7hotspot.AppLanguage
 import com.btmy.wifi7hotspot.LanguageSettings
 import com.btmy.wifi7hotspot.PrivilegeState
 import com.btmy.wifi7hotspot.R
 import com.btmy.wifi7hotspot.RadioConfig
 import com.btmy.wifi7hotspot.RegulatoryDomainState
+import com.btmy.wifi7hotspot.TerminalExportFormat
 import com.btmy.wifi7hotspot.TerminalLogEntry
 import com.btmy.wifi7hotspot.ui.components.ChannelSelector
 import com.btmy.wifi7hotspot.ui.components.ConnectedOptionGroup
@@ -213,6 +215,8 @@ fun HomeScreen(
     onRunTerminalCommand: (String) -> Unit = {},
     onRefreshTerminalStatus: () -> Unit = {},
     onCopyTerminalLogs: () -> Unit = {},
+    onExportTerminalLogs: (TerminalExportFormat) -> Unit = {},
+    onExportTerminalLogsToUri: (Uri, String) -> Unit = { _, _ -> },
     onClearTerminalLogs: () -> Unit = {},
 ) {
     val deviceHeader = rememberDeviceHeader()
@@ -250,6 +254,8 @@ fun HomeScreen(
                     onRunCommand = onRunTerminalCommand,
                     onRefreshStatus = onRefreshTerminalStatus,
                     onCopyLogs = onCopyTerminalLogs,
+                    onExportLogs = onExportTerminalLogs,
+                    onExportLogsToUri = onExportTerminalLogsToUri,
                     onClearLogs = onClearTerminalLogs,
                 )
             }
@@ -269,6 +275,8 @@ fun HomeScreen(
                     onRunCommand = onRunTerminalCommand,
                     onRefreshStatus = onRefreshTerminalStatus,
                     onCopyLogs = onCopyTerminalLogs,
+                    onExportLogs = onExportTerminalLogs,
+                    onExportLogsToUri = onExportTerminalLogsToUri,
                     onClearLogs = onClearTerminalLogs,
                 )
             }

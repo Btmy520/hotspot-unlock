@@ -1,6 +1,10 @@
 package com.btmy.wifi7hotspot.ui.components
 
 import android.content.res.Configuration
+import android.net.Uri
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -30,12 +34,14 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.btmy.wifi7hotspot.R
+import com.btmy.wifi7hotspot.TerminalExportFormat
 import com.btmy.wifi7hotspot.TerminalLogBuffer
 import com.btmy.wifi7hotspot.TerminalLogEntry
 import com.btmy.wifi7hotspot.TerminalLogLevel
@@ -89,6 +96,7 @@ import com.btmy.wifi7hotspot.ui.theme.tabularNumbers
 
 private const val LargeFontCapsuleThreshold = 1.5f
 private val CompactDockMinWidth = 260.dp
+private val FiveActionSingleRowMinWidth = 460.dp
 
 private data class CapsuleActionSpec(
     val label: String,
@@ -134,11 +142,35 @@ fun TerminalConsoleCard(
     onRunCommand: (String) -> Unit = {},
     onRefreshStatus: () -> Unit = {},
     onCopyLogs: () -> Unit = {},
+    onExportLogs: (TerminalExportFormat) -> Unit = {},
+    onExportLogsToUri: (Uri, String) -> Unit = { _, _ -> },
     onClearLogs: () -> Unit = {},
 ) {
     var inlineExpanded by rememberSaveable { mutableStateOf(true) }
     var showFullDialog by rememberSaveable { mutableStateOf(false) }
+    var showExportDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingSafFileName by rememberSaveable { mutableStateOf("") }
     var commandDraft by rememberSaveable { mutableStateOf("") }
+    val launchSafExport: (() -> Unit)? = if (LocalActivityResultRegistryOwner.current != null) {
+        val createDocumentLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.CreateDocument("text/plain"),
+        ) { uri ->
+            if (uri != null) {
+                val fallback = pendingSafFileName.ifBlank {
+                    TerminalLogBuffer.buildExportFileName(TerminalExportFormat.TXT)
+                }
+                onExportLogsToUri(uri, fallback)
+            }
+        }
+        val launchAction: () -> Unit = {
+            val suggested = TerminalLogBuffer.buildExportFileName(TerminalExportFormat.TXT)
+            pendingSafFileName = suggested
+            createDocumentLauncher.launch(suggested)
+        }
+        launchAction
+    } else {
+        null
+    }
     val reducedMotion = AppTheme.reducedMotion
     val scheme = MaterialTheme.colorScheme
     val statusColors = AppTheme.statusColors
@@ -312,6 +344,7 @@ fun TerminalConsoleCard(
                         reducedMotion = reducedMotion,
                         onRefreshStatus = onRefreshStatus,
                         onExpand = { showFullDialog = true },
+                        onExportLogs = { showExportDialog = true },
                         onCopyLogs = onCopyLogs,
                         onClearLogs = onClearLogs,
                     )
@@ -335,9 +368,27 @@ fun TerminalConsoleCard(
             reducedMotion = reducedMotion,
             refreshEnabled = refreshEnabled,
             onRefreshStatus = onRefreshStatus,
+            onExportLogs = { showExportDialog = true },
             onCopyLogs = onCopyLogs,
             onClearLogs = onClearLogs,
             onDismiss = { showFullDialog = false },
+        )
+    }
+
+    if (showExportDialog) {
+        TerminalExportDialog(
+            lineCount = logs.size,
+            onExportDirect = { format ->
+                showExportDialog = false
+                onExportLogs(format)
+            },
+            onExportCustomLocation = launchSafExport?.let { launcher ->
+                {
+                    showExportDialog = false
+                    launcher()
+                }
+            },
+            onDismiss = { showExportDialog = false },
         )
     }
 }
@@ -651,10 +702,11 @@ private fun TerminalCapsuleActionBar(
     reducedMotion: Boolean,
     onRefreshStatus: () -> Unit,
     onExpand: () -> Unit,
+    onExportLogs: () -> Unit,
     onCopyLogs: () -> Unit,
     onClearLogs: () -> Unit,
 ) {
-    val actions = buildList {
+    val utilityActions = buildList {
         add(
             CapsuleActionSpec(
                 label = stringResource(R.string.btn_clear_log),
@@ -681,16 +733,24 @@ private fun TerminalCapsuleActionBar(
                 ),
             )
         }
-        add(
-            CapsuleActionSpec(
-                label = stringResource(R.string.ui_console_copy),
-                icon = CopyConsoleIcon,
-                enabled = hasLogs,
-                emphasized = true,
-                onClick = onCopyLogs,
-            ),
-        )
     }
+    val outputActions = listOf(
+        CapsuleActionSpec(
+            label = stringResource(R.string.ui_console_export),
+            icon = ExportConsoleIcon,
+            enabled = hasLogs,
+            emphasized = true,
+            onClick = onExportLogs,
+        ),
+        CapsuleActionSpec(
+            label = stringResource(R.string.ui_console_copy),
+            icon = CopyConsoleIcon,
+            enabled = hasLogs,
+            emphasized = false,
+            onClick = onCopyLogs,
+        ),
+    )
+    val actions = utilityActions + outputActions
 
     val largeFont = LocalDensity.current.fontScale >= LargeFontCapsuleThreshold
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -713,6 +773,50 @@ private fun TerminalCapsuleActionBar(
                                 modifier = Modifier.weight(1f),
                             )
                         }
+                    }
+                }
+            }
+        } else if (actions.size >= 5 && maxWidth < FiveActionSingleRowMinWidth) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = AppPillShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    shadowElevation = 0.dp,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        utilityActions.forEach { action ->
+                            TerminalCapsulePillButton(
+                                spec = action,
+                                reducedMotion = reducedMotion,
+                                compact = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    outputActions.forEach { action ->
+                        TerminalCapsulePillButton(
+                            spec = action,
+                            reducedMotion = reducedMotion,
+                            compact = false,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }
@@ -831,6 +935,7 @@ private fun TerminalConsoleDialog(
     reducedMotion: Boolean,
     refreshEnabled: Boolean,
     onRefreshStatus: () -> Unit,
+    onExportLogs: () -> Unit,
     onCopyLogs: () -> Unit,
     onClearLogs: () -> Unit,
     onDismiss: () -> Unit,
@@ -945,8 +1050,125 @@ private fun TerminalConsoleDialog(
                     reducedMotion = reducedMotion,
                     onRefreshStatus = onRefreshStatus,
                     onExpand = {},
+                    onExportLogs = onExportLogs,
                     onCopyLogs = onCopyLogs,
                     onClearLogs = onClearLogs,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TerminalExportDialog(
+    lineCount: Int,
+    onExportDirect: (TerminalExportFormat) -> Unit,
+    onExportCustomLocation: (() -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = BrandShapes.hero,
+        containerColor = scheme.surfaceContainerHigh,
+        title = {
+            Text(
+                text = stringResource(R.string.ui_console_export_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.ui_console_export_summary, lineCount),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                )
+                TerminalExportOptionRow(
+                    title = stringResource(R.string.ui_console_export_log),
+                    subtitle = stringResource(R.string.ui_console_export_log_hint),
+                    containerColor = scheme.primaryContainer,
+                    contentColor = scheme.onPrimaryContainer,
+                    onClick = { onExportDirect(TerminalExportFormat.LOG) },
+                )
+                TerminalExportOptionRow(
+                    title = stringResource(R.string.ui_console_export_txt),
+                    subtitle = stringResource(R.string.ui_console_export_txt_hint),
+                    containerColor = scheme.secondaryContainer,
+                    contentColor = scheme.onSecondaryContainer,
+                    onClick = { onExportDirect(TerminalExportFormat.TXT) },
+                )
+                if (onExportCustomLocation != null) {
+                    TerminalExportOptionRow(
+                        title = stringResource(R.string.ui_console_export_picker),
+                        subtitle = stringResource(R.string.ui_console_export_picker_hint),
+                        containerColor = scheme.surfaceContainerHighest,
+                        contentColor = scheme.onSurface,
+                        onClick = onExportCustomLocation,
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.ui_console_export_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun TerminalExportOptionRow(
+    title: String,
+    subtitle: String,
+    containerColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = BrandShapes.card,
+        color = containerColor,
+        contentColor = contentColor,
+        shadowElevation = 0.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = AppSpacing.minimumTouchTarget),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = ExportConsoleIcon,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentColor.copy(alpha = 0.78f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -1123,6 +1345,27 @@ private val ExpandConsoleIcon: ImageVector by lazy {
             moveTo(20f, 4f); lineTo(13.5f, 10.5f)
             moveTo(9f, 20f); lineTo(4f, 20f); lineTo(4f, 15f)
             moveTo(4f, 20f); lineTo(10.5f, 13.5f)
+        }
+    }.build()
+}
+
+private val ExportConsoleIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "ConsoleExport",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(12f, 4f); lineTo(12f, 15f)
+            moveTo(7.5f, 10.5f); lineTo(12f, 15f); lineTo(16.5f, 10.5f)
+            moveTo(5f, 16f); lineTo(5f, 19f); lineTo(19f, 19f); lineTo(19f, 16f)
         }
     }.build()
 }

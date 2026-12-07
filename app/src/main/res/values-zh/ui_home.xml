@@ -155,4 +155,16 @@
     <string name="ui_console_diag_6g">6G 适配探测</string>
     <string name="ui_console_diag_ini">INI 参数读取</string>
     <string name="ui_console_need_root">[!] 该适配探测命令需要已验证的 Root（UID 0）权限</string>
+    <string name="ui_console_export">导出</string>
+    <string name="ui_console_export_title">导出终端日志</string>
+    <string name="ui_console_export_summary">敏感凭据已自动脱敏（共 %1$d 行），可直接保存到 Download/HotspotUnlock 目录或通过系统选择器另存为。</string>
+    <string name="ui_console_export_log">保存为 .log 文件</string>
+    <string name="ui_console_export_log_hint">直接保存至 Download/HotspotUnlock/*.log</string>
+    <string name="ui_console_export_txt">保存为 .txt 文件</string>
+    <string name="ui_console_export_txt_hint">直接保存至 Download/HotspotUnlock/*.txt</string>
+    <string name="ui_console_export_picker">另存为（选择目录…）</string>
+    <string name="ui_console_export_picker_hint">通过系统文件选择器保存到任意目录</string>
+    <string name="ui_console_export_cancel">取消</string>
+    <string name="ui_console_exported">已导出脱敏日志：%1$s</string>
+    <string name="ui_console_export_failed">导出终端日志失败：%1$s</string>
 </resources>

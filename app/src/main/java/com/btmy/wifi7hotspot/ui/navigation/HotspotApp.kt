@@ -1,6 +1,7 @@
 package com.btmy.wifi7hotspot.ui.navigation
 
 import android.content.res.Configuration
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandHorizontally
@@ -83,6 +84,8 @@ import com.btmy.wifi7hotspot.PrivilegeState
 import com.btmy.wifi7hotspot.R
 import com.btmy.wifi7hotspot.RadioConfig
 import com.btmy.wifi7hotspot.RegulatoryDomainState
+import com.btmy.wifi7hotspot.TerminalExportFormat
+import com.btmy.wifi7hotspot.TerminalLogBuffer
 import com.btmy.wifi7hotspot.TerminalLogEntry
 import com.btmy.wifi7hotspot.TerminalLogLevel
 import com.btmy.wifi7hotspot.ui.components.flatCardElevation
@@ -161,6 +164,8 @@ data class HotspotLiveBindings(
     val onConsumeSnackbar: () -> Unit,
     val onClearTerminalLogs: () -> Unit = {},
     val onCopyTerminalLogs: () -> Unit = {},
+    val onExportTerminalLogs: (TerminalExportFormat) -> Unit = {},
+    val onExportTerminalLogsToUri: (Uri, String) -> Unit = { _, _ -> },
     val onRefreshTerminalStatus: () -> Unit = {},
     val onRunTerminalCommand: (String) -> Unit = {},
 )
@@ -240,6 +245,7 @@ fun HotspotApp(
     val coroutineScope = rememberCoroutineScope()
     val savedOnlyNotice = stringResource(R.string.ui_config_saved_only_notice)
     val consoleCopiedNotice = stringResource(R.string.ui_console_copied)
+    val consoleExportedTemplate = stringResource(R.string.ui_console_exported, "%s")
     val previewConsoleCleared = stringResource(R.string.console_cleared).trim()
     val previewSampleLine1 = stringResource(R.string.ui_console_preview_sample_1)
     val previewSampleLine2 = stringResource(R.string.ui_console_preview_sample_2)
@@ -602,6 +608,26 @@ fun HotspotApp(
                                     liveBindings.onCopyTerminalLogs()
                                 } else {
                                     coroutineScope.launch { snackbarHostState.showSnackbar(consoleCopiedNotice) }
+                                }
+                            },
+                            onExportTerminalLogs = { format ->
+                                if (liveBindings != null) {
+                                    liveBindings.onExportTerminalLogs(format)
+                                } else {
+                                    val previewName = TerminalLogBuffer.buildExportFileName(format)
+                                    val notice = consoleExportedTemplate.replace(
+                                        "%s",
+                                        "Download/${TerminalLogBuffer.EXPORT_SUBDIR}/$previewName",
+                                    )
+                                    coroutineScope.launch { snackbarHostState.showSnackbar(notice) }
+                                }
+                            },
+                            onExportTerminalLogsToUri = { uri, fallbackName ->
+                                if (liveBindings != null) {
+                                    liveBindings.onExportTerminalLogsToUri(uri, fallbackName)
+                                } else {
+                                    val notice = consoleExportedTemplate.replace("%s", fallbackName)
+                                    coroutineScope.launch { snackbarHostState.showSnackbar(notice) }
                                 }
                             },
                             onClearTerminalLogs = {

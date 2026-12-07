@@ -92,6 +92,32 @@ class TerminalLogBufferTest {
         assertEquals("[10:00:00] password=[REDACTED]", exported)
     }
 
+    @Test fun buildsSanitizedExportFileNamesAndDocuments() {
+        val logName = TerminalLogBuffer.buildExportFileName(TerminalExportFormat.LOG, 0L)
+        val txtName = TerminalLogBuffer.buildExportFileName(TerminalExportFormat.TXT, 0L)
+        assertTrue(logName.startsWith("hotspot-console-") && logName.endsWith(".log"))
+        assertTrue(txtName.startsWith("hotspot-console-") && txtName.endsWith(".txt"))
+        assertEquals("application/octet-stream", TerminalExportFormat.LOG.mimeType)
+        assertEquals("text/plain", TerminalExportFormat.TXT.mimeType)
+
+        val doc = TerminalLogBuffer.buildExportDocument(
+            entries = listOf(
+                TerminalLogEntry(1L, "08:00:00", TerminalLogLevel.COMMAND, "$ wifi7core probe-6g"),
+                TerminalLogEntry(2L, "08:00:01", TerminalLogLevel.INFO, "sae_password=SuperSecret999"),
+            ),
+            deviceModel = "PHY120",
+            sdkInt = 35,
+            exportedAt = "2026-12-08 08:00:05",
+        )
+        assertTrue(doc.contains("# Exported: 2026-12-08 08:00:05"))
+        assertTrue(doc.contains("# Device: PHY120 (API 35)"))
+        assertTrue(doc.contains("# Lines: 2"))
+        assertTrue(doc.contains("[08:00:00] $ wifi7core probe-6g"))
+        assertTrue(doc.contains("[08:00:01] sae_password=[REDACTED]"))
+        assertFalse(doc.contains("SuperSecret999"))
+        assertTrue(doc.endsWith("\n"))
+    }
+
     @Test fun clearResetsEntriesAndOptionallySeedsReadyNotice() {
         val buffer = TerminalLogBuffer(clock = { "11:22:33" })
         buffer.append("first line")

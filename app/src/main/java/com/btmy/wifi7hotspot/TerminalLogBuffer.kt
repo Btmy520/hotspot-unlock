@@ -19,6 +19,20 @@ enum class TerminalLogLevel {
 }
 
 /**
+ * Supported file formats for exporting sanitized Real-time Kernel Console transcripts.
+ * Uses `application/octet-stream` for `.log` so Android `MediaProvider` does not append `.txt`.
+ * 中文：实时内核控制台脱敏日志支持的导出文件格式（`.log` 使用 `application/octet-stream` 防止系统自动追加 `.txt` 后缀）。
+ */
+@Immutable
+enum class TerminalExportFormat(
+    val extension: String,
+    val mimeType: String,
+) {
+    LOG(extension = "log", mimeType = "application/octet-stream"),
+    TXT(extension = "txt", mimeType = "text/plain"),
+}
+
+/**
  * Immutable entry stored inside [TerminalLogBuffer] and displayed by `TerminalConsoleCard`.
  * 中文：存储在 [TerminalLogBuffer] 中并供终端日志组件渲染的不可变单行日志记录。
  */
@@ -109,7 +123,8 @@ internal class TerminalLogBuffer(
     fun snapshot(): List<TerminalLogEntry> = entries.toList()
 
     companion object {
-        internal const val DEFAULT_MAX_ENTRIES: Int = 400
+        internal const val DEFAULT_MAX_ENTRIES: Int = 1000
+        internal const val EXPORT_SUBDIR: String = "HotspotUnlock"
         private const val MAX_LINE_LENGTH: Int = 512
         private const val REDACTED_TOKEN: String = "[REDACTED]"
 
@@ -215,8 +230,53 @@ internal class TerminalLogBuffer(
                 if (entry.timestamp.isNotEmpty()) "[${entry.timestamp}] $safeMessage" else safeMessage
             }
 
+        /**
+         * Builds a deterministic, filesystem-safe ASCII export file name (`hotspot-console-YYYYMMDD-HHmmss.ext`).
+         * 中文：生成跨区域安全的 ASCII 导出文件名（`hotspot-console-YYYYMMDD-HHmmss.log/.txt`）。
+         */
+        fun buildExportFileName(
+            format: TerminalExportFormat,
+            timestampMs: Long = System.currentTimeMillis(),
+        ): String {
+            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date(timestampMs))
+            return "hotspot-console-$stamp.${format.extension}"
+        }
+
+        /**
+         * Renders a complete UTF-8 `.log`/`.txt` export document with metadata header and `[S8]`-redacted lines.
+         * 中文：生成包含设备与时间戳摘要头的完整 UTF-8 `.log`/`.txt` 导出文本，并对每行强制执行 `[S8]` 凭据防漏脱敏。
+         */
+        fun buildExportDocument(
+            entries: List<TerminalLogEntry>,
+            deviceModel: String = "",
+            sdkInt: Int = 0,
+            exportedAt: String = defaultExportHeaderTimestamp(),
+        ): String {
+            val body = exportPlainText(entries)
+            val sb = StringBuilder(body.length + 256)
+            sb.append("# Hotspot Unlock Console Export\n")
+            sb.append("# Exported: ").append(exportedAt).append('\n')
+            val cleanModel = deviceModel.replace('\r', ' ').replace('\n', ' ').trim()
+            if (cleanModel.isNotEmpty() || sdkInt > 0) {
+                sb.append("# Device: ")
+                if (cleanModel.isNotEmpty()) sb.append(cleanModel) else sb.append("unknown")
+                if (sdkInt > 0) sb.append(" (API ").append(sdkInt).append(')')
+                sb.append('\n')
+            }
+            sb.append("# Lines: ").append(entries.size).append('\n')
+            sb.append("# Security: Credentials automatically redacted [S8]\n")
+            sb.append("------------------------------------------------------------\n")
+            if (body.isNotEmpty()) {
+                sb.append(body).append('\n')
+            }
+            return sb.toString()
+        }
+
         private fun defaultTerminalTimestamp(): String =
             SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date())
+
+        private fun defaultExportHeaderTimestamp(): String =
+            SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(Date())
 
         /** Built-in read-only 5 GHz / cross-OEM diagnostic shortcut (Shizuku & Root). 中文：内置 5 GHz 跨机型只读排障快捷指令（Shizuku 与 Root 均可用）。 */
         internal const val CMD_DIAG_5G: String = "diag-5g"

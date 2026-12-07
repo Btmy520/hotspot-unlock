@@ -3,12 +3,21 @@ package com.btmy.wifi7hotspot
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.MediaStore
+import android.provider.OpenableColumns
+import java.io.File
+import java.io.IOException
+import java.nio.charset.StandardCharsets
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -573,6 +582,154 @@ internal class HotspotBackendController(private val activity: Activity) {
     }
 
     /**
+     * Asynchronously exports `[S8]`-redacted terminal logs as `.log` or `.txt` into
+     * `Download/HotspotUnlock/` via Android `MediaStore.Downloads` (no storage permission required),
+     * falling back to app-private external Documents if `MediaStore` is unavailable.
+     * 中文：异步将 `[S8]` 脱敏后的终端日志导出为 `.log` 或 `.txt` 文件至 `Download/HotspotUnlock/`（免存储权限），
+     * 若 `MediaStore` 不可用则自动回退到应用专属 Documents 目录。
+     */
+    fun exportTerminalLogs(format: TerminalExportFormat) {
+        if (activity.isDestroyed) return
+        val snapshot = terminalLogs
+        if (snapshot.isEmpty()) {
+            postFeedback(activity.getString(R.string.ui_console_empty))
+            return
+        }
+        val fileName = TerminalLogBuffer.buildExportFileName(format)
+        val payload = TerminalLogBuffer.buildExportDocument(
+            entries = snapshot,
+            deviceModel = Build.MODEL.orEmpty(),
+            sdkInt = Build.VERSION.SDK_INT,
+        ).toByteArray(StandardCharsets.UTF_8)
+        val appContext = activity.applicationContext
+
+        Thread({
+            try {
+                val savedLabel = writeExportToDownloads(appContext, fileName, format.mimeType, payload)
+                pollHandler.post {
+                    if (activity.isDestroyed) return@post
+                    val msg = activity.getString(R.string.ui_console_exported, savedLabel)
+                    appendTerminalLog("[OK] $msg", TerminalLogLevel.SUCCESS)
+                    postFeedback(msg)
+                }
+            } catch (e: IOException) {
+                reportExportFailure(e.message)
+            } catch (e: SecurityException) {
+                reportExportFailure(e.message)
+            } catch (e: RuntimeException) {
+                reportExportFailure(e.message)
+            }
+        }, "terminal-log-export").apply { isDaemon = true }.start()
+    }
+
+    /**
+     * Asynchronously writes `[S8]`-redacted terminal logs to a user-selected Storage Access Framework [uri].
+     * 中文：异步将 `[S8]` 脱敏后的终端日志写入用户通过系统文件选择器选定的 SAF 文档 [uri]。
+     */
+    fun exportTerminalLogsToUri(uri: Uri, fallbackName: String) {
+        if (activity.isDestroyed) return
+        val snapshot = terminalLogs
+        if (snapshot.isEmpty()) {
+            postFeedback(activity.getString(R.string.ui_console_empty))
+            return
+        }
+        val payload = TerminalLogBuffer.buildExportDocument(
+            entries = snapshot,
+            deviceModel = Build.MODEL.orEmpty(),
+            sdkInt = Build.VERSION.SDK_INT,
+        ).toByteArray(StandardCharsets.UTF_8)
+        val appContext = activity.applicationContext
+
+        Thread({
+            try {
+                val resolver = appContext.contentResolver
+                val stream = resolver.openOutputStream(uri, "wt")
+                    ?: resolver.openOutputStream(uri, "w")
+                    ?: throw IOException("Unable to open output stream")
+                stream.use { out ->
+                    out.write(payload)
+                    out.flush()
+                }
+                val resolvedName = queryDisplayName(appContext, uri) ?: fallbackName
+                pollHandler.post {
+                    if (activity.isDestroyed) return@post
+                    val msg = activity.getString(R.string.ui_console_exported, resolvedName)
+                    appendTerminalLog("[OK] $msg", TerminalLogLevel.SUCCESS)
+                    postFeedback(msg)
+                }
+            } catch (e: IOException) {
+                reportExportFailure(e.message)
+            } catch (e: SecurityException) {
+                reportExportFailure(e.message)
+            } catch (e: RuntimeException) {
+                reportExportFailure(e.message)
+            }
+        }, "terminal-log-export-saf").apply { isDaemon = true }.start()
+    }
+
+    private fun reportExportFailure(detail: String?) {
+        pollHandler.post {
+            if (activity.isDestroyed) return@post
+            val reason = detail?.takeIf { it.isNotBlank() } ?: "I/O error"
+            val msg = activity.getString(R.string.ui_console_export_failed, reason)
+            appendTerminalLog("[!] $msg", TerminalLogLevel.ERROR)
+            postFeedback(msg)
+        }
+    }
+
+    private fun writeExportToDownloads(
+        context: Context,
+        fileName: String,
+        mimeType: String,
+        payload: ByteArray,
+    ): String {
+        val resolver = context.contentResolver
+        val relativeDir = "${Environment.DIRECTORY_DOWNLOADS}/${TerminalLogBuffer.EXPORT_SUBDIR}"
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relativeDir)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        if (uri != null) {
+            try {
+                val stream = resolver.openOutputStream(uri, "w")
+                    ?: throw IOException("Unable to open MediaStore output stream")
+                stream.use { out ->
+                    out.write(payload)
+                    out.flush()
+                }
+                val publish = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                resolver.update(uri, publish, null, null)
+                val actualName = queryDisplayName(context, uri) ?: fileName
+                return "$relativeDir/$actualName"
+            } catch (e: IOException) {
+                resolver.delete(uri, null, null)
+                throw e
+            } catch (e: RuntimeException) {
+                resolver.delete(uri, null, null)
+                throw e
+            }
+        }
+        val fallbackDir = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: context.filesDir
+        fallbackDir.mkdirs()
+        val file = File(fallbackDir, fileName)
+        file.writeBytes(payload)
+        return file.absolutePath
+    }
+
+    private fun queryDisplayName(context: Context, uri: Uri): String? =
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) cursor.getString(idx)?.takeIf { it.isNotBlank() } else null
+            } else {
+                null
+            }
+        }
+
+    /**
      * Triggers an explicit status probe (or privilege refresh) whose command and readback are logged
      * directly to the Real-time Kernel Console.
      * 中文：手动触发一次实时状态探测（或权限刷新），并将执行指令与实测回显输出到终端控制台。
@@ -927,6 +1084,8 @@ internal class HotspotBackendController(private val activity: Activity) {
             onConsumeSnackbar = ::consumeSnackbar,
             onClearTerminalLogs = ::clearTerminalLogs,
             onCopyTerminalLogs = ::copyTerminalLogs,
+            onExportTerminalLogs = ::exportTerminalLogs,
+            onExportTerminalLogsToUri = ::exportTerminalLogsToUri,
             onRefreshTerminalStatus = ::refreshStatusWithLog,
             onRunTerminalCommand = ::runTerminalCommand,
         )

@@ -155,4 +155,16 @@
     <string name="ui_console_diag_6g">6G Adapt Probe</string>
     <string name="ui_console_diag_ini">INI Probe</string>
     <string name="ui_console_need_root">[!] This diagnostic probe requires verified Root (UID 0) permission</string>
+    <string name="ui_console_export">Export</string>
+    <string name="ui_console_export_title">Export terminal log</string>
+    <string name="ui_console_export_summary">Credentials are automatically redacted (%1$d lines). Save directly to Download/HotspotUnlock or pick a custom folder.</string>
+    <string name="ui_console_export_log">Save as .log</string>
+    <string name="ui_console_export_log_hint">Direct save to Download/HotspotUnlock/*.log</string>
+    <string name="ui_console_export_txt">Save as .txt</string>
+    <string name="ui_console_export_txt_hint">Direct save to Download/HotspotUnlock/*.txt</string>
+    <string name="ui_console_export_picker">Save as (choose folder…)</string>
+    <string name="ui_console_export_picker_hint">Choose any folder via system file picker</string>
+    <string name="ui_console_export_cancel">Cancel</string>
+    <string name="ui_console_exported">Exported sanitized log to %1$s</string>
+    <string name="ui_console_export_failed">Failed to export terminal log: %1$s</string>
 </resources>
