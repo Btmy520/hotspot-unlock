@@ -13,7 +13,9 @@ use std::sync::Mutex;
 
 use wifi7core::domain::{Band, Bandwidth, ChannelPlanner, RadioProfile, Security};
 use wifi7core::exec::{ExecError, Output, PrivilegeExecutor};
-use wifi7core::orchestrator::{ApplyRfProfileUseCase, OrchestratorError};
+use wifi7core::orchestrator::{
+    ApplyRfProfileUseCase, OrchestratorError, StopHotspotUseCase, probe_bridge_api,
+};
 use wifi7core::status::{DUMPSYS_STATUS_CMD, HotspotState};
 use wifi7core::vendor::{DEVICE_PROPS_CMD, DeviceInfo, detect_adapter};
 
@@ -90,7 +92,13 @@ impl PrivilegeExecutor for FixtureExecutor {
         } else if cmd.contains(r#""op":"channels""#) {
             self.channels_json.to_string()
         } else if cmd.contains(r#""op":"apply""#) {
-            "[OK] Hotspot configuration accepted; tethering start requested\n".to_string()
+            r#"{"schema_version":1,"op":"apply","status":"ok","fallback_tier":1,"tether_code":0,"ap_state":13}"#
+                .to_string()
+        } else if cmd.contains(r#""op":"stop""#) {
+            r#"{"schema_version":1,"op":"stop","status":"ok","tether_code":0,"ap_state":11}"#.to_string()
+        } else if cmd.contains(r#""op":"probe_api""#) {
+            r#"{"schema_version":1,"op":"probe_api","status":"ok","executor_uid":0,"wifi_service":true,"tethering_service":true,"ieee80211ax_setter":true,"ieee80211be_setter":true,"max_bandwidth_setter":true,"allowed_acs_channels_setter":true,"tethering_request_builder":true,"tethering_request_inline_softap":true,"tethering_parcel_uid_field":true}"#
+                .to_string()
         } else if cmd.contains("ieee80211be=") {
             self.hostapd_11be.map_or_else(String::new, |v| format!("{v}\n"))
         } else {
@@ -340,4 +348,19 @@ fn device_fixtures_are_privacy_sanitized_and_match_multi_ko_discovery() {
         .filter_map(|line| line.split_whitespace().next())
         .find(|name| name.contains("kiwi") || name.contains("peach") || name.starts_with("qca_cld3_"));
     assert_eq!(matched_module, Some("kiwi_v2"));
+}
+
+#[test]
+fn structured_json_bridge_probe_stop_and_apply_roundtrip() {
+    let exec = FixtureExecutor::new(XIAOMI13_PROPS, XIAOMI13_CHANNELS_5G_CN_DFS, XIAOMI13_DUMPSYS_160M);
+    let probe =
+        probe_bridge_api("/data/local/tmp/binderbridge.dex", &exec).expect("probe_api JSON should decode");
+    assert!(probe.wifi_service && probe.tethering_service);
+    assert!(probe.ieee80211be_setter && probe.tethering_request_inline_softap);
+    assert!(probe.tethering_parcel_uid_field);
+    assert!(probe.to_json().contains("\"op\":\"probe_api\""));
+
+    StopHotspotUseCase::default()
+        .execute(&exec)
+        .expect("structured JSON stop should succeed");
 }

@@ -66,6 +66,9 @@ enum Commands {
     /// Read-only framework/driver capabilities; no MLO/HBS activation.
     Capabilities(CapabilitiesArgs),
 
+    /// Read-only Binder reflection API availability probe (Android 12-16+).
+    ProbeApi(CapabilitiesArgs),
+
     /// Local Root AP-interface snapshot; not MLO evidence.
     Links(StatusArgs),
 
@@ -373,6 +376,11 @@ fn main() -> ExitCode {
             .map(|json| println!("{json}"))
             .map_err(Into::into),
         Commands::Capabilities(args) => run_capabilities(&args, &*executor),
+        Commands::ProbeApi(args) => {
+            wifi7core::orchestrator::probe_bridge_api(&args.bridge_path, &*executor)
+                .map(|probe| emit_json(&probe.to_json(), args.json))
+                .map_err(Into::into)
+        }
         Commands::Links(args) => run_links(&args, &*executor),
         Commands::MloDiagnostics(args) => run_mlo_diagnostics(&args, &*executor),
         Commands::MloExperiment(args) => run_mlo_experiment(&args, &*executor, !cli.adb),
@@ -511,40 +519,105 @@ fn run_status(args: &StatusArgs, lang: Lang, executor: &dyn PrivilegeExecutor) -
         lang.msg(MsgKey::StatusStopped)
     };
 
-    println!("=== Hotspot Status ===");
-    println!("State:         {status_str}");
+    let hidden_suffix = if state.is_hidden { " (Hidden)" } else { "" };
+    let band_str = state.band.map_or("--", Band::key);
+    let bw_str = state
+        .bandwidth_mhz
+        .map_or_else(|| "--".to_string(), |w| format!("{w} MHz"));
+    let sec_str = state.security.map_or("--", Security::key);
     println!(
-        "SSID:          {}{}",
+        "=== Hotspot Status ===\n\
+         State:         {status_str}\n\
+         SSID:          {}{hidden_suffix}\n\
+         Band:          {band_str}\n\
+         Bandwidth:     {bw_str}\n\
+         Channel:       {}\n\
+         Frequency:     {} MHz\n\
+         Security:      {sec_str}\n\
+         Wi-Fi 7:       {}\n\
+         PHY estimate:  {} Mbps (2x2, not measured)\n\
+         AP instances:  {}\n\
+         AP standard:   {:?} (Framework report)\n\
+         Wi-Fi 7 requested: {}",
         state.ssid,
-        if state.is_hidden { " (Hidden)" } else { "" }
+        state.channel,
+        state.frequency,
+        state.wifi7,
+        state.phy_rate_mbps,
+        state.ap_instance_count,
+        state.reported_standard,
+        state.wifi7_requested,
     );
-    println!("Band:          {}", state.band.map_or("--", Band::key));
-    println!(
-        "Bandwidth:     {}",
-        state
-            .bandwidth_mhz
-            .map_or_else(|| "--".to_string(), |w| format!("{w} MHz"))
-    );
-    println!("Channel:       {}", state.channel);
-    println!("Frequency:     {} MHz", state.frequency);
-    println!("Security:      {}", state.security.map_or("--", Security::key));
-    println!("Wi-Fi 7:       {}", state.wifi7);
-    println!("PHY estimate:  {} Mbps (2x2, not measured)", state.phy_rate_mbps);
-    println!("AP instances:  {}", state.ap_instance_count);
-    println!("AP standard:   {:?} (Framework report)", state.reported_standard);
-    println!("Wi-Fi 7 requested: {}", state.wifi7_requested);
 
     Ok(())
 }
 
+fn emit_json(compact: &str, compact_only: bool) {
+    if compact_only {
+        println!("{compact}");
+        return;
+    }
+    let mut out = String::with_capacity(compact.len() + 64);
+    let mut indent = 0usize;
+    let mut in_string = false;
+    let mut escaped = false;
+    let bytes = compact.as_bytes();
+    for (i, ch) in compact.char_indices() {
+        if in_string {
+            out.push(ch);
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match ch {
+            '"' => {
+                in_string = true;
+                out.push('"');
+            }
+            '{' | '[' => {
+                out.push(ch);
+                let next = bytes.get(i + 1).copied();
+                if !matches!((ch, next), ('{', Some(b'}')) | ('[', Some(b']'))) {
+                    indent += 2;
+                    out.push('\n');
+                    for _ in 0..indent {
+                        out.push(' ');
+                    }
+                }
+            }
+            '}' | ']' => {
+                let prev = i.checked_sub(1).and_then(|idx| bytes.get(idx).copied());
+                if !matches!((prev, ch), (Some(b'{'), '}') | (Some(b'['), ']')) {
+                    indent = indent.saturating_sub(2);
+                    out.push('\n');
+                    for _ in 0..indent {
+                        out.push(' ');
+                    }
+                }
+                out.push(ch);
+            }
+            ',' => {
+                out.push(',');
+                out.push('\n');
+                for _ in 0..indent {
+                    out.push(' ');
+                }
+            }
+            ':' => out.push_str(": "),
+            _ => out.push(ch),
+        }
+    }
+    println!("{out}");
+}
+
 fn run_capabilities(args: &CapabilitiesArgs, executor: &dyn PrivilegeExecutor) -> Result<(), Box<dyn Error>> {
     let report = wifi7core::orchestrator::query_capabilities(&args.bridge_path, executor);
-    let json = if args.json {
-        serde_json::to_string(&report)?
-    } else {
-        serde_json::to_string_pretty(&report)?
-    };
-    println!("{json}");
+    emit_json(&serde_json::to_string(&report)?, args.json);
     Ok(())
 }
 
@@ -553,12 +626,7 @@ fn run_mlo_diagnostics(
     executor: &dyn PrivilegeExecutor,
 ) -> Result<(), Box<dyn Error>> {
     let report = wifi7core::orchestrator::query_mlo_diagnostics(&args.bridge_path, executor);
-    let json = if args.json {
-        serde_json::to_string(&report)?
-    } else {
-        serde_json::to_string_pretty(&report)?
-    };
-    println!("{json}");
+    emit_json(&serde_json::to_string(&report)?, args.json);
     Ok(())
 }
 
@@ -588,11 +656,7 @@ fn run_mlo_experiment(
         executor,
         local_execution,
     );
-    if options.output.json {
-        println!("{}", serde_json::to_string(&report)?);
-    } else {
-        println!("{}", serde_json::to_string_pretty(&report)?);
-    }
+    emit_json(&serde_json::to_string(&report)?, options.output.json);
     match report.error {
         Some(error) => Err(error.into()),
         None => Ok(()),
@@ -616,11 +680,7 @@ fn run_mlo_checkpoint(
         executor,
         local_execution,
     );
-    if options.json {
-        println!("{}", serde_json::to_string(&report)?);
-    } else {
-        println!("{}", serde_json::to_string_pretty(&report)?);
-    }
+    emit_json(&serde_json::to_string(&report)?, options.json);
     if report.response.status.is_success() {
         Ok(())
     } else {
@@ -648,11 +708,7 @@ fn run_config_transaction(
         executor,
         local_execution,
     );
-    if args.output.json {
-        println!("{}", serde_json::to_string(&report)?);
-    } else {
-        println!("{}", serde_json::to_string_pretty(&report)?);
-    }
+    emit_json(&serde_json::to_string(&report)?, args.output.json);
     if report.status.is_success() {
         Ok(())
     } else {
@@ -662,12 +718,7 @@ fn run_config_transaction(
 
 fn run_links(args: &StatusArgs, executor: &dyn PrivilegeExecutor) -> Result<(), Box<dyn Error>> {
     let report = wifi7core::orchestrator::query_links(executor);
-    let json = if args.json {
-        serde_json::to_string(&report)?
-    } else {
-        serde_json::to_string_pretty(&report)?
-    };
-    println!("{json}");
+    emit_json(&serde_json::to_string(&report)?, args.json);
     Ok(())
 }
 
@@ -725,11 +776,7 @@ fn run_idle_timeout(args: &IdleTimeoutArgs, executor: &dyn PrivilegeExecutor) ->
     };
     let report = wifi7core::orchestrator::execute_idle_timeout(requested, &options.bridge_path, executor);
     // Both modes retain a stable structured result; errors never leak raw bridge output.
-    if options.json {
-        println!("{}", serde_json::to_string(&report)?);
-    } else {
-        println!("{}", serde_json::to_string_pretty(&report)?);
-    }
+    emit_json(&serde_json::to_string(&report)?, options.json);
     if report.response.is_success() {
         Ok(())
     } else {

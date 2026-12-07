@@ -138,8 +138,8 @@ impl Default for HotspotState {
 fn parse_u32_field(line: &str, key: &str) -> Option<u32> {
     let rest = line.split_once(key)?.1.trim_start();
     let rest = rest.strip_prefix('=').unwrap_or(rest).trim_start();
-    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-    digits.parse().ok()
+    let end = rest.bytes().take_while(u8::is_ascii_digit).count();
+    rest.get(..end)?.parse().ok()
 }
 
 fn parse_bool_flag(line: &str, key: &str) -> Option<bool> {
