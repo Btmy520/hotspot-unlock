@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+      - "dev-*"
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust-core-and-fixtures:
+    name: Rust Core, Fixtures & 880 KB Budget
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (fmt, clippy, musl aarch64)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: aarch64-unknown-linux-musl
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target
+
+      - name: Check formatting (rustfmt)
+        working-directory: rust
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy (-D warnings)
+        working-directory: rust
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run workspace unit & multi-OEM fixture integration tests
+        working-directory: rust
+        run: cargo test --workspace
+
+      - name: Build aarch64-unknown-linux-musl release ELF and enforce <= 880,000 B budget
+        working-directory: rust
+        run: |
+          cargo build --target aarch64-unknown-linux-musl --release
+          CORE_ELF="target/aarch64-unknown-linux-musl/release/wifi7core"
+          CORE_BYTES="$(wc -c < "$CORE_ELF")"
+          echo "wifi7core release size: $CORE_BYTES / 880000 bytes"
+          test "$CORE_BYTES" -le 880000
+
+  bridge-and-host-contracts:
+    name: BinderBridge (-Werror), Shell & 20 Host Contracts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Verify BinderBridge compiles cleanly under -Xlint:all -Werror
+        run: |
+          source scripts/_resolve-android-sdk.sh
+          ANDROID_JAR="$(resolve_android_jar "$PWD")"
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          javac --release 17 -Xlint:all -Werror \
+            -cp "$ANDROID_JAR" \
+            -d "$TMP_DIR" \
+            binderbridge/src/com/btmy/wifi7hotspot/binderbridge/*.java
+
+      - name: Check POSIX shell syntax and ShellCheck (severity=error)
+        run: |
+          for asset_sh in app/src/main/assets/*.sh; do sh -n "$asset_sh"; done
+          bash -n build.sh
+          for script_sh in scripts/*.sh; do bash -n "$script_sh"; done
+          shellcheck --shell=sh --severity=error app/src/main/assets/*.sh
+          shellcheck --shell=bash --severity=error scripts/ci-verify.sh scripts/test-strings-parity.sh
+
+      - name: Run all host contract, security, and EN/ZH string-parity scripts
+        run: |
+          for test_script in scripts/test-*.sh; do
+            echo "=== Running $test_script ==="
+            bash "$test_script"
+          done
+
+  android-gradle-and-64k-align:
+    name: Gradle Tests, Lint & 64 KB APK Alignment
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run unit tests, Android Lint, preview compile, and release assembly
+        run: |
+          ./gradlew :app:testDebugUnitTest :app:lintDebug :app:lintVitalRelease \
+            :app:compileUiPreviewKotlin :app:assembleRelease --console=plain
+
+      - name: Verify 64 KB APK page alignment (zipalign -P 64 4)
+        run: |
+          source scripts/_resolve-android-sdk.sh
+          ZIPALIGN_BIN="$(resolve_sdk_build_tool "$PWD" "zipalign")"
+          RELEASE_APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)"
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          "$ZIPALIGN_BIN" -f -P 64 4 "$RELEASE_APK" "$TMP_DIR/aligned64k.apk"
+          "$ZIPALIGN_BIN" -c -P 64 4 "$TMP_DIR/aligned64k.apk"

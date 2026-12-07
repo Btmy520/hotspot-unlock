@@ -1,0 +1,2 @@
+qca_cld3_kiwi_v2 10485760 0 - Live 0x0000000000000000 (O)
+cnss2 327680 1 qca_cld3_kiwi_v2, Live 0x0000000000000000 (O)

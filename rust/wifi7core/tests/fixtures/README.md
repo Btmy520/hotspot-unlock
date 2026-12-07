@@ -155,3 +155,13 @@ reject mismatched UUIDs and contradictory or malformed fields.
 ## 2026-10-24 security contract regression
 
 `softap-security-wpa2.txt` is the exact non-private SecurityType line from a PHY120 active 5 GHz/36/20 MHz controlled request with security=1. `softap-security-transition.txt` is the exact corresponding field from a historical configuration in the same device's pre-experiment dumpsys. It is used only to test numeric decoding, not current runtime or association. All SSIDs, credentials, addresses and other dump fields are omitted. On-device reflection and the bundled SDK independently confirm WPA2_PSK=1, WPA3_SAE_TRANSITION=2, WPA3_SAE=3.
+
+## Device regression fixtures (`devices/`)
+
+Sanitized snapshots for `tests/device_fixtures.rs` covering adapter detection, channel filtering, `dumpsys wifi` parsing, STA+AP width downgrade handling, and `ApplyRfProfileUseCase` runs:
+
+- `devices/oppo_phy120_sdk35/`: OPPO Find X7 Ultra (`PHY120`, ColorOS, `pineapple`, `qca_cld3_kiwi_v2`).
+- `devices/xiaomi_24129pn74c_sdk35/`: Xiaomi 15 (`24129PN74C`, HyperOS, `sun`), including 2.4 GHz STA + 5 GHz AP 80 MHz downgrade and 160 MHz recovery.
+- `devices/xiaomi_2211133c_sdk36/`: Xiaomi 13 (`2211133C`, HyperOS Android 16, `kalama`, `kiwi_v2`), including CN DFS channel filtering, idle WPA2 state, 11be disable check, and non-root 6 GHz rejection.
+
+MAC addresses use placeholder `02:00:00:00:00:xx`, SSIDs are dummy labels, and no passphrases or host paths are stored.
