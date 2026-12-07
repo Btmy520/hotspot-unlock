@@ -115,6 +115,7 @@ class TerminalLogBufferTest {
         assertTrue(doc.contains("[08:00:00] $ wifi7core probe-6g"))
         assertTrue(doc.contains("[08:00:01] sae_password=[REDACTED]"))
         assertFalse(doc.contains("SuperSecret999"))
+        assertFalse(doc.contains("# Security:"))
         assertTrue(doc.endsWith("\n"))
     }
 

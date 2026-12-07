@@ -264,7 +264,6 @@ internal class TerminalLogBuffer(
                 sb.append('\n')
             }
             sb.append("# Lines: ").append(entries.size).append('\n')
-            sb.append("# Security: Credentials automatically redacted [S8]\n")
             sb.append("------------------------------------------------------------\n")
             if (body.isNotEmpty()) {
                 sb.append(body).append('\n')

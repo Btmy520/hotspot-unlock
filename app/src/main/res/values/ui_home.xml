@@ -133,10 +133,9 @@
     <string name="ui_console_close">Close</string>
     <string name="ui_console_collapse">Collapse terminal console</string>
     <string name="ui_console_show">Expand terminal console</string>
-    <string name="ui_console_copied">Sanitized terminal log copied to clipboard</string>
+    <string name="ui_console_copied">Terminal log copied to clipboard</string>
     <string name="ui_console_empty">No terminal output yet.</string>
     <string name="ui_console_lines_count">%1$d lines</string>
-    <string name="ui_console_redacted_hint">Credentials automatically redacted</string>
     <string name="ui_console_preview_sample_1">[Ready] Preview console — live shell commands and output appear here on device</string>
     <string name="ui_console_preview_sample_2">$ /data/local/tmp/wifi7core status --json</string>
     <string name="ui_console_preview_sample_3">[OK] Observed 5 GHz · CH 36 · 160 MHz · WPA3-SAE (preview sample)</string>
@@ -157,7 +156,7 @@
     <string name="ui_console_need_root">[!] This diagnostic probe requires verified Root (UID 0) permission</string>
     <string name="ui_console_export">Export</string>
     <string name="ui_console_export_title">Export terminal log</string>
-    <string name="ui_console_export_summary">Credentials are automatically redacted (%1$d lines). Save directly to Download/HotspotUnlock or pick a custom folder.</string>
+    <string name="ui_console_export_summary">Export %1$d lines to Download/HotspotUnlock or pick a custom folder.</string>
     <string name="ui_console_export_log">Save as .log</string>
     <string name="ui_console_export_log_hint">Direct save to Download/HotspotUnlock/*.log</string>
     <string name="ui_console_export_txt">Save as .txt</string>
@@ -165,6 +164,6 @@
     <string name="ui_console_export_picker">Save as (choose folder…)</string>
     <string name="ui_console_export_picker_hint">Choose any folder via system file picker</string>
     <string name="ui_console_export_cancel">Cancel</string>
-    <string name="ui_console_exported">Exported sanitized log to %1$s</string>
+    <string name="ui_console_exported">Exported log to %1$s</string>
     <string name="ui_console_export_failed">Failed to export terminal log: %1$s</string>
 </resources>

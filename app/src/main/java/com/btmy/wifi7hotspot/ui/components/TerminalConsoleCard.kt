@@ -238,26 +238,16 @@ fun TerminalConsoleCard(
                         )
                     }
                 }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.console_title),
-                        modifier = Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = stringResource(R.string.ui_console_redacted_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.console_title),
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { heading() },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Surface(
                     shape = AppPillShape,
                     color = scheme.secondaryContainer,
@@ -992,7 +982,7 @@ private fun TerminalConsoleDialog(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "${stringResource(R.string.ui_console_lines_count, logs.size)} · ${stringResource(R.string.ui_console_redacted_hint)}",
+                            text = stringResource(R.string.ui_console_lines_count, logs.size),
                             style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                             color = scheme.onSurfaceVariant,
                             maxLines = 1,
