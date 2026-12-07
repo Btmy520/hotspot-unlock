@@ -13,8 +13,10 @@ use std::sync::Mutex;
 
 use wifi7core::domain::{Band, Bandwidth, ChannelPlanner, RadioProfile, Security};
 use wifi7core::exec::{ExecError, Output, PrivilegeExecutor};
+use wifi7core::orchestrator::probe_6g::parse_probe_collection;
 use wifi7core::orchestrator::{
-    ApplyRfProfileUseCase, OrchestratorError, StopHotspotUseCase, probe_bridge_api,
+    ApplyRfProfileUseCase, DriverFamily, HostapdLaunchMode, InjectionPlan, OrchestratorError,
+    StopHotspotUseCase, SupportVerdict, plan_6g_injection, probe_bridge_api,
 };
 use wifi7core::status::{DUMPSYS_STATUS_CMD, HotspotState};
 use wifi7core::vendor::{DEVICE_PROPS_CMD, DeviceInfo, detect_adapter};
@@ -356,4 +358,184 @@ fn structured_json_bridge_probe_stop_and_apply_roundtrip() {
     StopHotspotUseCase::default()
         .execute(&exec)
         .expect("structured JSON stop should succeed");
+}
+
+#[test]
+fn generic_6g_probe_and_planner_cover_qualcomm_matrix() {
+    // 1. OPPO PHY120 (Snapdragon 8 Gen 3 / kiwi_v2, global hostapd_cli present, Band 4 locked in INI).
+    let oppo_raw = "\
+MOD_NAME=kiwi_v2
+MOD_PATH=/vendor_dlkm/lib/modules/qca_cld3_kiwi_v2.ko
+INI_PATH=/odm/etc/wifi/WCNSS_qcom_cfg.ini
+HOSTAPD=/vendor/bin/hw/hostapd
+HOSTAPD_CLI=/vendor/bin/hostapd_cli
+BDF=1
+REG=CN
+---PROC_MODULES---
+kiwi_v2 11534336 0 - Live 0x0000000000000000 (O)
+---INI_CONTENT---
+BandCapability=3
+gindoor_channel_support=0
+gSapAllowAllChannel=1
+g11dSupportEnabled=1
+END
+---IW_PHY---
+Wiphy phy0
+\tBand 2:
+\t\t* 5180.0 MHz [36] (20.0 dBm)
+";
+    let oppo_report = parse_probe_collection(0, oppo_raw);
+    assert_eq!(oppo_report.driver_family, DriverFamily::QcaCld3);
+    assert_eq!(oppo_report.launch_mode, HostapdLaunchMode::GlobalCli);
+    assert_eq!(oppo_report.verdict, SupportVerdict::NeedsIniInject);
+    assert!(oppo_report.module_loaded && oppo_report.module_reloadable);
+    assert!(oppo_report.bdf_present);
+    let oppo_json = oppo_report.to_json();
+    assert!(oppo_json.contains("\"schema_version\":1"));
+    assert!(oppo_json.contains("\"verdict\":\"needs_ini_inject\""));
+    assert!(oppo_json.contains("\"launch_mode\":\"global_cli\""));
+    let oppo_plan = plan_6g_injection(&oppo_report, false);
+    assert!(matches!(
+        oppo_plan,
+        InjectionPlan::QcomIniOverlay {
+            ref module_name,
+            ref patches,
+            ..
+        } if module_name == "kiwi_v2"
+            && patches.contains(&("BandCapability", "7"))
+            && patches.contains(&("gindoor_channel_support", "1"))
+            && patches.contains(&("g11dSupportEnabled", "0"))
+            && !patches.iter().any(|&(k, _)| k == "gSapAllowAllChannel")
+    ));
+
+    // 2. Xiaomi 13 (Android 16 SDK 36, hostapd_cli stripped -> DirectConf, multi-.ko proc_modules fixture).
+    let xm13_proc = include_str!("fixtures/devices/xiaomi_2211133c_sdk36/proc_modules_multi_ko.txt");
+    let xm13_raw = format!(
+        "MOD_NAME=kiwi_v2\n\
+         MOD_PATH=/vendor_dlkm/lib/modules/qca_cld3_kiwi_v2.ko\n\
+         INI_PATH=/vendor/firmware_mnt/image/wlan/qca_cld/kiwi_v2/WCNSS_qcom_cfg.ini\n\
+         HOSTAPD=/vendor/bin/hw/hostapd\n\
+         HOSTAPD_CLI=\n\
+         BDF=1\n\
+         REG=CN\n\
+         ---PROC_MODULES---\n\
+         {xm13_proc}\n\
+         ---INI_CONTENT---\n\
+         BandCapability=7\n\
+         gindoor_channel_support=1\n\
+         gSapAllowAllChannel=1\n\
+         g11dSupportEnabled=0\n\
+         END\n\
+         ---IW_PHY---\n\
+         Wiphy phy0\n\
+         \tBand 4:\n\
+         \t\tEHT PHY Capabilities:\n\
+         \t\t\t320 MHz in the 6 GHz band\n\
+         \t\tFrequencies:\n\
+         \t\t\t* 6135.0 MHz [37] (disabled)\n"
+    );
+    let xm13_report = parse_probe_collection(0, &xm13_raw);
+    assert_eq!(xm13_report.launch_mode, HostapdLaunchMode::DirectConf);
+    assert_eq!(xm13_report.verdict, SupportVerdict::NeedsRegdomOnly);
+    assert_eq!(xm13_report.phy_6g.max_6g_width_mhz, 320);
+    assert!(xm13_report.phy_6g.eht_6g_supported);
+    assert_eq!(plan_6g_injection(&xm13_report, false), InjectionPlan::RegdomOnly);
+    // Requesting concurrency bypass upgrades RegdomOnly to minimal SCC/SBS overlay.
+    assert!(matches!(
+        plan_6g_injection(&xm13_report, true),
+        InjectionPlan::QcomIniOverlay { ref patches, .. }
+            if patches == &[("gWlanMccToSccSwitchMode", "0"), ("enable_sbs", "1")]
+    ));
+}
+
+#[test]
+fn generic_6g_probe_caps_wifi6e_qca6490_at_160mhz_without_eht() {
+    // Qualcomm Wi-Fi 6E chip (qca6490) already unlocked -> ReadyDirect capped at 160 MHz, no EHT.
+    let qca6490_raw = "\
+MOD_NAME=qca6490
+MOD_PATH=/vendor/lib/modules/qca_cld3_qca6490.ko
+INI_PATH=/mnt/vendor/persist/wlan/WCNSS_qcom_cfg.ini
+HOSTAPD=/vendor/bin/hw/hostapd
+HOSTAPD_CLI=/vendor/bin/hostapd_cli
+BDF=1
+REG=US
+---PROC_MODULES---
+qca6490 9400000 0 - Live 0x0 (O)
+---INI_CONTENT---
+BandCapability=7
+gindoor_channel_support=1
+gSapAllowAllChannel=1
+g11dSupportEnabled=0
+END
+---IW_PHY---
+Wiphy phy0
+\tBand 4:
+\t\tHE PHY Capabilities:
+\t\t\t160 MHz in the 5 GHz band
+\t\tFrequencies:
+\t\t\t* 5975.0 MHz [5] (24.0 dBm)
+\t\t\t* 6135.0 MHz [37] (24.0 dBm)
+";
+    let qca6490_report = parse_probe_collection(0, qca6490_raw);
+    assert_eq!(qca6490_report.verdict, SupportVerdict::ReadyDirect);
+    assert_eq!(qca6490_report.phy_6g.max_6g_width_mhz, 160);
+    assert!(!qca6490_report.phy_6g.eht_6g_supported);
+    assert_eq!(qca6490_report.phy_6g.first_usable_channel, Some(5));
+    assert_eq!(plan_6g_injection(&qca6490_report, false), InjectionPlan::NoOp);
+}
+
+#[test]
+fn generic_6g_probe_blocks_non_qcom_and_held_modules() {
+    // 1. Non-Qualcomm (MediaTek) without Band 4 -> Unsupported without unloading anything.
+    let mtk_raw = "\
+MOD_NAME=wlan_drv_gen4m_6639
+MOD_PATH=
+INI_PATH=
+HOSTAPD=/vendor/bin/hw/hostapd
+HOSTAPD_CLI=/vendor/bin/hostapd_cli
+BDF=0
+REG=CN
+---PROC_MODULES---
+wlan_drv_gen4m_6639 6200000 1 conninfra, Live 0x0 (O)
+---INI_CONTENT---
+---IW_PHY---
+Wiphy phy0
+\tBand 2:
+\t\t* 5180.0 MHz [36] (20.0 dBm)
+";
+    let mtk_report = parse_probe_collection(0, mtk_raw);
+    assert_eq!(mtk_report.driver_family, DriverFamily::Unsupported);
+    assert_eq!(mtk_report.verdict, SupportVerdict::Unsupported);
+    assert!(!mtk_report.module_reloadable);
+    assert!(matches!(
+        plan_6g_injection(&mtk_report, false),
+        InjectionPlan::Unsupported(_)
+    ));
+
+    // 5. Qualcomm module with blocking kernel holders -> Unsupported (never rmmod -f).
+    let blocked_raw = "\
+MOD_NAME=peach_v2
+MOD_PATH=/vendor_dlkm/lib/modules/qca_cld3_peach_v2.ko
+INI_PATH=/odm/etc/wifi/WCNSS_qcom_cfg.ini
+HOSTAPD=/vendor/bin/hw/hostapd
+HOSTAPD_CLI=/vendor/bin/hostapd_cli
+BDF=1
+REG=CN
+---PROC_MODULES---
+peach_v2 12000000 1 oem_wlan_hook, Live 0x0 (O)
+---INI_CONTENT---
+BandCapability=3
+END
+---IW_PHY---
+Wiphy phy0
+\tBand 2:
+\t\t* 5180.0 MHz [36] (20.0 dBm)
+";
+    let blocked_report = parse_probe_collection(0, blocked_raw);
+    assert!(blocked_report.module_loaded && !blocked_report.module_reloadable);
+    assert_eq!(blocked_report.verdict, SupportVerdict::Unsupported);
+    assert!(matches!(
+        plan_6g_injection(&blocked_report, false),
+        InjectionPlan::Unsupported(_)
+    ));
 }

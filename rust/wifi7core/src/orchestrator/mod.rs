@@ -25,6 +25,7 @@ mod mlo_diagnostics;
 mod mlo_experiment;
 mod mlo_preflight;
 mod payload;
+pub mod probe_6g;
 pub mod standalone_6g;
 mod stop;
 mod verify;
@@ -33,6 +34,10 @@ pub use apply::{ApplyRfProfileUseCase, ApplySummary, DEFAULT_BRIDGE_PATH};
 pub use bridge::{BridgeApiProbe, ControlResponse, parse_control_response, probe_bridge_api};
 pub use error::OrchestratorError;
 pub use payload::{ApplyPayload, BridgeRequest};
+pub use probe_6g::{
+    DriverFamily, HostapdLaunchMode, InjectionPlan, IwPhy6gInfo, Probe6gReport, QcomIniKeys, SupportVerdict,
+    plan_6g_injection, probe_6g_support,
+};
 pub use stop::StopHotspotUseCase;
 
 pub use clients::query_clients;

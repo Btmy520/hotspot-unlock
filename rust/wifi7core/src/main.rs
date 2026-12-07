@@ -69,6 +69,10 @@ enum Commands {
     /// Read-only Binder reflection API availability probe (Android 12-16+).
     ProbeApi(CapabilitiesArgs),
 
+    /// Read-only Qualcomm 6 GHz hardware, driver, INI, and toolchain probe.
+    #[command(name = "probe-6g")]
+    Probe6g(StatusArgs),
+
     /// Local Root AP-interface snapshot; not MLO evidence.
     Links(StatusArgs),
 
@@ -380,6 +384,11 @@ fn main() -> ExitCode {
             wifi7core::orchestrator::probe_bridge_api(&args.bridge_path, &*executor)
                 .map(|probe| emit_json(&probe.to_json(), args.json))
                 .map_err(Into::into)
+        }
+        Commands::Probe6g(args) => {
+            let report = wifi7core::orchestrator::probe_6g_support(&*executor);
+            emit_json(&report.to_json(), args.json);
+            Ok(())
         }
         Commands::Links(args) => run_links(&args, &*executor),
         Commands::MloDiagnostics(args) => run_mlo_diagnostics(&args, &*executor),
@@ -1029,5 +1038,20 @@ mod checkpoint_cli_tests {
         assert!(
             Cli::try_parse_from(["wifi7core", "mlo-checkpoint", "create", "--path", "/tmp/custom"]).is_err()
         );
+    }
+
+    #[test]
+    fn probe_6g_parses_read_only_flags() {
+        let cli = Cli::try_parse_from(["wifi7core", "probe-6g", "--json"]).expect("probe-6g --json");
+        let Commands::Probe6g(args) = cli.command else {
+            panic!("probe-6g expected");
+        };
+        assert!(args.json);
+
+        let pretty = Cli::try_parse_from(["wifi7core", "probe-6g"]).expect("probe-6g default");
+        let Commands::Probe6g(pretty_args) = pretty.command else {
+            panic!("probe-6g expected");
+        };
+        assert!(!pretty_args.json);
     }
 }
