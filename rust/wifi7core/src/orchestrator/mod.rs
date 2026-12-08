@@ -17,6 +17,7 @@ mod channels;
 mod clients;
 mod config_transaction;
 mod diagnostics;
+pub mod driver_inject;
 mod error;
 mod idle_timeout;
 mod links;
@@ -32,6 +33,10 @@ mod verify;
 
 pub use apply::{ApplyRfProfileUseCase, ApplySummary, DEFAULT_BRIDGE_PATH};
 pub use bridge::{BridgeApiProbe, ControlResponse, parse_control_response, probe_bridge_api};
+pub use driver_inject::{
+    DriverInjectReport, INJECT_STATE_MARKER, InjectAction, InjectStateRecord, inject_from_probe,
+    inject_qcom_driver, revert_qcom_driver,
+};
 pub use error::OrchestratorError;
 pub use payload::{ApplyPayload, BridgeRequest};
 pub use probe_6g::{

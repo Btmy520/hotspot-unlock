@@ -12,4 +12,8 @@
 
 [target.aarch64-unknown-linux-musl]
 linker = "rust-lld"
-rustflags = ["-C", "link-self-contained=yes", "-C", "link-arg=--icf=all"]
+rustflags = [
+  "-C", "link-self-contained=yes",
+  "-C", "link-arg=--icf=all",
+  "-C", "link-arg=--no-eh-frame-hdr",
+]

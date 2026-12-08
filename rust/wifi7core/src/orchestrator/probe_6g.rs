@@ -857,26 +857,26 @@ impl Probe6gReport {
 }
 
 #[inline(never)]
-fn push_key(out: &mut String, k: &str) {
+pub(crate) fn push_key(out: &mut String, k: &str) {
     out.push_str(",\"");
     out.push_str(k);
     out.push_str("\":");
 }
 
 #[inline(never)]
-fn kv_b(out: &mut String, k: &str, v: bool) {
+pub(crate) fn kv_b(out: &mut String, k: &str, v: bool) {
     push_key(out, k);
     out.push_str(if v { "true" } else { "false" });
 }
 
 #[inline(never)]
-fn kv_u(out: &mut String, k: &str, v: Option<u32>) {
+pub(crate) fn kv_u(out: &mut String, k: &str, v: Option<u32>) {
     push_key(out, k);
     push_opt_u32(out, v);
 }
 
 #[inline(never)]
-fn kv_s(out: &mut String, k: &str, v: Option<&str>) {
+pub(crate) fn kv_s(out: &mut String, k: &str, v: Option<&str>) {
     push_key(out, k);
     match v {
         Some(s) => push_escaped_str(out, s),
@@ -885,7 +885,7 @@ fn kv_s(out: &mut String, k: &str, v: Option<&str>) {
 }
 
 #[inline(never)]
-fn push_u32(out: &mut String, mut v: u32) {
+pub(crate) fn push_u32(out: &mut String, mut v: u32) {
     let mut buf = [0u8; 10];
     let mut i = buf.len();
     loop {
@@ -918,7 +918,7 @@ fn push_opt_u32(out: &mut String, v: Option<u32>) {
 }
 
 #[inline(never)]
-fn push_escaped_str(out: &mut String, s: &str) {
+pub(crate) fn push_escaped_str(out: &mut String, s: &str) {
     out.push('"');
     for ch in s.chars() {
         match ch {

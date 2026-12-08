@@ -1,8 +1,8 @@
-//! Standalone 6 GHz Wi-Fi 7 (802.11be) AP management on Qualcomm Kiwi v2 hardware.
-//! 中文：高通 Kiwi v2 硬件上的独立 6 GHz Wi-Fi 7（802.11be）热点管理与内核转发编排。
+//! Standalone 6 GHz Wi-Fi 6E/7 (`802.11ax`/`802.11be`) AP management across Qualcomm CLD3 hardware.
+//! 中文：高通平台通用独立 6 GHz（Wi-Fi 6E/7）热点管理、事务化驱动适配与内核转发编排。
 //!
-//! Direct `hostapd` and kernel forwarding bypass for platforms where domestic firmware
-//! (e.g. `ColorOS`) suppresses 6 GHz `SoftAP` at the Android framework level (`forbidden_6GHz`).
+//! Direct `hostapd` and kernel forwarding bypass driven dynamically by [`crate::orchestrator::probe_6g`]
+//! and [`crate::orchestrator::driver_inject`] without device or chip hardcoding.
 
 #![allow(
     clippy::too_many_lines,
@@ -24,7 +24,9 @@
 use crate::domain::{Band, Bandwidth, RadioProfile, Security};
 use crate::exec::PrivilegeExecutor;
 use crate::orchestrator::apply::ApplySummary;
+use crate::orchestrator::driver_inject;
 use crate::orchestrator::error::OrchestratorError;
+use crate::orchestrator::probe_6g::{HostapdLaunchMode, SupportVerdict, probe_6g_support};
 use crate::status::HotspotState;
 
 use std::collections::HashMap;
@@ -122,10 +124,12 @@ pub fn layout_6g(primary: u8, width: Bandwidth) -> Layout6G {
 }
 
 /// Check if standalone 6 GHz `hostapd` execution is supported on the target device.
-/// 中文：检查目标设备是否支持独立 6 GHz `hostapd` 运行模式。
+/// 中文：动态探测目标设备是否存在可执行 `hostapd` 二进制文件以支持独立 6 GHz 热点模式。
 #[must_use]
 pub fn is_supported(executor: &dyn PrivilegeExecutor) -> bool {
-    let check = executor.exec("test -f /vendor/bin/hw/hostapd");
+    let check = executor.exec(
+        "for b in /vendor/bin/hw/hostapd /vendor/bin/hostapd /system/bin/hostapd; do [ -x \"$b\" ] && exit 0; done; exit 1",
+    );
     matches!(check, Ok(output) if output.success())
 }
 
@@ -316,15 +320,11 @@ fn extract_hostapd_failure_reason(
             || t.contains("Start bss Failed")
             || t.contains("start_ap")
         {
-            if let Some(idx) = t
-                .find("kiwi_v2:")
-                .or_else(|| t.find("peach_v2:"))
-                .or_else(|| t.find("qca_cld3"))
-            {
-                hits.push(sanitize_single_line(&t[idx..]));
-            } else {
-                hits.push(sanitize_single_line(t));
-            }
+            let cleaned = t
+                .strip_prefix('[')
+                .and_then(|rest| rest.split_once("] "))
+                .map_or(t, |(_, after)| after);
+            hits.push(sanitize_single_line(cleaned));
         }
     }
     if let Some(last_dmesg) = hits.last() {
@@ -360,116 +360,6 @@ fn extract_hostapd_failure_reason(
         return format!("ENABLE -> {enable_clean}");
     }
     "hostapd did not reach state=ENABLED".into()
-}
-
-fn is_safe_shell_path(path: &str) -> bool {
-    path.starts_with('/')
-        && !path.contains("..")
-        && path
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'_' | b'-' | b'.'))
-}
-
-fn parse_driver_reload_target(stdout: &str) -> Option<(&str, &str, &str)> {
-    let mut parts = stdout.trim().strip_prefix("RELOAD|")?.split('|');
-    let (mod_name, mod_path, ini_path) = (parts.next()?, parts.next()?, parts.next()?);
-    if parts.next().is_some()
-        || mod_name.is_empty()
-        || !mod_name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-        || !is_safe_shell_path(mod_path)
-        || !is_safe_shell_path(ini_path)
-    {
-        return None;
-    }
-    Some((mod_name, mod_path, ini_path))
-}
-
-const QCOM_DRIVER_RELOAD_BODY: &str = r#"I="$STAGE/WCNSS_qcom_cfg.ini"
-cleanup_mount() {
-  while grep -Fq " $ORIG " /proc/mounts 2>/dev/null; do umount "$ORIG" 2>/dev/null || umount -l "$ORIG" 2>/dev/null || break; done
-  if grep -Fq " $STAGE " /proc/mounts 2>/dev/null; then umount "$STAGE" 2>/dev/null || umount -l "$STAGE" 2>/dev/null || true; fi
-  rm -rf "$STAGE" 2>/dev/null || true
-}
-trap cleanup_mount EXIT HUP INT TERM
-cleanup_mount
-mkdir -m 0755 -p "$STAGE"
-mount -t tmpfs -o size=64k,mode=0755 tmpfs "$STAGE"
-awk '/^BandCapability=/{print "BandCapability=7";b=1;next}/^gindoor_channel_support=/{print "gindoor_channel_support=1";i=1;next}/^gSapAllowAllChannel=/{print "gSapAllowAllChannel=1";s=1;next}/^END[[:space:]]*$/{if(!b)print "BandCapability=7";if(!i)print "gindoor_channel_support=1";if(!s)print "gSapAllowAllChannel=1";print "END";e=1;next}{print}END{if(!e){if(!b)print "BandCapability=7";if(!i)print "gindoor_channel_support=1";if(!s)print "gSapAllowAllChannel=1"}}' "$ORIG" > "$I"
-chown system:wifi "$I" 2>/dev/null || true
-chmod 0644 "$I"
-CTX=$(ls -Z "$ORIG" 2>/dev/null | awk '{print $1}')
-case "$CTX" in u:object_r:*) ;; *) CTX=u:object_r:mnt_vendor_file:s0 ;; esac
-chcon "$CTX" "$STAGE" "$I" 2>/dev/null || true
-mount -o remount,ro "$STAGE"
-mount --bind "$I" "$ORIG"
-ip link set wlan0 down 2>/dev/null || true
-if grep -q "^$MOD_NAME " /proc/modules 2>/dev/null; then
-  if ! rmmod "$MOD_NAME" 2>/dev/null; then
-    cmd wifi set-wifi-enabled disabled >/dev/null 2>&1 || true
-    sleep 1
-    ip link set wlan0 down 2>/dev/null || true
-    rmmod "$MOD_NAME"
-  fi
-fi
-insmod "$MOD"
-for _ in $(seq 1 50); do
-  if [ -e /sys/class/net/wlan0/ifindex ] || [ -n "$(ls -1 /sys/class/ieee80211 2>/dev/null | head -n 1)" ]; then break; fi
-  sleep 0.2
-done
-cleanup_mount
-trap - EXIT HUP INT TERM
-touch /dev/.hu6g_kiwi_driver_ready
-"#;
-
-fn ensure_kiwi_6g_driver_ready(executor: &dyn PrivilegeExecutor) -> Result<(), OrchestratorError> {
-    let probe = executor.exec(concat!(
-        "if [ -f /dev/.hu6g_kiwi_driver_ready ]; then echo READY; exit 0; fi;",
-        "L1=/vendor/lib/modules;L2=/vendor_dlkm/lib/modules;N='';MP='';",
-        "for n in $(awk '$1~/^(qca_cld3_[A-Za-z0-9_]+|wlan)$/{print $1}' /proc/modules 2>/dev/null);do ",
-        "for d in $L1 $L2;do [ -f \"$d/$n.ko\" ]&&N=\"$n\"&&MP=\"$d/$n.ko\"&&break 2;done;done;",
-        "if [ -z \"$MP\" ];then for f in \"$L1\"/qca_cld3_*.ko \"$L2\"/qca_cld3_*.ko \"$L1/wlan.ko\" \"$L2/wlan.ko\";do ",
-        "[ -f \"$f\" ]&&MP=\"$f\"&&n=\"${f##*/}\"&&N=\"${n%.ko}\"&&break;done;fi;",
-        "C=\"${N#qca_cld3_}\";F=WCNSS_qcom_cfg.ini;Q=wlan/qca_cld;rl(){ readlink -f \"$1\" 2>/dev/null||echo \"$1\";};",
-        "VF=/vendor/firmware;FM=/vendor/firmware_mnt/image;OF=/odm/firmware;",
-        "P=/mnt/vendor/persist/wlan;E=/vendor/etc/wifi;O=/odm/etc/wifi;D=/data/vendor/wifi;INI='';",
-        "[ -f \"$P/$F\" ]&&INI=$(rl \"$P/$F\");",
-        "if [ -z \"$INI\" ];then for d in $(tr , ' ' </sys/module/firmware_class/parameters/path 2>/dev/null);do ",
-        "for p in \"$d/wlan/$F\" \"$d/$Q/$C/$F\" \"$d/$F\";do [ -f \"$p\" ]&&INI=$(rl \"$p\")&&break 2;done;done;fi;",
-        "if [ -z \"$INI\" ];then for p in \"$VF/$Q/$C/$F\" \"$FM/$Q/$C/$F\" \"$OF/$Q/$C/$F\" \"$VF/$Q/$F\" \"$FM/$Q/$F\" \"$E/$C/$F\" \"$E/$F\" \"$O/$C/$F\" \"$O/$F\" \"$D/$F\";do ",
-        "[ -f \"$p\" ]&&INI=$(rl \"$p\")&&break;done;fi;",
-        "[ -z \"$INI\" ]&&p=$(find \"$VF/wlan\" \"$FM/wlan\" \"$OF/wlan\" \"$P\" \"$E\" \"$O\" \"$D\" -maxdepth 4 -name \"$F\" 2>/dev/null|head -n 1)&&[ -n \"$p\" ]&&INI=$(rl \"$p\");",
-        "if [ -z \"$MP\" ]||[ -z \"$INI\" ];then echo SKIP;",
-        "elif grep -Eq '^BandCapability=7[[:space:]]*$' \"$INI\"&&grep -Eq '^gindoor_channel_support=1[[:space:]]*$' \"$INI\"&&grep -Eq '^gSapAllowAllChannel=1[[:space:]]*$' \"$INI\";then echo READY;",
-        "else echo \"RELOAD|$N|$MP|$INI\";fi",
-    ))?;
-    let Some((mod_name, mod_path, ini_path)) = parse_driver_reload_target(&probe.stdout) else {
-        return Ok(());
-    };
-
-    println!(
-        "[*] Loading in-memory 6 GHz SAP driver INI ({mod_name}, {ini_path})... | 正在以临时内存参数重载 6 GHz 驱动（不修改系统分区）..."
-    );
-    let _ = std::io::Write::flush(&mut std::io::stdout());
-
-    let mut reload_script = format!(
-        "set -e\nSTAGE=\"/dev/hu6g_ini_stage\"\nORIG=\"{ini_path}\"\nMOD=\"{mod_path}\"\nMOD_NAME=\"{mod_name}\"\n"
-    );
-    reload_script.push_str(QCOM_DRIVER_RELOAD_BODY);
-    let out = executor.exec(&reload_script)?;
-    if !out.success() {
-        let detail = sanitize_single_line(&out.stderr);
-        let suffix = if detail.is_empty() {
-            String::new()
-        } else {
-            format!(" ({detail})")
-        };
-        return Err(OrchestratorError::RadioVerification(format!(
-            "Failed to reload {mod_name} driver for 6 GHz SAP{suffix}. Turn off phone Wi-Fi and retry. | 重载 6 GHz 射频驱动（{mod_name}）失败{suffix}，建议关闭手机 Wi-Fi 后重试。"
-        )));
-    }
-    Ok(())
 }
 
 fn ensure_6g_channel_unblocked(
@@ -569,6 +459,15 @@ pub fn start_standalone_6g(
     }
 }
 
+fn check_6g_width_cap(requested_mhz: u16, hw_max_mhz: u16) -> Result<(), OrchestratorError> {
+    if hw_max_mhz > 0 && requested_mhz > hw_max_mhz {
+        return Err(OrchestratorError::RadioVerification(format!(
+            "Hardware 6 GHz max width is {hw_max_mhz} MHz; requested {requested_mhz} MHz is not supported. | 当前硬件 6 GHz 最大频宽为 {hw_max_mhz} MHz，不支持请求的 {requested_mhz} MHz。"
+        )));
+    }
+    Ok(())
+}
+
 fn start_standalone_6g_inner(
     profile: RadioProfile,
     passphrase: Option<String>,
@@ -579,25 +478,47 @@ fn start_standalone_6g_inner(
     executor.exec_quiet("cmd wifi stop-softap 2>/dev/null || true");
     let _ = stop_standalone_6g(executor);
 
-    // 3. Resolve SSID & Passphrase
+    // 3. Probe 6 GHz hardware, driver, INI, and hostapd toolchain dynamically (zero hardcoding)
+    let probe = probe_6g_support(executor);
+    if probe.verdict == SupportVerdict::RootRequired {
+        return Err(OrchestratorError::RootRequired);
+    }
+    let Some(hostapd_bin) = probe.hostapd_path.as_deref() else {
+        return Err(OrchestratorError::RadioVerification(
+            "Executable hostapd binary not found on device. | 设备上未找到可执行的 hostapd 组件。".into(),
+        ));
+    };
+    if probe.phy_6g.band4_present {
+        check_6g_width_cap(profile.bandwidth.mhz(), probe.phy_6g.max_6g_width_mhz)?;
+    }
+
+    // 4. Resolve SSID & Passphrase
     let (sys_ssid, sys_pass) = read_system_softap_config(executor);
     let pass = passphrase.unwrap_or(sys_pass);
     let ssid = sys_ssid;
 
-    // 4. Resolve primary channel: Default to 37 (PSC) if not specified or ACS (0)
+    // 5. Ensure driver & INI are ready via the transactional generic Qualcomm injector
+    let bypass_pref = matches!(
+        executor.exec("test -f /dev/.hu6g_bypass_sta_ap"),
+        Ok(out) if out.success()
+    );
+    let inject_rep = driver_inject::inject_from_probe(&probe, bypass_pref, false, executor);
+    if !inject_rep.ok {
+        return Err(OrchestratorError::RadioVerification(inject_rep.reason));
+    }
+    check_6g_width_cap(profile.bandwidth.mhz(), inject_rep.max_6g_width_mhz)?;
+
+    // 6. Resolve primary channel (prefer explicit channel, else first usable PSC channel, else 37)
     let primary = match profile.channel {
         Some(ch) if ch > 0 && Band::B6G.is_valid_channel(ch) => ch,
-        _ => 37,
+        _ => probe.phy_6g.first_usable_channel.unwrap_or(37),
     };
     let freq = Band::B6G.frequency_of(primary);
 
-    // 5. Ensure Qualcomm Kiwi v2 driver has 6 GHz SAP INI parameters loaded (in-memory only)
-    ensure_kiwi_6g_driver_ready(executor)?;
-
-    // 6. Ensure wlan0 is UP and target 6 GHz channel is unblocked by regulatory domain
+    // 7. Verify target 6 GHz channel is unblocked by regulatory domain
     ensure_6g_channel_unblocked(primary, freq, executor)?;
 
-    // 7. Create swlan0 interface on the active wiphy and verify it exists
+    // 8. Create swlan0 interface on the active wiphy and verify it exists
     println!("[*] Creating swlan0 6 GHz AP interface... | 正在创建 6 GHz 独立热点接口 swlan0...");
     let _ = std::io::Write::flush(&mut std::io::stdout());
     executor.exec_quiet("iw dev swlan0 del 2>/dev/null || true");
@@ -617,7 +538,7 @@ fn start_standalone_6g_inner(
         )));
     }
 
-    // 8. Generate and write hostapd configuration with correct ownership & SELinux context
+    // 9. Generate and write hostapd configuration with correct ownership & SELinux context
     let conf = generate_hostapd_conf(
         &ssid,
         &pass,
@@ -638,7 +559,7 @@ fn start_standalone_6g_inner(
          && chown wifi:wifi /data/vendor/wifi/hostapd/ctrl && restorecon -R /data/vendor/wifi/hostapd 2>/dev/null || true"
     ));
 
-    // 9. Launch hostapd with global control socket (logs isolated in 0700 Root-only /dev/hu6g_rt)
+    // 10. Launch hostapd dynamically using probed launch_mode (GlobalCli vs DirectConf)
     println!(
         "[*] Starting 6 GHz hostapd (ch {primary} / {} MHz)... | 正在启动 6 GHz hostapd（信道 {primary} / {} MHz）...",
         profile.bandwidth.mhz(),
@@ -648,71 +569,92 @@ fn start_standalone_6g_inner(
     executor.exec_quiet(
         "mkdir -m 0700 -p /dev/hu6g_rt && chown 0:0 /dev/hu6g_rt && rm -f /data/vendor/wifi/hostapd/global /dev/hu6g_rt/hostapd.log",
     );
-    let hostapd_cmd = "/vendor/bin/hw/hostapd -dd -g /data/vendor/wifi/hostapd/global > /dev/hu6g_rt/hostapd.log 2>&1 < /dev/null &";
-    executor.exec_checked(hostapd_cmd)?;
 
-    let mut global_ready = false;
-    for _ in 0..50 {
-        if executor
-            .exec("test -S /data/vendor/wifi/hostapd/global")?
-            .success()
-        {
-            global_ready = true;
-            break;
+    let (add_reply, enable_reply, ap_ready) = if probe.launch_mode == HostapdLaunchMode::GlobalCli
+        && let Some(cli_bin) = probe.hostapd_cli_path.as_deref()
+    {
+        let hostapd_cmd = format!(
+            "{hostapd_bin} -dd -g /data/vendor/wifi/hostapd/global > /dev/hu6g_rt/hostapd.log 2>&1 < /dev/null &"
+        );
+        executor.exec_checked(&hostapd_cmd)?;
+
+        let mut global_ready = false;
+        for _ in 0..50 {
+            if executor
+                .exec("test -S /data/vendor/wifi/hostapd/global")?
+                .success()
+            {
+                global_ready = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
         }
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
-    if !global_ready {
-        let log = executor
-            .exec("cat /dev/hu6g_rt/hostapd.log 2>/dev/null")
-            .map(|o| o.stdout)
-            .unwrap_or_default();
-        let reason = extract_hostapd_failure_reason("", "", &log, "");
-        return Err(OrchestratorError::RadioVerification(format!(
-            "hostapd global control socket did not start ({reason}) | hostapd 全局控制接口未就绪（{reason}）"
-        )));
-    }
-    for _ in 0..10 {
-        if let Ok(ping) =
-            executor.exec("/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd -i global ping 2>/dev/null")
-        {
-            if ping.stdout.trim() == "PONG" {
+        if !global_ready {
+            let log = executor
+                .exec("cat /dev/hu6g_rt/hostapd.log 2>/dev/null")
+                .map(|o| o.stdout)
+                .unwrap_or_default();
+            let reason = extract_hostapd_failure_reason("", "", &log, "");
+            return Err(OrchestratorError::RadioVerification(format!(
+                "hostapd global control socket did not start ({reason}) | hostapd 全局控制接口未就绪（{reason}）"
+            )));
+        }
+        let ping_cmd = format!("{cli_bin} -p /data/vendor/wifi/hostapd -i global ping 2>/dev/null");
+        for _ in 0..10 {
+            if let Ok(ping) = executor.exec(&ping_cmd)
+                && ping.stdout.trim() == "PONG"
+            {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+
+        let add_cmd =
+            format!("{cli_bin} -p /data/vendor/wifi/hostapd -i global raw ADD swlan0 config={conf_path}");
+        let add_out = executor.exec(&add_cmd)?;
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        let enable_cmd = format!("{cli_bin} -p /data/vendor/wifi/hostapd/ctrl -i swlan0 enable 2>&1");
+        let enable_out = executor.exec(&enable_cmd).unwrap_or_default();
+
+        let status_cmd = format!("{cli_bin} -p /data/vendor/wifi/hostapd/ctrl -i swlan0 status 2>/dev/null");
+        let mut ready = false;
+        for _ in 0..50 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            if let Ok(out) = executor.exec(&status_cmd)
+                && out.success()
+                && out.stdout.contains("state=ENABLED")
+            {
+                ready = true;
                 break;
             }
         }
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
-
-    let add_cmd = format!(
-        "/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd -i global raw ADD swlan0 config={}",
-        conf_path
-    );
-    let add_out = executor.exec(&add_cmd)?;
-    std::thread::sleep(std::time::Duration::from_millis(150));
-    let enable_out = executor
-        .exec("/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd/ctrl -i swlan0 enable 2>&1")
-        .unwrap_or_default();
-
-    // 10. Poll for AP state ENABLED (up to 5 seconds)
-    let mut ap_ready = false;
-    for _ in 0..50 {
-        std::thread::sleep(std::time::Duration::from_millis(100));
-        if let Ok(out) = executor
-            .exec("/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd/ctrl -i swlan0 status 2>/dev/null")
+        if !ready
+            && let Ok(out) = executor.exec("iw dev swlan0 info 2>/dev/null")
+            && out.success()
+            && out.stdout.contains("channel ")
         {
-            if out.success() && out.stdout.contains("state=ENABLED") {
-                ap_ready = true;
+            ready = true;
+        }
+        (add_out.stdout, enable_out.stdout, ready)
+    } else {
+        // DirectConf mode: ROM ships hostapd without hostapd_cli; start directly with conf file.
+        let direct_cmd =
+            format!("{hostapd_bin} -dd {conf_path} > /dev/hu6g_rt/hostapd.log 2>&1 < /dev/null &");
+        executor.exec_checked(&direct_cmd)?;
+        let mut ready = false;
+        for _ in 0..50 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            if let Ok(out) = executor.exec("iw dev swlan0 info 2>/dev/null")
+                && out.success()
+                && out.stdout.contains("channel ")
+            {
+                ready = true;
                 break;
             }
         }
-    }
-    if !ap_ready {
-        if let Ok(out) = executor.exec("iw dev swlan0 info 2>/dev/null") {
-            if out.success() && out.stdout.contains("channel ") {
-                ap_ready = true;
-            }
-        }
-    }
+        (String::new(), String::new(), ready)
+    };
+
     if !ap_ready {
         let log = executor
             .exec("cat /dev/hu6g_rt/hostapd.log 2>/dev/null")
@@ -722,7 +664,7 @@ fn start_standalone_6g_inner(
             .exec("dmesg 2>/dev/null | grep -iE 'swlan0|wlan_hdd_set_channel|start_bss|start_ap|Invalid freq|Invalid channel' | tail -n 10")
             .map(|o| o.stdout)
             .unwrap_or_default();
-        let reason = extract_hostapd_failure_reason(&add_out.stdout, &enable_out.stdout, &log, &dmesg_tail);
+        let reason = extract_hostapd_failure_reason(&add_reply, &enable_reply, &log, &dmesg_tail);
         return Err(OrchestratorError::RadioVerification(format!(
             "Standalone 6 GHz AP failed on swlan0 (ch {primary} / {} MHz): {reason} | 独立 6 GHz 热点在 swlan0（信道 {primary} / {} MHz）启动失败：{reason}",
             profile.bandwidth.mhz(),
@@ -780,9 +722,12 @@ fn start_standalone_6g_inner(
         .unwrap_or_else(|| profile.bandwidth.mhz());
     let reported_rate = verified_radio.phy_rate_mbps;
 
+    let device_model =
+        crate::vendor::DeviceInfo::from_executor(executor).map_or_else(|_| "unknown".into(), |d| d.model);
+
     Ok(ApplySummary {
-        device_model: "PHY120".into(),
-        adapter_name: "oplus(coloros)-standalone-6g",
+        device_model,
+        adapter_name: "standalone-6g",
         planned_channels: vec![verified_radio.channel],
         uses_acs: profile.channel.is_none() || profile.channel == Some(0),
         single_channel: Some(verified_radio.channel),
@@ -796,7 +741,9 @@ fn start_standalone_6g_inner(
 /// 中文：停止独立 6 GHz 热点并清理 `swlan0` 接口、转发/DHCP 守护进程与监管域覆盖。
 pub fn stop_standalone_6g(executor: &dyn PrivilegeExecutor) -> Result<(), OrchestratorError> {
     executor.exec_quiet(
-        "/vendor/bin/hostapd_cli -p /data/vendor/wifi/hostapd -i global raw REMOVE swlan0 2>/dev/null || true; \
+        "for b in /vendor/bin/hostapd_cli /system/bin/hostapd_cli /vendor/bin/hw/hostapd_cli; do \
+           if [ -x \"$b\" ]; then \"$b\" -p /data/vendor/wifi/hostapd -i global raw REMOVE swlan0 2>/dev/null || true; break; fi; \
+         done; \
          pkill -f hu6g_forwarding_daemon.sh 2>/dev/null || true; \
          pkill -f 'wifi7core dhcp-server' 2>/dev/null || true; \
          pkill -f 'udhcpd.*192.168.60.1' 2>/dev/null || true; \
@@ -1441,9 +1388,32 @@ Wiphy phy2
     #[test]
     fn start_standalone_6g_fast_path_uses_dynamic_phy_and_skips_reload_when_ready() {
         use crate::exec::mock::MockExecutor;
+        let ready_probe = "\
+MOD_NAME=qca_cld3_kiwi_v2
+MOD_PATH=/vendor_dlkm/lib/modules/qca_cld3_kiwi_v2.ko
+INI_PATH=/mnt/vendor/persist/wlan/WCNSS_qcom_cfg.ini
+HOSTAPD=/vendor/bin/hw/hostapd
+HOSTAPD_CLI=/vendor/bin/hostapd_cli
+BDF=1
+REG=US
+---PROC_MODULES---
+qca_cld3_kiwi_v2 12468224 0 - Live 0x0 (O)
+---INI_CONTENT---
+BandCapability=7
+gindoor_channel_support=1
+gSapAllowAllChannel=1
+g11dSupportEnabled=0
+END
+---IW_PHY---
+Wiphy phy2
+\tBand 4:
+\t\tEHT PHY Capabilities:
+\t\t\t320 MHz in the 6 GHz band
+\t\t* 6135 MHz [37] (24.0 dBm)
+";
         let exec = MockExecutor::new()
             .on_ok("id -u", "0\n")
-            .on_ok("if [ -f /dev/.hu6g_kiwi_driver_ready ]", "READY\n")
+            .on_ok("rl(){ readlink -f", ready_probe)
             .on_ok("iw phy 2>/dev/null", "Wiphy phy2\n\tBand 4:\n\t\t* 6135 MHz [37] (24.0 dBm)\n")
             .on_ok("PHY=$(iw dev wlan0 info", "phy2\n")
             .on_ok("iw phy \"phy2\" interface add swlan0 type __ap", "")
@@ -1459,7 +1429,8 @@ Wiphy phy2
             .on_ok("ip addr add 192.168.60.1/24 dev swlan0", "")
             .on_ok("ip link set swlan0 up", "")
             .on_ok("mkdir -m 0700 -p /dev/hu6g_rt && chown 0:0 /dev/hu6g_rt && (umask 0077; cat <<'HU6G_DAEMON_EOF'", "")
-            .on_ok("iw dev swlan0 info 2>/dev/null", "Interface swlan0\n\ttype AP\n\tchannel 37 (6135 MHz), width: 320 MHz, center1: 6105 MHz\n");
+            .on_ok("iw dev swlan0 info 2>/dev/null", "Interface swlan0\n\ttype AP\n\tchannel 37 (6135 MHz), width: 320 MHz, center1: 6105 MHz\n")
+            .on_ok(crate::vendor::DEVICE_PROPS_CMD, "OPPO\nPHY120\nOPPO\nQTI\npineapple\n");
 
         let profile = RadioProfile {
             band: Band::B6G,
@@ -1472,6 +1443,8 @@ Wiphy phy2
         };
         let summary = start_standalone_6g(&profile, Some("12345678".into()), false, &exec)
             .expect("standalone 6g fast path should succeed");
+        assert_eq!(summary.device_model, "PHY120");
+        assert_eq!(summary.adapter_name, "standalone-6g");
         assert_eq!(summary.verified_radio.channel, 37);
         assert_eq!(summary.verified_radio.bandwidth_mhz, Some(320));
         assert_eq!(summary.verified_radio.frequency, 6135);
@@ -1486,14 +1459,33 @@ Wiphy phy2
     #[test]
     fn start_standalone_6g_reloads_discovered_qcom_ini_and_module_across_oem_paths() {
         use crate::exec::mock::MockExecutor;
+        let locked_probe = "\
+MOD_NAME=qca_cld3_peach_v2
+MOD_PATH=/vendor_dlkm/lib/modules/qca_cld3_peach_v2.ko
+INI_PATH=/vendor/firmware_mnt/image/wlan/qca_cld/peach_v2/WCNSS_qcom_cfg.ini
+HOSTAPD=/vendor/bin/hw/hostapd
+HOSTAPD_CLI=/vendor/bin/hostapd_cli
+BDF=1
+REG=CN
+---PROC_MODULES---
+qca_cld3_peach_v2 12000000 0 - Live 0x0 (O)
+---INI_CONTENT---
+BandCapability=3
+g11dSupportEnabled=1
+END
+---IW_PHY---
+Wiphy phy1
+\tBand 2:
+\t\t* 5180 MHz [36] (20.0 dBm)
+";
         let exec = MockExecutor::new()
             .on_ok("id -u", "0\n")
+            .on_ok("rl(){ readlink -f", locked_probe)
+            .on_ok("TX_MODE=\"inject\"", "INJECT_RESULT=OK\n")
             .on_ok(
-                "if [ -f /dev/.hu6g_kiwi_driver_ready ]",
-                "RELOAD|qca_cld3_peach_v2|/vendor_dlkm/lib/modules/qca_cld3_peach_v2.ko|/vendor/firmware_mnt/image/wlan/qca_cld/peach_v2/WCNSS_qcom_cfg.ini\n",
+                "iw phy 2>/dev/null",
+                "Wiphy phy1\n\tBand 4:\n\t\tEHT PHY Capabilities:\n\t\t\t320 MHz in the 6 GHz band\n\t\t* 5975 MHz [5] (24.0 dBm)\n",
             )
-            .on_ok("set -e\nSTAGE=\"/dev/hu6g_ini_stage\"", "")
-            .on_ok("iw phy 2>/dev/null", "Wiphy phy1\n\tBand 4:\n\t\t* 5975 MHz [5] (24.0 dBm)\n")
             .on_ok("PHY=$(iw dev wlan0 info", "phy1\n")
             .on_ok("iw phy \"phy1\" interface add swlan0 type __ap", "")
             .on_ok("test -e /sys/class/net/swlan0", "")
@@ -1508,7 +1500,8 @@ Wiphy phy2
             .on_ok("ip addr add 192.168.60.1/24 dev swlan0", "")
             .on_ok("ip link set swlan0 up", "")
             .on_ok("mkdir -m 0700 -p /dev/hu6g_rt && chown 0:0 /dev/hu6g_rt && (umask 0077; cat <<'HU6G_DAEMON_EOF'", "")
-            .on_ok("iw dev swlan0 info 2>/dev/null", "Interface swlan0\n\ttype AP\n\tchannel 5 (5975 MHz), width: 320 MHz, center1: 6105 MHz\n");
+            .on_ok("iw dev swlan0 info 2>/dev/null", "Interface swlan0\n\ttype AP\n\tchannel 5 (5975 MHz), width: 320 MHz, center1: 6105 MHz\n")
+            .on_ok(crate::vendor::DEVICE_PROPS_CMD, "OnePlus\nPJD110\nOnePlus\nQTI\npineapple\n");
 
         let profile = RadioProfile {
             band: Band::B6G,
@@ -1521,12 +1514,14 @@ Wiphy phy2
         };
         let summary = start_standalone_6g(&profile, Some("12345678".into()), false, &exec)
             .expect("standalone 6g reload path should succeed");
+        assert_eq!(summary.device_model, "PJD110");
         assert_eq!(summary.verified_radio.channel, 5);
         assert!(exec.commands().iter().any(|c| {
             c.contains("ORIG=\"/vendor/firmware_mnt/image/wlan/qca_cld/peach_v2/WCNSS_qcom_cfg.ini\"")
                 && c.contains("MOD=\"/vendor_dlkm/lib/modules/qca_cld3_peach_v2.ko\"")
                 && c.contains("MOD_NAME=\"qca_cld3_peach_v2\"")
                 && c.contains("gSapAllowAllChannel=1")
+                && c.contains("g11dSupportEnabled=0")
         }));
         assert!(
             exec.commands()
@@ -1536,20 +1531,92 @@ Wiphy phy2
     }
 
     #[test]
-    fn parse_driver_reload_target_validates_paths_and_skips_unsafe_input() {
-        let (mod_name, mod_path, ini_path) = parse_driver_reload_target(
-            "RELOAD|qca_cld3_kiwi_v2|/vendor/lib/modules/qca_cld3_kiwi_v2.ko|/vendor/etc/wifi/WCNSS_qcom_cfg.ini\n",
-        )
-        .expect("valid reload tuple");
-        assert_eq!(mod_name, "qca_cld3_kiwi_v2");
-        assert_eq!(mod_path, "/vendor/lib/modules/qca_cld3_kiwi_v2.ko");
-        assert_eq!(ini_path, "/vendor/etc/wifi/WCNSS_qcom_cfg.ini");
+    fn start_standalone_6g_uses_direct_conf_when_hostapd_cli_absent_and_enforces_width_cap() {
+        use crate::exec::mock::MockExecutor;
+        // 1. ROM without hostapd_cli -> DirectConf launches hostapd with conf file directly.
+        let direct_probe = "\
+MOD_NAME=kiwi_v2
+MOD_PATH=/vendor_dlkm/lib/modules/qca_cld3_kiwi_v2.ko
+INI_PATH=/vendor/firmware_mnt/image/wlan/qca_cld/kiwi_v2/WCNSS_qcom_cfg.ini
+HOSTAPD=/vendor/bin/hostapd
+HOSTAPD_CLI=
+BDF=1
+REG=US
+---PROC_MODULES---
+kiwi_v2 11534336 0 - Live 0x0 (O)
+---INI_CONTENT---
+BandCapability=7
+gindoor_channel_support=1
+gSapAllowAllChannel=1
+g11dSupportEnabled=0
+END
+---IW_PHY---
+Wiphy phy0
+\tBand 4:
+\t\tHE PHY Capabilities:
+\t\t\t160 MHz in the 5 GHz band
+\t\t* 6135 MHz [37] (24.0 dBm)
+";
+        // Requesting 320 MHz on a 160 MHz-capped hardware fails before touching driver/swlan0.
+        let cap_exec = MockExecutor::new()
+            .on_ok("id -u", "0\n")
+            .on_ok("rl(){ readlink -f", direct_probe);
+        let req_320 = RadioProfile {
+            band: Band::B6G,
+            bandwidth: Bandwidth::W320,
+            channel: Some(37),
+            security: Security::Wpa3Sae,
+            wifi6: true,
+            wifi7: true,
+            hidden_ssid: false,
+        };
+        let cap_err = start_standalone_6g(&req_320, Some("12345678".into()), false, &cap_exec)
+            .expect_err("320 MHz must be blocked on 160 MHz hardware");
+        assert!(cap_err.to_string().contains("160 MHz"));
+        assert!(
+            !cap_exec
+                .commands()
+                .iter()
+                .any(|c| c.contains("interface add swlan0"))
+        );
 
-        assert!(parse_driver_reload_target("SKIP\n").is_none());
-        assert!(parse_driver_reload_target("READY\n").is_none());
-        assert!(parse_driver_reload_target("RELOAD|kiwi;id|/vendor/a.ko|/vendor/b.ini").is_none());
-        assert!(parse_driver_reload_target("RELOAD|kiwi|../a.ko|/vendor/b.ini").is_none());
-        assert!(parse_driver_reload_target("RELOAD|kiwi|/vendor/a.ko|/vendor/$(id)/b.ini").is_none());
+        // Requesting 160 MHz succeeds via DirectConf using resolved /vendor/bin/hostapd.
+        let direct_exec = MockExecutor::new()
+            .on_ok("id -u", "0\n")
+            .on_ok("rl(){ readlink -f", direct_probe)
+            .on_ok("iw phy 2>/dev/null", "Wiphy phy0\n\tBand 4:\n\t\t* 6135 MHz [37] (24.0 dBm)\n")
+            .on_ok("PHY=$(iw dev wlan0 info", "phy0\n")
+            .on_ok("iw phy \"phy0\" interface add swlan0 type __ap", "")
+            .on_ok("test -e /sys/class/net/swlan0", "")
+            .on_ok("(umask 0077; cat <<'HU6G_CONF_EOF' > /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf", "")
+            .on_ok("/vendor/bin/hostapd -dd /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf", "")
+            .on_ok("iw dev swlan0 info 2>/dev/null", "Interface swlan0\n\ttype AP\n\tchannel 37 (6135 MHz), width: 160 MHz, center1: 6185 MHz\n")
+            .on_ok("ip addr flush dev swlan0", "")
+            .on_ok("ip addr add 192.168.60.1/24 dev swlan0", "")
+            .on_ok("ip link set swlan0 up", "")
+            .on_ok("mkdir -m 0700 -p /dev/hu6g_rt && chown 0:0 /dev/hu6g_rt && (umask 0077; cat <<'HU6G_DAEMON_EOF'", "")
+            .on_ok(crate::vendor::DEVICE_PROPS_CMD, "Generic\nQCA6E\nGeneric\nQTI\nkalama\n");
+
+        let req_160 = RadioProfile {
+            bandwidth: Bandwidth::W160,
+            wifi7: false,
+            ..req_320
+        };
+        let summary = start_standalone_6g(&req_160, Some("12345678".into()), false, &direct_exec)
+            .expect("DirectConf 160 MHz should succeed");
+        assert_eq!(summary.device_model, "QCA6E");
+        assert!(
+            direct_exec
+                .commands()
+                .iter()
+                .any(|c| c.contains("/vendor/bin/hostapd -dd /data/vendor/wifi/hostapd/hu6g_c1_swlan0.conf"))
+        );
+        assert!(
+            !direct_exec
+                .commands()
+                .iter()
+                .any(|c| c.contains("raw ADD swlan0"))
+        );
     }
 
     #[test]
@@ -1577,9 +1644,32 @@ Wiphy phy2
     #[test]
     fn start_standalone_6g_rejects_and_cleans_up_when_sta_concurrency_forces_24g() {
         use crate::exec::mock::MockExecutor;
+        let ready_probe = "\
+MOD_NAME=qca_cld3_kiwi_v2
+MOD_PATH=/vendor_dlkm/lib/modules/qca_cld3_kiwi_v2.ko
+INI_PATH=/mnt/vendor/persist/wlan/WCNSS_qcom_cfg.ini
+HOSTAPD=/vendor/bin/hw/hostapd
+HOSTAPD_CLI=/vendor/bin/hostapd_cli
+BDF=1
+REG=US
+---PROC_MODULES---
+qca_cld3_kiwi_v2 12468224 0 - Live 0x0 (O)
+---INI_CONTENT---
+BandCapability=7
+gindoor_channel_support=1
+gSapAllowAllChannel=1
+g11dSupportEnabled=0
+END
+---IW_PHY---
+Wiphy phy0
+\tBand 4:
+\t\tEHT PHY Capabilities:
+\t\t\t320 MHz in the 6 GHz band
+\t\t* 6135 MHz [37] (24.0 dBm)
+";
         let exec = MockExecutor::new()
             .on_ok("id -u", "0\n")
-            .on_ok("if [ -f /dev/.hu6g_kiwi_driver_ready ]", "READY\n")
+            .on_ok("rl(){ readlink -f", ready_probe)
             .on_ok("iw phy 2>/dev/null", "Wiphy phy0\n\tBand 4:\n\t\t* 6135 MHz [37] (24.0 dBm)\n")
             .on_ok("PHY=$(iw dev wlan0 info", "phy0\n")
             .on_ok("iw phy \"phy0\" interface add swlan0 type __ap", "")
@@ -1685,16 +1775,6 @@ Wiphy phy2
             check_daemon.status.success(),
             "daemon script syntax error: {}",
             String::from_utf8_lossy(&check_daemon.stderr)
-        );
-
-        let check_reload = Command::new("sh")
-            .args(["-n", "-c", QCOM_DRIVER_RELOAD_BODY])
-            .output()
-            .expect("spawn sh -n on driver reload body");
-        assert!(
-            check_reload.status.success(),
-            "reload script syntax error: {}",
-            String::from_utf8_lossy(&check_reload.stderr)
         );
     }
 }

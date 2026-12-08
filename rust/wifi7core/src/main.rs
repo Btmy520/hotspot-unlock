@@ -73,6 +73,10 @@ enum Commands {
     #[command(name = "probe-6g")]
     Probe6g(StatusArgs),
 
+    /// Transactional in-memory Qualcomm INI driver injector / revert (Root).
+    #[command(name = "driver-inject")]
+    DriverInject(DriverInjectArgs),
+
     /// Local Root AP-interface snapshot; not MLO evidence.
     Links(StatusArgs),
 
@@ -171,6 +175,21 @@ struct StopArgs {
 #[derive(Args, Debug)]
 struct StatusArgs {
     /// Output JSON.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Args, Debug)]
+struct DriverInjectArgs {
+    /// Also patch STA+AP concurrency bypass keys (`SCC=0`, `SBS=1`).
+    #[arg(long)]
+    concurrency_bypass: bool,
+
+    /// Revert any in-memory INI overlay and reload stock vendor `.ko`.
+    #[arg(long)]
+    revert: bool,
+
+    /// Output compact JSON.
     #[arg(long)]
     json: bool,
 }
@@ -371,6 +390,7 @@ fn main() -> ExitCode {
             | Commands::MloExperiment(_)
             | Commands::MloCheckpoint(_)
             | Commands::ConfigTransaction(_)
+            | Commands::DriverInject(_)
     );
     let result = match cli.command {
         Commands::Apply(args) => run_apply(&args, lang, &*executor),
@@ -389,6 +409,19 @@ fn main() -> ExitCode {
             let report = wifi7core::orchestrator::probe_6g_support(&*executor);
             emit_json(&report.to_json(), args.json);
             Ok(())
+        }
+        Commands::DriverInject(args) => {
+            let report = if args.revert {
+                wifi7core::orchestrator::revert_qcom_driver(&*executor)
+            } else {
+                wifi7core::orchestrator::inject_qcom_driver(args.concurrency_bypass, true, &*executor)
+            };
+            emit_json(&report.to_json(), args.json);
+            if report.ok {
+                Ok(())
+            } else {
+                Err(report.reason.into())
+            }
         }
         Commands::Links(args) => run_links(&args, &*executor),
         Commands::MloDiagnostics(args) => run_mlo_diagnostics(&args, &*executor),
@@ -1053,5 +1086,19 @@ mod checkpoint_cli_tests {
             panic!("probe-6g expected");
         };
         assert!(!pretty_args.json);
+
+        let inject = Cli::try_parse_from(["wifi7core", "driver-inject", "--concurrency-bypass", "--json"])
+            .expect("driver-inject --concurrency-bypass --json");
+        let Commands::DriverInject(inj_args) = inject.command else {
+            panic!("driver-inject expected");
+        };
+        assert!(inj_args.concurrency_bypass && !inj_args.revert && inj_args.json);
+
+        let revert =
+            Cli::try_parse_from(["wifi7core", "driver-inject", "--revert"]).expect("driver-inject --revert");
+        let Commands::DriverInject(rev_args) = revert.command else {
+            panic!("driver-inject expected");
+        };
+        assert!(rev_args.revert && !rev_args.concurrency_bypass && !rev_args.json);
     }
 }
