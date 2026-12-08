@@ -38,6 +38,14 @@ impl VendorAdapter for GenericQualcommAdapter {
         base
     }
 
+    fn settle_radio(
+        &self,
+        profile: &RadioProfile,
+        executor: &dyn PrivilegeExecutor,
+    ) -> Result<(), VendorError> {
+        super::oplus_channel::settle_2g4_40mhz(*profile, executor)
+    }
+
     fn post_configure(&self, _e: &dyn PrivilegeExecutor) -> Result<(), VendorError> {
         Ok(())
     }
@@ -74,5 +82,21 @@ mod tests {
         assert!(adapter.pre_configure(&profile, &exec).is_ok());
         assert!(adapter.post_configure(&exec).is_ok());
         assert_eq!(adapter.refine_channels(&[36, 40], &profile), &[36, 40]);
+    }
+
+    #[test]
+    fn generic_adapter_settle_radio_enables_2g4_40mhz_obss_widening() {
+        let adapter = GenericQualcommAdapter;
+        let profile = RadioProfile {
+            band: Band::B2G4,
+            bandwidth: Bandwidth::W40,
+            channel: None,
+            ..RadioProfile::default()
+        };
+        let exec = MockExecutor::new().on_ok(
+            crate::status::DUMPSYS_STATUS_CMD,
+            "mCurrentSoftApInfoMap {wlan2=SoftApInfo{bandwidth= 3, frequency= 2462, wifiStandard= 4}}",
+        );
+        assert!(adapter.settle_radio(&profile, &exec).is_ok());
     }
 }

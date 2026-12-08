@@ -148,6 +148,25 @@ pub fn bonded_layout_5g(primary: u8, width: crate::domain::Bandwidth) -> Option<
     Some((center, offset))
 }
 
+/// Computes the center frequency and HT secondary offset for a 2.4 GHz 40 MHz bonded pair.
+///
+/// Channels 1–7 bond upward (`HT40+`, secondary `ch + 4`, center `freq + 10 MHz`);
+/// channels 8–13 bond downward (`HT40-`, secondary `ch - 4`, center `freq - 10 MHz`).
+/// Returns `None` outside channels 1–13.
+///
+/// 中文：计算 2.4 GHz 40 MHz 捆绑布局的中心频率与 HT 辅信道偏移：
+/// 信道 1–7 向上捆绑（`HT40+`，`freq + 10 MHz`），信道 8–13 向下捆绑（`HT40-`，`freq - 10 MHz`），
+/// 越界信道返回 `None`。
+#[must_use]
+pub fn bonded_layout_2g4(primary: u8) -> Option<(u32, i8)> {
+    use crate::domain::Band;
+    match primary {
+        1..=7 => Some((Band::B2G4.frequency_of(primary) + 10, 1)),
+        8..=13 => Some((Band::B2G4.frequency_of(primary) - 10, -1)),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,6 +195,18 @@ mod tests {
         assert_eq!(bonded_layout_5g(48, Bandwidth::W160), Some((5250, -1)));
         assert_eq!(bonded_layout_5g(161, Bandwidth::W80), Some((5775, -1)));
         assert_eq!(bonded_layout_5g(165, Bandwidth::W80), None);
+    }
+
+    #[test]
+    fn bonded_layout_2g4_maps_ht40_plus_and_minus_without_out_of_range_channels() {
+        assert_eq!(bonded_layout_2g4(0), None);
+        assert_eq!(bonded_layout_2g4(1), Some((2422, 1)));
+        assert_eq!(bonded_layout_2g4(6), Some((2447, 1)));
+        assert_eq!(bonded_layout_2g4(7), Some((2452, 1)));
+        assert_eq!(bonded_layout_2g4(8), Some((2437, -1)));
+        assert_eq!(bonded_layout_2g4(11), Some((2452, -1)));
+        assert_eq!(bonded_layout_2g4(13), Some((2462, -1)));
+        assert_eq!(bonded_layout_2g4(14), None);
     }
 
     #[test]

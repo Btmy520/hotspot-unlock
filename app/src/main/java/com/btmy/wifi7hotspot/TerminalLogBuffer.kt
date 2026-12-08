@@ -313,7 +313,7 @@ internal class TerminalLogBuffer(
 
         private val DIAG_INI_SHELL_SCRIPT: String =
             """FOUND=0; for f in ${'$'}(find /mnt/vendor/persist /vendor /odm -maxdepth 5 -name "WCNSS_qcom_cfg.ini" 2>/dev/null); do """ +
-                """FOUND=1; echo "=== ${'$'}f ==="; grep -iE "BandCapability|gindoor|gSapAllowAllChannel|MccToScc|enable_sbs|g11dSupportEnabled" "${'$'}f" || echo "(no matching keys)"; """ +
+                """FOUND=1; echo "=== ${'$'}f ==="; grep -iE "BandCapability|gindoor|gSapAllowAllChannel|MccToScc|enable_sbs|g11dSupportEnabled|gChannelBondingMode24GHz|override_ht20_40_24g|gEnableApOBSSProt" "${'$'}f" || echo "(no matching keys)"; """ +
                 """done; [ "${'$'}FOUND" -eq 0 ] && echo "WCNSS_qcom_cfg.ini not found" || true"""
 
         /**

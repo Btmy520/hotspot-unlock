@@ -124,6 +124,10 @@ class MultiBandHotspotHelperTest {
             assertTrue(cmd.contains("wifi7core dhcp-server --iface swlan0"))
             assertTrue(cmd.contains("wifi7core dhcp-server --iface swlan1"))
         }
+        assertTrue(
+            "2.4G companion STA alignment must flip both HT40+ and HT40- symmetrically",
+            cmd24_5_80.contains("s/^ht_capab=\\[HT40-\\]/ht_capab=[HT40+]/"),
+        )
 
         val shFile = File("/bin/sh")
         if (shFile.canExecute()) {

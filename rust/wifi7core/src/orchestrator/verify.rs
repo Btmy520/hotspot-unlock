@@ -60,6 +60,79 @@ fn timeout_error(profile: RadioProfile, state: &HotspotState) -> OrchestratorErr
     ))
 }
 
+fn mismatch_message(profile: RadioProfile, state: &HotspotState) -> String {
+    let actual_band = state.band.map_or("?", crate::domain::Band::key);
+    let actual_width = state
+        .bandwidth_mhz
+        .map_or_else(|| "?".to_string(), |w| format!("{w} MHz"));
+    if wifi7_stripped(profile, state) {
+        "System disabled 802.11be (Wi-Fi 7) for this SoftAP configuration; hotspot fell back to Wi-Fi 6. Verify WPA3 / WPA2+WPA3 security and 11be overlay support. | 系统在启动时禁用了 802.11be（Wi-Fi 7），热点已回落为 Wi-Fi 6；请确认安全模式为 WPA3 或 WPA2/WPA3 混合并检查 11be 覆盖开关。"
+            .to_string()
+    } else if profile.band == crate::domain::Band::B5G
+        && profile.bandwidth == crate::domain::Bandwidth::W160
+        && state.bandwidth_mhz.is_some_and(|w| w < 160)
+    {
+        if state.sta_connected {
+            let sta_band = state
+                .sta_frequency
+                .and_then(crate::domain::Band::from_frequency)
+                .map_or("Wi-Fi", crate::domain::Band::display_name);
+            format!(
+                "Phone Wi-Fi ({sta_band}) is connected; driver STA+AP concurrency limits 5 GHz hotspot to {actual_width} (ch {}, requested 160 MHz). Turn off phone Wi-Fi and retry. | 手机正连接 {sta_band} Wi-Fi，驱动 STA+AP 并发已将 5 GHz 热点限制为 {actual_width}（信道 {}，请求 160 MHz）。请关闭手机 Wi-Fi 后重试。",
+                state.channel, state.channel,
+            )
+        } else {
+            format!(
+                "Firmware settled on {actual_band} ch {} ({actual_width}, requested 160 MHz) with phone Wi-Fi disconnected; check country code or DFS channel policy. | 手机未连接 Wi-Fi，但固件仍运行于 {actual_band} 信道 {}（{actual_width}，请求 160 MHz），请检查国家码或 DFS 信道策略。",
+                state.channel, state.channel,
+            )
+        }
+    } else if profile.band == crate::domain::Band::B2G4
+        && profile.bandwidth == crate::domain::Bandwidth::W40
+        && state.bandwidth_mhz.is_some_and(|w| w < 40)
+    {
+        let sta_on_2g4 = state.sta_connected
+            && state.sta_frequency.and_then(crate::domain::Band::from_frequency)
+                == Some(crate::domain::Band::B2G4);
+        if sta_on_2g4 {
+            format!(
+                "2.4 GHz hotspot settled on {actual_width} (ch {}, requested 40 MHz) with 2.4 GHz phone Wi-Fi connected; driver concurrency or 802.11n OBSS coexistence limited bandwidth. | 2.4 GHz 热点稳定运行于 {actual_width}（信道 {}，请求 40 MHz），当前手机正连接 2.4 GHz Wi-Fi，驱动并发或 802.11n OBSS 共存已限制频宽。",
+                state.channel, state.channel,
+            )
+        } else {
+            format!(
+                "2.4 GHz hotspot settled on {actual_width} (ch {}, requested 40 MHz) due to 802.11n OBSS coexistence or driver 2.4 GHz channel-bonding limit (check gChannelBondingMode24GHz=1). | 2.4 GHz 热点因 802.11n OBSS 邻区共存扫描或驱动 2.4 GHz 信道捆绑限制稳定于 {actual_width}（信道 {}，请求 40 MHz；请检查 gChannelBondingMode24GHz=1）。",
+                state.channel, state.channel,
+            )
+        }
+    } else if profile.channel.is_some_and(|ch| state.channel != ch)
+        && state.sta_connected
+        && state.sta_frequency == Some(state.frequency)
+    {
+        let req_ch = profile.channel.unwrap_or(0);
+        format!(
+            "Phone Wi-Fi is connected on {actual_band} ch {}; driver SCC forced hotspot to ch {} (requested ch {req_ch}). Turn off phone Wi-Fi and retry. | 手机正连接 {actual_band} 信道 {} Wi-Fi，驱动同频并发（SCC）已将热点锁在信道 {}（请求信道 {req_ch}）。请关闭手机 Wi-Fi 后重试。",
+            state.channel, state.channel, state.channel, state.channel,
+        )
+    } else {
+        let req_ch_en = profile
+            .channel
+            .map_or_else(|| "ACS".to_string(), |c| format!("ch {c}"));
+        let req_ch_zh = profile
+            .channel
+            .map_or_else(|| "自动信道".to_string(), |c| format!("信道 {c}"));
+        format!(
+            "Firmware settled on {actual_band} ch {} ({actual_width}), requested {} {req_ch_en} ({} MHz) | 固件实际稳定运行于 {actual_band} 信道 {}（{actual_width}），与请求的 {} {req_ch_zh}（{} MHz）不符",
+            state.channel,
+            profile.band.key(),
+            profile.bandwidth.mhz(),
+            state.channel,
+            profile.band.key(),
+            profile.bandwidth.mhz(),
+        )
+    }
+}
+
 fn verify_samples(
     profile: RadioProfile,
     mut query: impl FnMut() -> Result<HotspotState, OrchestratorError>,
@@ -91,59 +164,9 @@ fn verify_samples(
                     mismatch_streak = 1;
                 }
                 if mismatch_streak >= STABLE_MISMATCH_SAMPLES {
-                    let actual_band = state.band.map_or("?", crate::domain::Band::key);
-                    let actual_width = state
-                        .bandwidth_mhz
-                        .map_or_else(|| "?".to_string(), |w| format!("{w} MHz"));
-                    let message = if wifi7_stripped(profile, &state) {
-                        "System disabled 802.11be (Wi-Fi 7) for this SoftAP configuration; hotspot fell back to Wi-Fi 6. Verify WPA3 / WPA2+WPA3 security and 11be overlay support. | 系统在启动时禁用了 802.11be（Wi-Fi 7），热点已回落为 Wi-Fi 6；请确认安全模式为 WPA3 或 WPA2/WPA3 混合并检查 11be 覆盖开关。"
-                            .to_string()
-                    } else if profile.band == crate::domain::Band::B5G
-                        && profile.bandwidth == crate::domain::Bandwidth::W160
-                        && state.bandwidth_mhz.is_some_and(|w| w < 160)
-                    {
-                        if state.sta_connected {
-                            let sta_band = state
-                                .sta_frequency
-                                .and_then(crate::domain::Band::from_frequency)
-                                .map_or("Wi-Fi", crate::domain::Band::display_name);
-                            format!(
-                                "Phone Wi-Fi ({sta_band}) is connected; driver STA+AP concurrency limits 5 GHz hotspot to {actual_width} (ch {}, requested 160 MHz). Turn off phone Wi-Fi and retry. | 手机正连接 {sta_band} Wi-Fi，驱动 STA+AP 并发已将 5 GHz 热点限制为 {actual_width}（信道 {}，请求 160 MHz）。请关闭手机 Wi-Fi 后重试。",
-                                state.channel, state.channel,
-                            )
-                        } else {
-                            format!(
-                                "Firmware settled on {actual_band} ch {} ({actual_width}, requested 160 MHz) with phone Wi-Fi disconnected; check country code or DFS channel policy. | 手机未连接 Wi-Fi，但固件仍运行于 {actual_band} 信道 {}（{actual_width}，请求 160 MHz），请检查国家码或 DFS 信道策略。",
-                                state.channel, state.channel,
-                            )
-                        }
-                    } else if profile.channel.is_some_and(|ch| state.channel != ch)
-                        && state.sta_connected
-                        && state.sta_frequency == Some(state.frequency)
-                    {
-                        let req_ch = profile.channel.unwrap_or(0);
-                        format!(
-                            "Phone Wi-Fi is connected on {actual_band} ch {}; driver SCC forced hotspot to ch {} (requested ch {req_ch}). Turn off phone Wi-Fi and retry. | 手机正连接 {actual_band} 信道 {} Wi-Fi，驱动同频并发（SCC）已将热点锁在信道 {}（请求信道 {req_ch}）。请关闭手机 Wi-Fi 后重试。",
-                            state.channel, state.channel, state.channel, state.channel,
-                        )
-                    } else {
-                        let req_ch_en = profile
-                            .channel
-                            .map_or_else(|| "ACS".to_string(), |c| format!("ch {c}"));
-                        let req_ch_zh = profile
-                            .channel
-                            .map_or_else(|| "自动信道".to_string(), |c| format!("信道 {c}"));
-                        format!(
-                            "Firmware settled on {actual_band} ch {} ({actual_width}), requested {} {req_ch_en} ({} MHz) | 固件实际稳定运行于 {actual_band} 信道 {}（{actual_width}），与请求的 {} {req_ch_zh}（{} MHz）不符",
-                            state.channel,
-                            profile.band.key(),
-                            profile.bandwidth.mhz(),
-                            state.channel,
-                            profile.band.key(),
-                            profile.bandwidth.mhz(),
-                        )
-                    };
-                    return Err(OrchestratorError::RadioVerification(message));
+                    return Err(OrchestratorError::RadioVerification(mismatch_message(
+                        profile, &state,
+                    )));
                 }
             } else {
                 previous_mismatch = None;
@@ -343,5 +366,38 @@ mod tests {
         let non_scc_err = verify_samples(profile, || Ok(scc_locked.clone()), || {}, Duration::from_secs(60))
             .expect_err("must still reject mismatched channel");
         assert!(!non_scc_err.to_string().contains("SCC"));
+    }
+
+    #[test]
+    fn two_four_ghz_40m_fallback_reports_obss_and_distinguishes_2g4_sta() {
+        let profile = RadioProfile {
+            band: Band::B2G4,
+            bandwidth: crate::domain::Bandwidth::W40,
+            channel: None,
+            ..RadioProfile::default()
+        };
+        let mut fallback = HotspotState {
+            is_running: true,
+            ap_instance_count: 1,
+            band: Some(Band::B2G4),
+            channel: 11,
+            frequency: 2462,
+            bandwidth_mhz: Some(20),
+            ..HotspotState::default()
+        };
+        let obss_err = verify_samples(profile, || Ok(fallback.clone()), || {}, Duration::from_secs(60))
+            .expect_err("must report 2.4 GHz OBSS/bonding fallback");
+        let obss_msg = obss_err.to_string();
+        assert!(obss_msg.contains("OBSS"), "expected OBSS hint in {obss_msg}");
+        assert!(
+            obss_msg.contains("gChannelBondingMode24GHz=1"),
+            "expected INI hint in {obss_msg}"
+        );
+
+        fallback.sta_connected = true;
+        fallback.sta_frequency = Some(2412);
+        let sta_err = verify_samples(profile, || Ok(fallback.clone()), || {}, Duration::from_secs(60))
+            .expect_err("must mention 2.4 GHz STA concurrency");
+        assert!(sta_err.to_string().contains("2.4 GHz phone Wi-Fi connected"));
     }
 }

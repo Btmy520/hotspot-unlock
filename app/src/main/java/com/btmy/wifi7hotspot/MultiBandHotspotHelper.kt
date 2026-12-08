@@ -264,7 +264,9 @@ internal object MultiBandHotspotHelper {
                 }.trim()
             }
             RadioConfig.Band.BAND_24G -> {
-                val htLine = if (widthMhz >= 40) "ht_capab=[HT40+]\n" else ""
+                val htLine = if (widthMhz >= 40) {
+                    if (channel > 7) "ht_capab=[HT40-]\n" else "ht_capab=[HT40+]\n"
+                } else ""
                 buildString {
                     append("hw_mode=g\n")
                     append("channel=$channel\n")
@@ -610,6 +612,8 @@ internal object MultiBandHotspotHelper {
                       sed -i "s/^channel=.*/channel=${'$'}STA_CH24/" "$CONF_B"
                       if [ "${'$'}STA_CH24" -gt 7 ]; then
                         sed -i 's/^ht_capab=\[HT40+\]/ht_capab=[HT40-]/' "$CONF_B"
+                      else
+                        sed -i 's/^ht_capab=\[HT40-\]/ht_capab=[HT40+]/' "$CONF_B"
                       fi
                     fi
                     """.trimIndent(),

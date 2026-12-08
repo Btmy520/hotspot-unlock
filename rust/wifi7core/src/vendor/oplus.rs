@@ -68,6 +68,7 @@ impl VendorAdapter for OplusAdapter {
         profile: &RadioProfile,
         executor: &dyn PrivilegeExecutor,
     ) -> Result<(), VendorError> {
+        super::oplus_channel::settle_2g4_40mhz(*profile, executor)?;
         super::oplus_channel::settle(*profile, executor)
     }
 

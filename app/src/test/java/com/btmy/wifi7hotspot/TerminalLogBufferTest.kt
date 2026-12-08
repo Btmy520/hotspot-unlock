@@ -189,6 +189,9 @@ class TerminalLogBufferTest {
         val diagIni = TerminalLogBuffer.resolveTerminalCommand("diag-ini") as ResolvedTerminalCommand.Execute
         assertTrue(diagIni.requiresRoot)
         assertTrue(diagIni.shellCommand.contains("BandCapability"))
+        assertTrue(diagIni.shellCommand.contains("gChannelBondingMode24GHz"))
+        assertTrue(diagIni.shellCommand.contains("override_ht20_40_24g"))
+        assertTrue(diagIni.shellCommand.contains("gEnableApOBSSProt"))
 
         // Non-Root command presets hide Root-only telemetry and 6G probe commands.
         assertFalse(TerminalLogBuffer.commonCommandsForPrivilege(canUseRoot = false).contains("wifi7core clients --json"))

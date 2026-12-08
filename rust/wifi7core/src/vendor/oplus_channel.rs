@@ -17,7 +17,159 @@ use super::VendorError;
 const AP_READY_TIMEOUT: Duration = Duration::from_secs(20);
 const CSA_DFS_TIMEOUT: Duration = Duration::from_secs(75);
 const CSA_NON_DFS_TIMEOUT: Duration = Duration::from_secs(15);
+const WIDEN_2G4_TIMEOUT: Duration = Duration::from_secs(12);
 const STABLE_WIDTH_MISMATCH_SAMPLES: usize = 6;
+const STABLE_2G4_FALLBACK_SAMPLES: usize = 2;
+const HOSTAPD_CTRL_DIRS: &[&str] = &[
+    "/data/vendor/wifi/hostapd/ctrl",
+    "/data/vendor/wifi/hostapd/sockets",
+    "/data/misc/wifi/hostapd",
+];
+
+pub(super) fn settle_2g4_40mhz(
+    profile: RadioProfile,
+    executor: &dyn PrivilegeExecutor,
+) -> Result<(), VendorError> {
+    settle_2g4_with_wait(
+        profile,
+        executor,
+        || std::thread::sleep(Duration::from_millis(500)),
+        || std::thread::sleep(Duration::from_millis(200)),
+        AP_READY_TIMEOUT,
+        WIDEN_2G4_TIMEOUT,
+    )
+}
+
+fn wait_for_2g4_fallback(
+    executor: &dyn PrivilegeExecutor,
+    mut wait_poll: impl FnMut(),
+    ready_timeout: Duration,
+) -> Result<Option<(HotspotState, String)>, VendorError> {
+    let deadline = Instant::now() + ready_timeout;
+    let mut fallback_streak = 0usize;
+    loop {
+        let output = executor.exec_checked(DUMPSYS_STATUS_CMD)?;
+        let state = HotspotState::parse(&output.stdout);
+        if state.is_running
+            && state.ap_instance_count == 1
+            && state.band == Some(Band::B2G4)
+            && state.frequency > 0
+        {
+            if state.bandwidth_mhz == Some(Bandwidth::W40.mhz()) {
+                return Ok(None);
+            }
+            if state.bandwidth_mhz.is_some_and(|w| w < Bandwidth::W40.mhz()) {
+                fallback_streak += 1;
+                if fallback_streak >= STABLE_2G4_FALLBACK_SAMPLES {
+                    return Ok(Some((state, interface_name(&output.stdout)?)));
+                }
+            } else {
+                fallback_streak = 0;
+            }
+        } else {
+            fallback_streak = 0;
+        }
+        if Instant::now() >= deadline {
+            return Ok(None);
+        }
+        wait_poll();
+    }
+}
+
+fn resolve_hostapd_ctrl_socket(
+    interface: &str,
+    executor: &dyn PrivilegeExecutor,
+) -> Result<String, VendorError> {
+    let mut last_err = None;
+    for dir in HOSTAPD_CTRL_DIRS {
+        let path = format!("{dir}/{interface}");
+        match executor.send_datagram(&path, b"SET obss_interval 0") {
+            Ok(()) => return Ok(path),
+            Err(err) => last_err = Some(err),
+        }
+    }
+    let detail = last_err.map_or_else(|| "socket not found".to_owned(), |e| e.to_string());
+    Err(VendorError::RfPostConfigure(format!(
+        "Unable to reach hostapd control socket for {interface} ({detail}) | 无法连接 {interface} 的 hostapd 控制套接字（{detail}）"
+    )))
+}
+
+fn settle_2g4_with_wait(
+    profile: RadioProfile,
+    executor: &dyn PrivilegeExecutor,
+    mut wait_poll: impl FnMut(),
+    mut wait_stop: impl FnMut(),
+    ready_timeout: Duration,
+    widen_timeout: Duration,
+) -> Result<(), VendorError> {
+    if profile.band != Band::B2G4 || profile.bandwidth != Bandwidth::W40 {
+        return Ok(());
+    }
+    let Some((state, interface)) = wait_for_2g4_fallback(executor, &mut wait_poll, ready_timeout)? else {
+        return Ok(());
+    };
+    if executor.exec_checked("id -u")?.stdout.trim() != "0" {
+        return Err(VendorError::Unsupported(
+            "2.4 GHz 40 MHz fell back to 20 MHz due to 802.11n OBSS coexistence scan; bypassing OBSS via hostapd requires Root (Shizuku/ADB cannot access its control socket) | 2.4 GHz 40 MHz 因 802.11n OBSS 邻区共存扫描回落至 20 MHz；通过 hostapd 绕过 OBSS 升宽需要 Root 权限，Shizuku/ADB 无权访问".into(),
+        ));
+    }
+    let (_, offset) = channel::bonded_layout_2g4(state.channel).ok_or_else(|| {
+        VendorError::RfPostConfigure(
+            "Unsupported 2.4 GHz primary channel for 40 MHz / 当前 2.4 GHz 主信道不支持 40 MHz".into(),
+        )
+    })?;
+    let (ht_label, ht_cmd) = if offset > 0 {
+        ("HT40+", "SET ht_capab [HT40+]")
+    } else {
+        ("HT40-", "SET ht_capab [HT40-]")
+    };
+    // Probe candidate OEM sockets with a harmless SET before issuing STOP_AP so an
+    // unreachable socket never tears down the running 20 MHz beacon.
+    let ctrl_path = resolve_hostapd_ctrl_socket(&interface, executor)?;
+    println!(
+        "[*] Widening 2.4 GHz ch {} from 20 MHz -> 40 MHz ({ht_label})... | 正在绕过 OBSS 将 2.4 GHz 信道 {} 从 20 MHz 升宽至 40 MHz（{ht_label}）...",
+        state.channel, state.channel,
+    );
+    let _ = std::io::stdout().flush();
+    for cmd in [
+        "SET vht_oper_chwidth 0",
+        "SET he_oper_chwidth 0",
+        "SET eht_oper_chwidth 0",
+        "SET vht_oper_centr_freq_seg0_idx 0",
+        "SET he_oper_centr_freq_seg0_idx 0",
+        "SET eht_oper_centr_freq_seg0_idx 0",
+        ht_cmd,
+        "STOP_AP",
+    ] {
+        executor.send_datagram(&ctrl_path, cmd.as_bytes())?;
+    }
+    wait_stop();
+    executor.send_datagram(&ctrl_path, b"UPDATE_BEACON")?;
+
+    let widen_deadline = Instant::now() + widen_timeout;
+    let mut ok_streak = 0usize;
+    loop {
+        let current = HotspotState::query(executor)?;
+        if current.is_running
+            && current.ap_instance_count == 1
+            && current.band == Some(Band::B2G4)
+            && current.bandwidth_mhz == Some(Bandwidth::W40.mhz())
+        {
+            ok_streak += 1;
+            if ok_streak >= 2 {
+                return Ok(());
+            }
+        } else {
+            ok_streak = 0;
+        }
+        if Instant::now() >= widen_deadline {
+            return Err(VendorError::RfPostConfigure(
+                "Driver/firmware kept 2.4 GHz at 20 MHz after hostapd beacon restart (check gChannelBondingMode24GHz=1 via diag-ini or 2.4 GHz HT40/HE40 support) | 重启 hostapd 信标后驱动/固件仍将 2.4 GHz 限制在 20 MHz（请通过 diag-ini 检查 gChannelBondingMode24GHz=1 或确认驱动支持 2.4 GHz 40 MHz）".into(),
+            ));
+        }
+        wait_poll();
+    }
+}
 
 pub(super) fn settle(profile: RadioProfile, executor: &dyn PrivilegeExecutor) -> Result<(), VendorError> {
     let csa_timeout = if profile.bandwidth == Bandwidth::W160 {
@@ -326,5 +478,195 @@ mod tests {
         )
         .expect("observed correction");
         assert_eq!(executor.sends.load(Ordering::Relaxed), 2);
+    }
+
+    #[test]
+    fn settle_2g4_40mhz_widens_acs_ch11_via_ht40_minus_and_stops_ap_after_set() {
+        use std::sync::Mutex;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        struct WidenExecutor {
+            queries: AtomicUsize,
+            datagrams: Mutex<Vec<(String, String)>>,
+        }
+        impl PrivilegeExecutor for WidenExecutor {
+            fn exec(&self, command: &str) -> Result<crate::exec::Output, crate::exec::ExecError> {
+                let stdout = if command == "id -u" {
+                    "0\n".to_owned()
+                } else {
+                    let bw = if self.queries.fetch_add(1, Ordering::Relaxed) < 2 {
+                        2 // 20 MHz OBSS fallback
+                    } else {
+                        3 // 40 MHz after STOP_AP + UPDATE_BEACON
+                    };
+                    format!(
+                        "mCurrentSoftApInfoMap {{wlan2=SoftApInfo{{bandwidth= {bw}, frequency= 2462, wifiStandard= 4}}}}"
+                    )
+                };
+                Ok(crate::exec::Output {
+                    stdout,
+                    ..Default::default()
+                })
+            }
+            fn send_datagram(&self, path: &str, message: &[u8]) -> Result<(), crate::exec::ExecError> {
+                self.datagrams
+                    .lock()
+                    .expect("lock")
+                    .push((path.to_owned(), String::from_utf8_lossy(message).into_owned()));
+                Ok(())
+            }
+            fn name(&self) -> &'static str {
+                "widen-2g4-test"
+            }
+        }
+
+        let exec = WidenExecutor {
+            queries: AtomicUsize::new(0),
+            datagrams: Mutex::new(Vec::new()),
+        };
+        let profile = RadioProfile {
+            band: Band::B2G4,
+            bandwidth: Bandwidth::W40,
+            channel: None, // ACS
+            ..RadioProfile::default()
+        };
+        settle_2g4_with_wait(
+            profile,
+            &exec,
+            || {},
+            || {},
+            Duration::from_secs(1),
+            Duration::from_secs(1),
+        )
+        .expect("widened 2.4G ACS ch11 to 40 MHz");
+
+        let sent = exec.datagrams.lock().expect("lock");
+        let cmds: Vec<&str> = sent.iter().map(|(_, c)| c.as_str()).collect();
+        assert_eq!(sent[0].0, "/data/vendor/wifi/hostapd/ctrl/wlan2");
+        assert_eq!(cmds.first().copied(), Some("SET obss_interval 0"));
+        assert!(cmds.contains(&"SET ht_capab [HT40-]"));
+        assert!(cmds.contains(&"SET he_oper_centr_freq_seg0_idx 0"));
+        assert_eq!(cmds[cmds.len() - 2], "STOP_AP");
+        assert_eq!(cmds[cmds.len() - 1], "UPDATE_BEACON");
+    }
+
+    #[test]
+    fn settle_2g4_40mhz_uses_ht40_plus_for_ch6_and_skips_when_already_40m() {
+        let already_40 = MockExecutor::new().on_ok(
+            DUMPSYS_STATUS_CMD,
+            "mCurrentSoftApInfoMap {wlan2=SoftApInfo{bandwidth= 3, frequency= 2437, wifiStandard= 4}}",
+        );
+        let profile = RadioProfile {
+            band: Band::B2G4,
+            bandwidth: Bandwidth::W40,
+            channel: Some(6),
+            ..RadioProfile::default()
+        };
+        settle_2g4_with_wait(
+            profile,
+            &already_40,
+            || {},
+            || {},
+            Duration::from_secs(1),
+            Duration::from_secs(1),
+        )
+        .expect("already 40 MHz must no-op");
+        assert!(
+            !already_40
+                .commands()
+                .iter()
+                .any(|c| c.starts_with("unix-dgram") || c == "id -u")
+        );
+
+        let fallback_ch6 = MockExecutor::new()
+            .on_ok(
+                DUMPSYS_STATUS_CMD,
+                "mCurrentSoftApInfoMap {wlan2=SoftApInfo{bandwidth= 2, frequency= 2437, wifiStandard= 4}}",
+            )
+            .on_ok("id -u", "0\n")
+            .on_ok("unix-dgram", "");
+        assert!(
+            settle_2g4_with_wait(
+                profile,
+                &fallback_ch6,
+                || {},
+                || {},
+                Duration::from_secs(1),
+                Duration::ZERO,
+            )
+            .is_err()
+        );
+        assert!(
+            fallback_ch6
+                .commands()
+                .iter()
+                .any(|c| c.contains("SET ht_capab [HT40+]"))
+        );
+    }
+
+    #[test]
+    fn settle_2g4_40mhz_rejects_non_root_and_never_sends_stop_ap_on_missing_socket() {
+        struct NoSocketExecutor;
+        impl PrivilegeExecutor for NoSocketExecutor {
+            fn exec(&self, command: &str) -> Result<crate::exec::Output, crate::exec::ExecError> {
+                let stdout = if command == "id -u" {
+                    "0\n".to_owned()
+                } else {
+                    "mCurrentSoftApInfoMap {wlan2=SoftApInfo{bandwidth= 2, frequency= 2462, wifiStandard= 4}}"
+                        .to_owned()
+                };
+                Ok(crate::exec::Output {
+                    stdout,
+                    ..Default::default()
+                })
+            }
+            fn send_datagram(&self, _path: &str, message: &[u8]) -> Result<(), crate::exec::ExecError> {
+                assert_ne!(message, b"STOP_AP", "must never send STOP_AP when probe fails");
+                Err(std::io::Error::new(std::io::ErrorKind::NotFound, "no socket").into())
+            }
+            fn name(&self) -> &'static str {
+                "no-socket"
+            }
+        }
+
+        let non_root = MockExecutor::new()
+            .on_ok(
+                DUMPSYS_STATUS_CMD,
+                "mCurrentSoftApInfoMap {wlan2=SoftApInfo{bandwidth= 2, frequency= 2462, wifiStandard= 4}}",
+            )
+            .on_ok("id -u", "2000\n");
+        let profile = RadioProfile {
+            band: Band::B2G4,
+            bandwidth: Bandwidth::W40,
+            channel: None,
+            ..RadioProfile::default()
+        };
+        let err = settle_2g4_with_wait(
+            profile,
+            &non_root,
+            || {},
+            || {},
+            Duration::from_secs(1),
+            Duration::from_secs(1),
+        )
+        .expect_err("non-root must fail explicitly");
+        assert!(matches!(err, VendorError::Unsupported(_)));
+        assert!(
+            !non_root
+                .commands()
+                .iter()
+                .any(|c| c.starts_with("unix-dgram") || c.starts_with("su"))
+        );
+
+        let err = settle_2g4_with_wait(
+            profile,
+            &NoSocketExecutor,
+            || {},
+            || {},
+            Duration::from_secs(1),
+            Duration::from_secs(1),
+        )
+        .expect_err("missing socket must abort before STOP_AP");
+        assert!(matches!(err, VendorError::RfPostConfigure(_)));
     }
 }
