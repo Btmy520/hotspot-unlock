@@ -22,20 +22,23 @@ data class RegulatoryDomainState(
 
 /**
  * Root-only POSIX shell command builder for in-memory 6 GHz regulatory unlock and Qualcomm Force-SCC bypass.
- * Enforces UID 0 check (`[S1]`), `dm-verity` `.ko`/`.ini` whitelist + read-only `tmpfs` bind-mount (`[S4]`),
- * and symmetric `wait_wifi_off` / `ensure_wifi_on` / `trap cleanup_mount` recovery (`[S7]`).
- * 中文：Root 专属的 6 GHz 监管域解锁与高通 Force-SCC 绕过命令生成器，严格遵循 `[S1]`、`[S4]`、`[S7]` 安全红线。
+ * Delegates Qualcomm driver discovery, read-only `tmpfs` minimal INI overlay, safe `rmmod`/`insmod` reload,
+ * and self-healing rollback to the unified native `/data/local/tmp/wifi7core driver-inject` engine
+ * (`[S1]`, `[S4]`, `[S7]`).
+ * 中文：Root 专属的 6 GHz 监管域解锁与高通 Force-SCC 绕过命令生成器；统一委托给原生 `wifi7core driver-inject`
+ * 事务引擎执行动态驱动探测、只读 `tmpfs` 覆盖与失败自愈回滚，彻底消除硬编码与重复脚本（`[S1]`/`[S4]`/`[S7]`）。
  */
 internal object RegulatoryUnlockHelper {
+    internal const val CORE_BIN: String = "/data/local/tmp/wifi7core"
     private const val CLIENT_UNLOCK_MARKER = "/dev/.hu6g_reg_client_unlocked"
-    private const val KIWI_DRIVER_READY_MARKER = "/dev/.hu6g_kiwi_driver_ready"
+    private const val INJECT_STATE_MARKER = "/dev/.hu6g_inject_state"
     private const val CONCURRENCY_BYPASS_READY_MARKER = "/dev/.hu6g_concurrency_bypass_ready"
     private const val CONCURRENCY_BYPASS_PREF_MARKER = "/dev/.hu6g_bypass_sta_ap"
     private const val RESULT_PREFIX = "REGDOM|"
 
     private val READBACK_SNIPPET = """
         CC=${'$'}(cmd wifi get-country-code 2>/dev/null | awk '{print ${'$'}NF; exit}' | tr -cd 'A-Za-z0-9')
-        [ -z "${'$'}CC" ] && CC=${'$'}(iw reg get 2>/dev/null | awk '/country /{print ${'$'}2; exit}' | tr -cd 'A-Za-z0-9')
+        [ -z "${'$'}CC" ] && CC=${'$'}(iw reg get 2>/dev/null | awk '/country /{c=${'$'}2}END{print c}' | tr -cd 'A-Za-z0-9')
         [ -z "${'$'}CC" ] && CC="UNKNOWN"
         READY6G=${'$'}(iw phy 2>/dev/null | awk '
           /^\tBand 4:/ { in_b4=1; next }
@@ -47,7 +50,7 @@ internal object RegulatoryUnlockHelper {
         FORCED=0
         [ -f "$CLIENT_UNLOCK_MARKER" ] && FORCED=1
         BYPASS=0
-        [ -f "$CONCURRENCY_BYPASS_READY_MARKER" ] && BYPASS=1
+        if [ -f "$CONCURRENCY_BYPASS_READY_MARKER" ] || grep -q 'enable_sbs=1' "$INJECT_STATE_MARKER" 2>/dev/null; then BYPASS=1; fi
         echo "${RESULT_PREFIX}${'$'}CC|${'$'}READY6G|${'$'}FORCED|${'$'}BYPASS"
     """.trimIndent()
 
@@ -87,47 +90,6 @@ internal object RegulatoryUnlockHelper {
         }
     """.trimIndent()
 
-    /** Discovers active QCA CLD3 module & WCNSS INI strictly on verified vendor/odm/persist paths. */
-    private val DISCOVER_DRIVER_AND_INI_SNIPPET = """
-        rl() { readlink -f "${'$'}1" 2>/dev/null || echo "${'$'}1"; }
-        L1=/vendor/lib/modules; L2=/vendor_dlkm/lib/modules; L3=/odm_dlkm/lib/modules; N=''; MP=''
-        for n in ${'$'}(awk '${'$'}1~/^(qca_cld3_[A-Za-z0-9_]+|wlan)${'$'}/{print ${'$'}1}' /proc/modules 2>/dev/null); do
-          for d in ${'$'}L1 ${'$'}L2 ${'$'}L3; do
-            if [ -f "${'$'}d/${'$'}n.ko" ]; then N="${'$'}n"; MP=${'$'}(rl "${'$'}d/${'$'}n.ko"); break 2; fi
-            found_ko=${'$'}(find "${'$'}d" -maxdepth 3 -name "${'$'}n.ko" 2>/dev/null | head -n 1)
-            if [ -n "${'$'}found_ko" ] && [ -f "${'$'}found_ko" ]; then N="${'$'}n"; MP=${'$'}(rl "${'$'}found_ko"); break 2; fi
-          done
-        done
-        if [ -z "${'$'}MP" ]; then
-          for f in "${'$'}L1"/qca_cld3_*.ko "${'$'}L2"/qca_cld3_*.ko "${'$'}L3"/qca_cld3_*.ko "${'$'}L1/wlan.ko" "${'$'}L2/wlan.ko"; do
-            [ -f "${'$'}f" ] && MP=${'$'}(rl "${'$'}f") && n="${'$'}{f##*/}" && N="${'$'}{n%.ko}" && break
-          done
-        fi
-        if [ -z "${'$'}MP" ]; then
-          f=${'$'}(find "${'$'}L1" "${'$'}L2" "${'$'}L3" -maxdepth 3 \( -name 'qca_cld3_*.ko' -o -name 'wlan.ko' \) 2>/dev/null | head -n 1)
-          [ -n "${'$'}f" ] && [ -f "${'$'}f" ] && MP=${'$'}(rl "${'$'}f") && n="${'$'}{f##*/}" && N="${'$'}{n%.ko}"
-        fi
-        printf '%s\n' "${'$'}MP" | grep -Eq '^/(vendor|vendor_dlkm|odm|odm_dlkm)/lib/modules/[A-Za-z0-9_./-]+\.ko${'$'}' || MP=''
-        C="${'$'}{N#qca_cld3_}"; F=WCNSS_qcom_cfg.ini; Q=wlan/qca_cld
-        VF=/vendor/firmware; FM=/vendor/firmware_mnt/image; OF=/odm/firmware
-        P=/mnt/vendor/persist/wlan; E=/vendor/etc/wifi; O=/odm/etc/wifi; INI=''
-        [ -f "${'$'}P/${'$'}F" ] && INI=${'$'}(rl "${'$'}P/${'$'}F")
-        if [ -z "${'$'}INI" ]; then
-          for d in ${'$'}(tr , ' ' </sys/module/firmware_class/parameters/path 2>/dev/null); do
-            for p in "${'$'}d/wlan/${'$'}F" "${'$'}d/${'$'}Q/${'$'}C/${'$'}F" "${'$'}d/${'$'}F"; do
-              [ -f "${'$'}p" ] && INI=${'$'}(rl "${'$'}p") && break 2
-            done
-          done
-        fi
-        if [ -z "${'$'}INI" ]; then
-          for p in "${'$'}VF/${'$'}Q/${'$'}C/${'$'}F" "${'$'}FM/${'$'}Q/${'$'}C/${'$'}F" "${'$'}OF/${'$'}Q/${'$'}C/${'$'}F" "${'$'}VF/${'$'}Q/${'$'}F" "${'$'}FM/${'$'}Q/${'$'}F" "${'$'}E/${'$'}C/${'$'}F" "${'$'}E/${'$'}F" "${'$'}O/${'$'}C/${'$'}F" "${'$'}O/${'$'}F"; do
-            [ -f "${'$'}p" ] && INI=${'$'}(rl "${'$'}p") && break
-          done
-        fi
-        [ -z "${'$'}INI" ] && p=${'$'}(find "${'$'}VF/wlan" "${'$'}FM/wlan" "${'$'}OF/wlan" "${'$'}P" "${'$'}E" "${'$'}O" -maxdepth 4 -name "${'$'}F" 2>/dev/null | head -n 1) && [ -n "${'$'}p" ] && INI=${'$'}(rl "${'$'}p")
-        printf '%s\n' "${'$'}INI" | grep -Eq '^/(mnt/vendor/persist|vendor|odm)/[A-Za-z0-9_./-]+\.ini${'$'}' || INI=''
-    """.trimIndent()
-
     /**
      * Read-only Root probe for current country code, usable 6 GHz scan channels, and bypass markers (`[S6]`).
      * 中文：只读 Root 探测脚本，采集真实监管国家码、可用 6 GHz Band 4 信道数及内存绕过标记（`[S6]`）。
@@ -136,69 +98,23 @@ internal object RegulatoryUnlockHelper {
 
     /**
      * Root command unlocking 6 GHz Band 4 scanning and STA association strictly in memory (`[S1]`, `[S4]`, `[S7]`).
-     * Uses `tmpfs` read-only bind-mount for `WCNSS_qcom_cfg.ini`, reloads verified `.ko`, and cleans mounts on exit.
-     * 中文：仅在内存中解锁 6 GHz Band 4 扫描与关联的 Root 命令；经路径白名单校验并以只读 `tmpfs` 覆盖重载驱动（`[S1]`/`[S4]`/`[S7]`）。
+     * Delegates Qualcomm driver inspection and optional read-only `tmpfs` INI overlay reload to
+     * `wifi7core driver-inject`, then ensures Wi-Fi is enabled and triggers a fresh 6 GHz scan.
+     * 中文：仅在内存中解锁 6 GHz Band 4 扫描与关联的 Root 命令；统一委托给 `wifi7core driver-inject`
+     * 完成探测、监管域切换或只读 `tmpfs` INI 注入重载（`[S1]`/`[S4]`/`[S7]`）。
      */
     fun buildUnlockClientCommand(): String = """
         set -e
         if [ "${'$'}(id -u)" != "0" ]; then echo "ERR_ROOT_REQUIRED" >&2; exit 1; fi
         $ENSURE_WIFI_ON_FN
-        HAS_B4=${'$'}(iw phy 2>/dev/null | grep -cE '\* (59[5-9][0-9]|6[0-9]{3}|70[0-9]{2}|71[01][0-9])(\.[0-9]+)? MHz' || true)
-        if [ "${'$'}{HAS_B4:-0}" -eq 0 ] && [ ! -f "$KIWI_DRIVER_READY_MARKER" ]; then
-          $DISCOVER_DRIVER_AND_INI_SNIPPET
-          if [ -n "${'$'}MP" ] && [ -n "${'$'}INI" ]; then
-            if ! (grep -Eq '^BandCapability=7[[:space:]]*${'$'}' "${'$'}INI" && grep -Eq '^gindoor_channel_support=1[[:space:]]*${'$'}' "${'$'}INI"); then
-              STAGE="/dev/hu6g_ini_stage"
-              I="${'$'}STAGE/WCNSS_qcom_cfg.ini"
-              cleanup_mount() {
-                while grep -Fq " ${'$'}INI " /proc/mounts 2>/dev/null; do umount "${'$'}INI" 2>/dev/null || umount -l "${'$'}INI" 2>/dev/null || break; done
-                if grep -Fq " ${'$'}STAGE " /proc/mounts 2>/dev/null; then umount "${'$'}STAGE" 2>/dev/null || umount -l "${'$'}STAGE" 2>/dev/null || true; fi
-                rm -rf "${'$'}STAGE" 2>/dev/null || true
-              }
-              trap cleanup_mount EXIT HUP INT TERM
-              cleanup_mount
-              mkdir -m 0700 -p "${'$'}STAGE"
-              mount -t tmpfs -o size=64k,mode=0755 tmpfs "${'$'}STAGE"
-              awk '/^BandCapability[[:space:]]*=/{print "BandCapability=7";b=1;next}/^gindoor_channel_support[[:space:]]*=/{print "gindoor_channel_support=1";i=1;next}/^gSapAllowAllChannel[[:space:]]*=/{print "gSapAllowAllChannel=1";s=1;next}/^END[[:space:]]*${'$'}/{if(!b)print "BandCapability=7";if(!i)print "gindoor_channel_support=1";if(!s)print "gSapAllowAllChannel=1";print "END";e=1;next}{print}END{if(!e){if(!b)print "BandCapability=7";if(!i)print "gindoor_channel_support=1";if(!s)print "gSapAllowAllChannel=1"}}' "${'$'}INI" > "${'$'}I"
-              chown system:wifi "${'$'}I" 2>/dev/null || true
-              chmod 0644 "${'$'}I"
-              CTX=${'$'}(ls -Z "${'$'}INI" 2>/dev/null | awk '{print ${'$'}1}')
-              case "${'$'}CTX" in u:object_r:*) ;; *) CTX=u:object_r:mnt_vendor_file:s0 ;; esac
-              chcon "${'$'}CTX" "${'$'}STAGE" "${'$'}I" 2>/dev/null || true
-              mount -o remount,ro "${'$'}STAGE"
-              mount --bind "${'$'}I" "${'$'}INI"
-              wait_wifi_off
-              ip link set wlan0 down 2>/dev/null || true
-              if grep -q "^${'$'}N " /proc/modules 2>/dev/null; then
-                for _ in 1 2 3 4 5 6 7 8 9 10; do
-                  ip link set wlan0 down 2>/dev/null || true
-                  rmmod "${'$'}N" 2>/dev/null && break
-                  sleep 0.4
-                done
-                grep -q "^${'$'}N " /proc/modules 2>/dev/null && rmmod "${'$'}N"
-              fi
-              insmod "${'$'}MP"
-              for _ in ${'$'}(seq 1 40); do
-                if [ -e /sys/class/net/wlan0/ifindex ] || [ -n "${'$'}(ls -1 /sys/class/ieee80211 2>/dev/null | head -n 1)" ]; then break; fi
-                sleep 0.2
-              done
-              ensure_wifi_on
-              cleanup_mount
-              trap - EXIT HUP INT TERM
-              touch "$KIWI_DRIVER_READY_MARKER"
-            fi
-          fi
+        if [ -x "$CORE_BIN" ]; then
+          "$CORE_BIN" driver-inject --json || true
         fi
         ensure_wifi_on
         ip link set wlan0 up 2>/dev/null || true
         cmd wifi force-country-code enabled US >/dev/null 2>&1 || true
         iw reg set US >/dev/null 2>&1 || true
         touch "$CLIENT_UNLOCK_MARKER" 2>/dev/null || true
-        for _ in 1 2 3 4 5 6; do
-          READY_NOW=${'$'}(iw phy 2>/dev/null | awk '/^\tBand 4:/{b=1;next}/^\tBand [0-9]+:/{b=0}/^Wiphy /{b=0}b&&/\* 6135(\.0)? MHz/&&!/disabled/{c++}END{print c+0}')
-          [ "${'$'}{READY_NOW:-0}" -gt 0 ] && break
-          sleep 0.4
-        done
         cmd wifi start-scan >/dev/null 2>&1 || true
         $READBACK_SNIPPET
     """.trimIndent()
@@ -215,65 +131,26 @@ internal object RegulatoryUnlockHelper {
         $READBACK_SNIPPET
     """.trimIndent()
 
-    /** Core in-memory reload snippet that applies or reverts STA+AP concurrency bypass
-     * (`gWlanMccToSccSwitchMode=0`, `enable_sbs=1`, `g11dSupportEnabled=0`) without touching flash.
-     * Waits cleanly for ActiveModeWarden `disabled` before `rmmod`, then reliably turns Wi-Fi ON.
+    /**
+     * Core in-memory reload snippet delegating STA+AP concurrency bypass (`SCC=0`, `SBS=1`, `11d=0`)
+     * or stock driver revert to `wifi7core driver-inject [--concurrency-bypass | --revert]`.
+     * 中文：通过原生 `wifi7core driver-inject` 在内存中启用或恢复 STA+AP 并发绕过参数。
      */
     private fun buildConcurrencyBypassCoreBody(enable: Boolean, turnWifiOnAfter: Boolean = true): String = if (enable) {
         """
         if [ "${'$'}(id -u)" != "0" ]; then echo "ERR_ROOT_REQUIRED" >&2; exit 1; fi
         $ENSURE_WIFI_ON_FN
         touch "$CONCURRENCY_BYPASS_PREF_MARKER" 2>/dev/null || true
-        if [ ! -f "$CONCURRENCY_BYPASS_READY_MARKER" ]; then
-          $DISCOVER_DRIVER_AND_INI_SNIPPET
-          if [ -z "${'$'}MP" ] || [ -z "${'$'}INI" ]; then echo "ERR_DRIVER_INI_NOT_FOUND" >&2; exit 1; fi
+        if [ ! -f "$CONCURRENCY_BYPASS_READY_MARKER" ] || ! grep -q 'enable_sbs=1' "$INJECT_STATE_MARKER" 2>/dev/null; then
+          if [ ! -x "$CORE_BIN" ]; then echo "ERR_CORE_NOT_DEPLOYED" >&2; exit 1; fi
           REG_WAS_FORCED=0
           if [ -f "$CLIENT_UNLOCK_MARKER" ] || [ -f /dev/.hu6g_country_forced ]; then REG_WAS_FORCED=1; fi
           cmd wifi stop-softap >/dev/null 2>&1 || true
-          pkill -f hu6g_forwarding_daemon.sh 2>/dev/null || true
-          pkill -f 'wifi7core dhcp-server' 2>/dev/null || true
-          for pid in ${'$'}(pidof hostapd 2>/dev/null); do kill -9 "${'$'}pid" 2>/dev/null || true; done
-          for _if in swlan0 swlan1; do ip link set "${'$'}_if" nomaster 2>/dev/null || true; ip link set "${'$'}_if" down 2>/dev/null || true; iw dev "${'$'}_if" del 2>/dev/null || true; done
-          ip link set hu_br0 down 2>/dev/null || true; ip link del hu_br0 2>/dev/null || true
-          STAGE="/dev/hu6g_ini_stage"
-          I="${'$'}STAGE/WCNSS_qcom_cfg.ini"
-          cleanup_mount() {
-            while grep -Fq " ${'$'}INI " /proc/mounts 2>/dev/null; do umount "${'$'}INI" 2>/dev/null || umount -l "${'$'}INI" 2>/dev/null || break; done
-            if grep -Fq " ${'$'}STAGE " /proc/mounts 2>/dev/null; then umount "${'$'}STAGE" 2>/dev/null || umount -l "${'$'}STAGE" 2>/dev/null || true; fi
-            rm -rf "${'$'}STAGE" 2>/dev/null || true
-          }
-          trap cleanup_mount EXIT HUP INT TERM
-          cleanup_mount
-          mkdir -m 0700 -p "${'$'}STAGE"
-          mount -t tmpfs -o size=64k,mode=0755 tmpfs "${'$'}STAGE"
-          awk '/^BandCapability[[:space:]]*=/{print "BandCapability=7";b=1;next}/^gindoor_channel_support[[:space:]]*=/{print "gindoor_channel_support=1";i=1;next}/^gSapAllowAllChannel[[:space:]]*=/{print "gSapAllowAllChannel=1";s=1;next}/^gWlanMccToSccSwitchMode[[:space:]]*=/{print "gWlanMccToSccSwitchMode=0";m=1;next}/^enable_sbs[[:space:]]*=/{print "enable_sbs=1";eb=1;next}/^g11dSupportEnabled[[:space:]]*=/{print "g11dSupportEnabled=0";d11=1;next}/^END[[:space:]]*${'$'}/{if(!b)print "BandCapability=7";if(!i)print "gindoor_channel_support=1";if(!s)print "gSapAllowAllChannel=1";if(!m)print "gWlanMccToSccSwitchMode=0";if(!eb)print "enable_sbs=1";if(!d11)print "g11dSupportEnabled=0";print "END";e=1;next}{print}END{if(!e){if(!b)print "BandCapability=7";if(!i)print "gindoor_channel_support=1";if(!s)print "gSapAllowAllChannel=1";if(!m)print "gWlanMccToSccSwitchMode=0";if(!eb)print "enable_sbs=1";if(!d11)print "g11dSupportEnabled=0"}}' "${'$'}INI" > "${'$'}I"
-          chown system:wifi "${'$'}I" 2>/dev/null || true
-          chmod 0644 "${'$'}I"
-          CTX=${'$'}(ls -Z "${'$'}INI" 2>/dev/null | awk '{print ${'$'}1}')
-          case "${'$'}CTX" in u:object_r:*) ;; *) CTX=u:object_r:mnt_vendor_file:s0 ;; esac
-          chcon "${'$'}CTX" "${'$'}STAGE" "${'$'}I" 2>/dev/null || true
-          mount -o remount,ro "${'$'}STAGE"
-          mount --bind "${'$'}I" "${'$'}INI"
-          wait_wifi_off
-          ip link set wlan0 down 2>/dev/null || true
-          if grep -q "^${'$'}N " /proc/modules 2>/dev/null; then
-            for _ in 1 2 3 4 5 6 7 8 9 10; do
-              ip link set wlan0 down 2>/dev/null || true
-              rmmod "${'$'}N" 2>/dev/null && break
-              sleep 0.4
-            done
-            grep -q "^${'$'}N " /proc/modules 2>/dev/null && rmmod "${'$'}N"
-          fi
-          insmod "${'$'}MP"
-          for _ in ${'$'}(seq 1 40); do
-            if [ -e /sys/class/net/wlan0/ifindex ] || [ -n "${'$'}(ls -1 /sys/class/ieee80211 2>/dev/null | head -n 1)" ]; then break; fi
-            sleep 0.2
-          done
-          ensure_wifi_on
-          cleanup_mount
-          trap - EXIT HUP INT TERM
-          touch "$KIWI_DRIVER_READY_MARKER" "$CONCURRENCY_BYPASS_READY_MARKER"
+          "$CORE_BIN" stop >/dev/null 2>&1 || true
+          "$CORE_BIN" driver-inject --concurrency-bypass --json
+          touch "$CONCURRENCY_BYPASS_READY_MARKER"
           if [ "${if (turnWifiOnAfter) "1" else "0"}" -eq 1 ]; then
+            ensure_wifi_on
             for _c in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
               cmd wifi status 2>/dev/null | grep -qi 'Wifi is connected' && break
               sleep 0.25
@@ -293,48 +170,19 @@ internal object RegulatoryUnlockHelper {
         if [ "${'$'}(id -u)" != "0" ]; then echo "ERR_ROOT_REQUIRED" >&2; exit 1; fi
         $ENSURE_WIFI_ON_FN
         rm -f "$CONCURRENCY_BYPASS_PREF_MARKER" 2>/dev/null || true
-        if [ -f "$CONCURRENCY_BYPASS_READY_MARKER" ]; then
-          $DISCOVER_DRIVER_AND_INI_SNIPPET
-          if [ -n "${'$'}MP" ] && [ -n "${'$'}INI" ]; then
-            WIFI_WAS_ON=0
-            WIFI_SETTING=${'$'}(settings get global wifi_on 2>/dev/null | tr -cd '0-9')
-            if [ "${'$'}WIFI_SETTING" = "1" ] || [ "${'$'}WIFI_SETTING" = "2" ] || [ "${'$'}WIFI_SETTING" = "3" ] || cmd wifi status 2>/dev/null | grep -qi '^Wifi is enabled'; then
-              WIFI_WAS_ON=1
-            fi
-            REG_WAS_FORCED=0
-            [ -f "$CLIENT_UNLOCK_MARKER" ] && REG_WAS_FORCED=1
-            while grep -Fq " ${'$'}INI " /proc/mounts 2>/dev/null; do umount "${'$'}INI" 2>/dev/null || umount -l "${'$'}INI" 2>/dev/null || break; done
-            cmd wifi stop-softap >/dev/null 2>&1 || true
-            pkill -f hu6g_forwarding_daemon.sh 2>/dev/null || true
-            pkill -f 'wifi7core dhcp-server' 2>/dev/null || true
-            for pid in ${'$'}(pidof hostapd 2>/dev/null); do kill -9 "${'$'}pid" 2>/dev/null || true; done
-            iw dev swlan0 del 2>/dev/null || true
-            wait_wifi_off
-            ip link set wlan0 down 2>/dev/null || true
-            if grep -q "^${'$'}N " /proc/modules 2>/dev/null; then
-              for _ in 1 2 3 4 5 6 7 8 9 10; do
-                ip link set wlan0 down 2>/dev/null || true
-                rmmod "${'$'}N" 2>/dev/null && break
-                sleep 0.4
-              done
-              grep -q "^${'$'}N " /proc/modules 2>/dev/null && rmmod "${'$'}N"
-            fi
-            insmod "${'$'}MP"
-            for _ in ${'$'}(seq 1 40); do
-              if [ -e /sys/class/net/wlan0/ifindex ] || [ -n "${'$'}(ls -1 /sys/class/ieee80211 2>/dev/null | head -n 1)" ]; then break; fi
-              sleep 0.2
-            done
-            rm -f "$CONCURRENCY_BYPASS_READY_MARKER" "$KIWI_DRIVER_READY_MARKER" 2>/dev/null || true
-            if [ "${'$'}WIFI_WAS_ON" -eq 1 ]; then
-              ensure_wifi_on
-            fi
-            if [ "${'$'}REG_WAS_FORCED" -eq 1 ]; then
-              ip link set wlan0 up 2>/dev/null || true
-              cmd wifi force-country-code enabled US >/dev/null 2>&1 || true
-              iw reg set US >/dev/null 2>&1 || true
-            fi
-          else
-            rm -f "$CONCURRENCY_BYPASS_READY_MARKER" 2>/dev/null || true
+        if [ -f "$CONCURRENCY_BYPASS_READY_MARKER" ] || [ -f "$INJECT_STATE_MARKER" ]; then
+          REG_WAS_FORCED=0
+          [ -f "$CLIENT_UNLOCK_MARKER" ] && REG_WAS_FORCED=1
+          cmd wifi stop-softap >/dev/null 2>&1 || true
+          if [ -x "$CORE_BIN" ]; then
+            "$CORE_BIN" stop >/dev/null 2>&1 || true
+            "$CORE_BIN" driver-inject --revert --json
+          fi
+          rm -f "$CONCURRENCY_BYPASS_READY_MARKER" 2>/dev/null || true
+          if [ "${'$'}REG_WAS_FORCED" -eq 1 ]; then
+            ip link set wlan0 up 2>/dev/null || true
+            cmd wifi force-country-code enabled US >/dev/null 2>&1 || true
+            iw reg set US >/dev/null 2>&1 || true
           fi
         fi
         """.trimIndent()
@@ -343,50 +191,12 @@ internal object RegulatoryUnlockHelper {
     /**
      * Ensures `SCC=0 · SBS=1 · 11d=0 · BandCapability=7` is loaded in memory for dual-band AP without
      * mutating the user's persistent STA+AP concurrency-bypass preference marker (`[S4]`, `[S7]`).
-     * 中文：为双频并发热点在内存中加载并发驱动参数（`tmpfs` 只读挂载），不改动用户持久绕过开关标记（`[S4]`、`[S7]`）。
+     * 中文：为双频并发热点在内存中加载并发驱动参数（统一走 `wifi7core driver-inject`），不改动用户持久绕过开关标记（`[S4]`、`[S7]`）。
      */
     fun buildEnsureMultiBandDriverBody(): String = """
-        if [ ! -f "$CONCURRENCY_BYPASS_READY_MARKER" ]; then
-          ${DISCOVER_DRIVER_AND_INI_SNIPPET}
-          if [ -n "${'$'}MP" ] && [ -n "${'$'}INI" ]; then
-            STAGE="/dev/hu6g_ini_stage"
-            I="${'$'}STAGE/WCNSS_qcom_cfg.ini"
-            cleanup_mount() {
-              while grep -Fq " ${'$'}INI " /proc/mounts 2>/dev/null; do umount "${'$'}INI" 2>/dev/null || umount -l "${'$'}INI" 2>/dev/null || break; done
-              if grep -Fq " ${'$'}STAGE " /proc/mounts 2>/dev/null; then umount "${'$'}STAGE" 2>/dev/null || umount -l "${'$'}STAGE" 2>/dev/null || true; fi
-              rm -rf "${'$'}STAGE" 2>/dev/null || true
-            }
-            trap cleanup_mount EXIT HUP INT TERM
-            cleanup_mount
-            mkdir -m 0700 -p "${'$'}STAGE"
-            mount -t tmpfs -o size=64k,mode=0755 tmpfs "${'$'}STAGE"
-            awk '/^BandCapability[[:space:]]*=/{print "BandCapability=7";b=1;next}/^gindoor_channel_support[[:space:]]*=/{print "gindoor_channel_support=1";i=1;next}/^gSapAllowAllChannel[[:space:]]*=/{print "gSapAllowAllChannel=1";s=1;next}/^gWlanMccToSccSwitchMode[[:space:]]*=/{print "gWlanMccToSccSwitchMode=0";m=1;next}/^enable_sbs[[:space:]]*=/{print "enable_sbs=1";eb=1;next}/^g11dSupportEnabled[[:space:]]*=/{print "g11dSupportEnabled=0";d11=1;next}/^END[[:space:]]*${'$'}/{if(!b)print "BandCapability=7";if(!i)print "gindoor_channel_support=1";if(!s)print "gSapAllowAllChannel=1";if(!m)print "gWlanMccToSccSwitchMode=0";if(!eb)print "enable_sbs=1";if(!d11)print "g11dSupportEnabled=0";print "END";e=1;next}{print}END{if(!e){if(!b)print "BandCapability=7";if(!i)print "gindoor_channel_support=1";if(!s)print "gSapAllowAllChannel=1";if(!m)print "gWlanMccToSccSwitchMode=0";if(!eb)print "enable_sbs=1";if(!d11)print "g11dSupportEnabled=0"}}' "${'$'}INI" > "${'$'}I"
-            chown system:wifi "${'$'}I" 2>/dev/null || true
-            chmod 0644 "${'$'}I"
-            CTX=${'$'}(ls -Z "${'$'}INI" 2>/dev/null | awk '{print ${'$'}1}')
-            case "${'$'}CTX" in u:object_r:*) ;; *) CTX=u:object_r:mnt_vendor_file:s0 ;; esac
-            chcon "${'$'}CTX" "${'$'}STAGE" "${'$'}I" 2>/dev/null || true
-            mount -o remount,ro "${'$'}STAGE"
-            mount --bind "${'$'}I" "${'$'}INI"
-            wait_wifi_off
-            ip link set wlan0 down 2>/dev/null || true
-            if grep -q "^${'$'}N " /proc/modules 2>/dev/null; then
-              for _ in 1 2 3 4 5 6 7 8 9 10; do
-                ip link set wlan0 down 2>/dev/null || true
-                rmmod "${'$'}N" 2>/dev/null && break
-                sleep 0.4
-              done
-              grep -q "^${'$'}N " /proc/modules 2>/dev/null && rmmod "${'$'}N"
-            fi
-            insmod "${'$'}MP"
-            for _ in ${'$'}(seq 1 40); do
-              if [ -e /sys/class/net/wlan0/ifindex ] || [ -n "${'$'}(ls -1 /sys/class/ieee80211 2>/dev/null | head -n 1)" ]; then break; fi
-              sleep 0.2
-            done
-            ensure_wifi_on
-            cleanup_mount
-            trap - EXIT HUP INT TERM
-            touch "$KIWI_DRIVER_READY_MARKER" "$CONCURRENCY_BYPASS_READY_MARKER"
+        if [ ! -f "$CONCURRENCY_BYPASS_READY_MARKER" ] || ! grep -q 'enable_sbs=1' "$INJECT_STATE_MARKER" 2>/dev/null; then
+          if [ -x "$CORE_BIN" ]; then
+            "$CORE_BIN" driver-inject --concurrency-bypass --json && touch "$CONCURRENCY_BYPASS_READY_MARKER"
           fi
         fi
     """.trimIndent()

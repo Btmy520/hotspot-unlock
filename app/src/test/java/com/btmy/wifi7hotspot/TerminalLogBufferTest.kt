@@ -178,8 +178,9 @@ class TerminalLogBufferTest {
 
         val diag6g = TerminalLogBuffer.resolveTerminalCommand("DIAG-6G") as ResolvedTerminalCommand.Execute
         assertTrue(diag6g.requiresRoot)
+        assertTrue(diag6g.shellCommand.contains("/data/local/tmp/wifi7core probe-6g"))
         assertTrue(diag6g.shellCommand.contains("WCNSS_qcom_cfg.ini"))
-        assertTrue(diag6g.shellCommand.contains("kiwi|peach|cnss"))
+        assertFalse("diag-6g must not hardcode kiwi|peach chip names", diag6g.shellCommand.contains("kiwi|peach"))
         assertTrue(diag6g.shellCommand.contains("hostapd_cli"))
         assertTrue(diag6g.shellCommand.contains("getenforce"))
         assertTrue(diag6g.shellCommand.contains("bdwlan*"))
@@ -189,8 +190,10 @@ class TerminalLogBufferTest {
         assertTrue(diagIni.requiresRoot)
         assertTrue(diagIni.shellCommand.contains("BandCapability"))
 
-        // Non-Root command presets hide Root-only client telemetry.
+        // Non-Root command presets hide Root-only telemetry and 6G probe commands.
         assertFalse(TerminalLogBuffer.commonCommandsForPrivilege(canUseRoot = false).contains("wifi7core clients --json"))
+        assertFalse(TerminalLogBuffer.commonCommandsForPrivilege(canUseRoot = false).contains("wifi7core probe-6g"))
         assertTrue(TerminalLogBuffer.commonCommandsForPrivilege(canUseRoot = true).contains("wifi7core clients --json"))
+        assertTrue(TerminalLogBuffer.commonCommandsForPrivilege(canUseRoot = true).contains("wifi7core probe-6g"))
     }
 }

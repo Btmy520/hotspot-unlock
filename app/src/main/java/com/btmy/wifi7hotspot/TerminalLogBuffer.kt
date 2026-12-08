@@ -299,11 +299,15 @@ internal class TerminalLogBuffer(
 
         private val DIAG_6G_SHELL_SCRIPT: String =
             """echo "MODEL=${'$'}(getprop ro.product.model) HWC=${'$'}(getprop ro.boot.hwc) SDK=${'$'}(getprop ro.build.version.sdk) UID=${'$'}(id -u) SELINUX=${'$'}(getenforce 2>/dev/null)"; """ +
-                """lsmod 2>/dev/null | grep -iE "qca|wlan|kiwi|peach|cnss|cfg80211" || true; """ +
+                """if [ -x /data/local/tmp/wifi7core ]; then """ +
+                """/data/local/tmp/wifi7core probe-6g; """ +
+                """else """ +
+                """lsmod 2>/dev/null | grep -iE "qca|wlan|cnss|cfg80211" || true; """ +
                 """echo "FW_PATH=${'$'}(cat /sys/module/firmware_class/parameters/path 2>/dev/null)"; """ +
                 """find /mnt/vendor/persist /vendor /odm /vendor_dlkm /odm_dlkm /system/bin -maxdepth 5 \( -name "WCNSS_qcom_cfg.ini" -o -name "qca_cld3_*.ko" -o -name "wlan*.ko" -o -name "hostapd" -o -name "hostapd_cli" \) 2>/dev/null || true; """ +
                 """echo "--- BDF ---"; """ +
                 """find /vendor/firmware /vendor/firmware_mnt /odm/firmware -maxdepth 5 -name "bdwlan*" 2>/dev/null | head -n 20 || true; """ +
+                """fi; """ +
                 """iw reg get 2>/dev/null || true; """ +
                 """iw phy 2>/dev/null | grep -E "Wiphy|Band [0-9]:|5955|6135|6455|6775|7095" || true"""
 
@@ -319,6 +323,7 @@ internal class TerminalLogBuffer(
          */
         val COMMON_TERMINAL_COMMANDS: List<String> = listOf(
             "wifi7core status",
+            "wifi7core probe-6g",
             "wifi7core channels --device --band 5g --width 160",
             "wifi7core clients --json",
             "iw dev",
@@ -337,7 +342,9 @@ internal class TerminalLogBuffer(
             if (canUseRoot) {
                 COMMON_TERMINAL_COMMANDS
             } else {
-                COMMON_TERMINAL_COMMANDS.filterNot { it == "wifi7core clients --json" }
+                COMMON_TERMINAL_COMMANDS.filterNot {
+                    it == "wifi7core clients --json" || it == "wifi7core probe-6g"
+                }
             }
 
         /**

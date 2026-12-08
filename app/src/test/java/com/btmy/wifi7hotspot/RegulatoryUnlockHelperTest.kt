@@ -46,33 +46,40 @@ class RegulatoryUnlockHelperTest {
     @Test
     fun unlockRestoreAndConcurrencyBypassCommandsPassPosixSyntaxAndSafetyChecks() {
         val unlockCmd = RegulatoryUnlockHelper.buildUnlockClientCommand()
+        assertTrue(unlockCmd.contains("/data/local/tmp/wifi7core\" driver-inject --json"))
         assertTrue(unlockCmd.contains("cmd wifi force-country-code enabled US"))
         assertTrue(unlockCmd.contains("iw reg set US"))
         assertTrue(unlockCmd.contains("cmd wifi start-scan"))
-        assertTrue(unlockCmd.contains("/sys/module/firmware_class/parameters/path"))
-        assertTrue(unlockCmd.contains("mount -t tmpfs"))
-        assertTrue(unlockCmd.contains("cleanup_mount"))
-        assertFalse("INI discovery must not accept mutable /data paths", unlockCmd.contains("/data/vendor/wifi"))
+        assertFalse("Must not hardcode kiwi_v2 chip name", unlockCmd.contains("kiwi_v2"))
+        assertFalse("Must not hardcode peach_v2 chip name", unlockCmd.contains("peach_v2"))
+        assertFalse("Must not touch mutable /data INI paths", unlockCmd.contains("/data/vendor/wifi"))
 
         val restoreCmd = RegulatoryUnlockHelper.buildRestoreDefaultCommand()
         assertTrue(restoreCmd.contains("cmd wifi force-country-code disabled"))
         assertTrue(restoreCmd.contains("rm -f \"/dev/.hu6g_reg_client_unlocked\""))
 
         val bypassEnable = RegulatoryUnlockHelper.buildSetConcurrencyBypassCommand(true)
-        assertTrue(bypassEnable.contains("gWlanMccToSccSwitchMode=0"))
-        assertTrue(bypassEnable.contains("enable_sbs=1"))
-        assertTrue(bypassEnable.contains("g11dSupportEnabled=0"))
+        assertTrue(bypassEnable.contains("driver-inject --concurrency-bypass --json"))
         assertTrue(bypassEnable.contains("/dev/.hu6g_concurrency_bypass_ready"))
+        assertTrue(bypassEnable.contains("/dev/.hu6g_inject_state"))
         assertTrue(bypassEnable.contains("ensure_wifi_on"))
         assertTrue(bypassEnable.contains("wait_wifi_off"))
+        assertFalse("Must never run rmmod -f", bypassEnable.contains("rmmod -f"))
 
         val bypassDisable = RegulatoryUnlockHelper.buildSetConcurrencyBypassCommand(false)
+        assertTrue(bypassDisable.contains("driver-inject --revert --json"))
         assertTrue(bypassDisable.contains("rm -f \"/dev/.hu6g_concurrency_bypass_ready\""))
+
+        val multiBandBody = RegulatoryUnlockHelper.buildEnsureMultiBandDriverBody()
+        assertTrue(multiBandBody.contains("driver-inject --concurrency-bypass --json"))
+        assertFalse(multiBandBody.contains("kiwi"))
+        assertFalse(multiBandBody.contains("peach"))
 
         val applyPipeline6g = RegulatoryUnlockHelper.buildConcurrencyBypassApplyPipeline(
             applyCommand = "'/data/local/tmp/wifi7core' --lang zh apply --band 6g --width 320",
             isSixGhz = true,
         )
+        assertTrue(applyPipeline6g.contains("driver-inject --concurrency-bypass --json"))
         assertTrue(applyPipeline6g.contains("ensure_wifi_on"))
         assertTrue(applyPipeline6g.contains("cmd wifi force-country-code enabled US"))
 
@@ -90,6 +97,7 @@ class RegulatoryUnlockHelperTest {
                 restoreCmd,
                 bypassEnable,
                 bypassDisable,
+                multiBandBody,
                 applyPipeline6g,
                 applyPipeline5g,
             ).forEach { script ->
