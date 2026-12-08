@@ -26,6 +26,8 @@
 | 1.10.0（阶段三） | 2026-11-15 ~ 11-24 | Jetpack Compose MD3E 正式接入（`ComposeMainActivity`）、动态 QCA 模块/INI 发现、6 GHz 320 MHz 发射、连接端监管区解锁、Arc 轨道 & 折叠屏自适应导航、R8 Release 优化、ColorOS ART+ 图标 | 5 GHz/6 GHz 全链路打通，原签名覆盖安装至 `PHY120` |
 | 1.10.0（阶段四） | 2026-11-25 ~ 11-28 | 修复 6 GHz 守护脚本 heredoc 语法崩溃、Classic 统一胶囊 Dock、Root STA+AP 并发绕过、`ensure_wifi_on` 竞态修复、`0700 /dev/hu6g_rt` 安全隔离、无 Root 动态隐藏特权 UI、多射频双 AP 试验与干净关闭（`6f0203e`） | 6 GHz + STA 并发实机通过；多射频置为休眠门禁；架构与文档全面同步 |
 | 1.10.0（阶段五） | 2026-11-29 | 全栈现代工具链升级（Gradle 9.9.3 / AGP 9.5.3 / compileSdk 37.1 / JDK 25 / Kotlin 2.4.21 / Compose 1.13.0 / Material 3 1.5.0 / Rust 2024）、MD3E `FloatingToolbarDefaults` 严格对齐与 27 精选图形 2D 质心旋动、全仓 142 源码文件 100% 双语 API 文档、GitHub 开源合规（MIT `LICENSE` + 无线电/商标声明 + `dev` 历史彻底抹除第三方 SDK/JAR 二进制） | 逐阶段实机复核通过；`wifi7core` 879,704 B；`dev` 洁净推送包 ~9.8 MB |
+| `v1.10.0-beta.1` ~ `beta.3` | 2026-12-01 ~ 12-03 | 实时内核终端控制台与交互命令栏、MD3E OLED 纯黑主题、APK 64 KB 页对齐（`zipalign -P 64`）、内置 `diag-5g` / `diag-6g` / `diag-ini` 只读探测胶囊与非 Root 权限收口 | 公开预发布；`versionCode 13 -> 15` |
+| `v1.10.0-beta.4` | 2026-12-08 | 统一 Binder JSON 协议与 `probe-api`、`scripts/ci-verify.sh` 6 项 CI 门禁、控制台 `.log`/`.txt` 导出与另存为、高通通用 6 GHz 探测（`probe-6g`）及事务化内存 INI 注入器（`driver-inject` / `driver-revert`）、2.4 GHz 40 MHz 绕过 OBSS 回落修复 | `versionCode 16`；`wifi7core` 871,776 B；`PHY120` 实测 2.4G 40M（Ch 1/6/11 Wi-Fi 7）、5G 80M 与 6G 320M 均通过 |
 
 > 各功能当前证据分级见 [能力矩阵](CAPABILITY-MATRIX.md)，架构细节见 [系统架构文档](../ARCHITECTURE.md)。
 
@@ -63,6 +65,13 @@
 - 严格对齐 `FloatingToolbarDefaults` 规范并精选 27 个旋转均衡 MD3E 图形，引入 Shoelace 2D 面积质心旋动枢轴与 64 项 LRU 变形缓存；
 - 补齐全仓 142 个源文件 100% 中英双语公开 API 文档（零逻辑改动）；
 - 完成 GitHub 开源合规：新增 MIT [LICENSE](../../LICENSE)、在 `README.md` 落地无线电监管与商标免责声明，并重写 `dev` 历史彻底抹除全部第三方 SDK/JAR 二进制（保留本地备份分支 `backup/pre-oss-purge-4242e27`）。
+
+### 2026-12-03 ~ 12-08：通用高通 6 GHz 注入器、终端日志导出与 2.4 GHz 40 MHz 修复
+
+- 统一 `binderbridge` 结构化 JSON 控制响应，补齐 Android 16 兼容加固、`probe-api` 子命令及 `scripts/ci-verify.sh` 6 项本地验证脚本；
+- 控制台支持 `.log` / `.txt` 导出与系统文件选择器另存为；
+- 实现高通通用 6 GHz 只读探测（`probe-6g`）与内存只读 `tmpfs` 最小差量 INI 注入器（`driver-inject` / `driver-revert`），清掉 `standalone_6g`、`RegulatoryUnlockHelper` 和 `diag-6g` 里的机型与芯片代号硬编码；
+- 排查 2.4 GHz 40 MHz 自动回落 20 MHz 问题：反汇编 `qca_cld3_kiwi_v2.ko` 与 `/vendor/bin/hw/hostapd` 后确认 `qca_cld3` 锁死了 2.4 GHz 用户态 CSA 升宽，而系统 `hostapd` 启动会强制做 OBSS 扫描；改为在 Root 下通过无绑定 Unix 数据报向 `hostapd` 控制套接字依次发送 `SET` + `STOP_AP` + `UPDATE_BEACON` 触发原生 40 MHz `START AP`，实测在不掉 `wlan0` 和 Tethering 的前提下恢复 40 MHz（`BW 1`）。
 
 ---
 

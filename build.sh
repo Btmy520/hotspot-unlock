@@ -55,7 +55,7 @@ echo "-> [2/6] Linking APK with AAPT2..."
   --manifest "$PROJECT_DIR/app/src/main/AndroidManifest.xml" \
   --min-sdk-version 29 \
   --target-sdk-version 34 \
-  --version-code 15 \
+  --version-code 16 \
   --version-name "1.10.0" \
   -o "$BUILD_DIR/unaligned.apk" \
   --java "$PROJECT_DIR/app/src/main/java" \

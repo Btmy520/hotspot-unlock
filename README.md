@@ -11,7 +11,7 @@ Kotlin + Jetpack Compose (Material 3 Expressive) Android App + Rust 核心
 不改系统分区 · 重启即还原 · 支持 2.4 / 5 / 6 GHz 频宽、信道、加密与并发调节
 
 <p>
-  <a href="docs/notes/TIMELINE.md"><img src="https://img.shields.io/badge/version-1.10.0_(code_13)-2E7D32?style=flat" alt="Version" /></a>
+  <a href="docs/notes/TIMELINE.md"><img src="https://img.shields.io/badge/version-1.10.0--beta.4_(code_16)-2E7D32?style=flat" alt="Version" /></a>
   <a href="app/build.gradle"><img src="https://img.shields.io/badge/Android-13%2B_(API_33%2B)-3DDC84?style=flat&logo=android&logoColor=white" alt="Android" /></a>
   <a href="app/build.gradle"><img src="https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?style=flat&logo=kotlin&logoColor=white" alt="Kotlin" /></a>
   <a href="docs/design/M3-EXPRESSIVE-SPEC.md"><img src="https://img.shields.io/badge/Material_3_Expressive-1.5.0-4285F4?style=flat&logo=jetpackcompose&logoColor=white" alt="Compose MD3E" /></a>
@@ -112,10 +112,10 @@ Kotlin + Jetpack Compose (Material 3 Expressive) Android App + Rust 核心
       <td>无 Root 权限时，频段切换自动收缩为 <strong><code>2.4 / 5 GHz</code></strong>，隐藏 6 GHz 监管区解锁、STA+AP 并发绕过与 Wi-Fi 6E 选项，并回落残留的未应用设置</td>
     </tr>
     <tr>
-      <td><strong>2.4 / 5 GHz 热点 & 160 MHz</strong></td>
+      <td><strong>2.4 / 5 GHz 热点 & 40 / 160 MHz</strong></td>
       <td align="center">Shizuku / Root</td>
       <td align="center"><code>&nbsp;可&#8288;用&nbsp;</code></td>
-      <td>经 <code>binderbridge.dex</code> 提交，启动后连续两次回读实际频段与频宽，对不上直接报错</td>
+      <td>经 <code>binderbridge.dex</code> 提交，启动后连续两次回读实际频段与频宽，对不上直接报错；Root 下支持绕过 2.4 GHz 20/40 MHz OBSS 扫描回落并恢复 40 MHz</td>
     </tr>
     <tr>
       <td><strong>5 GHz 显式主信道 + 160 MHz</strong></td>
@@ -127,7 +127,7 @@ Kotlin + Jetpack Compose (Material 3 Expressive) Android App + Rust 核心
       <td><strong>6 GHz 射频 - 320M 频宽</strong></td>
       <td align="center">Direct Root <code>UID 0</code></td>
       <td align="center"><code>&nbsp;可&#8288;用&nbsp;</code></td>
-      <td>内存 <code>tmpfs</code> 覆盖 <code>WCNSS_qcom_cfg.ini</code>，直接拉起原厂 <code>hostapd</code> + 内置单播 DHCP（<code>192.168.60.1/24</code>）和 NAT 转发，免刷机、重启即还原</td>
+      <td>由 <code>wifi7core</code> 动态识别已加载的高通驱动与 <code>WCNSS_qcom_cfg.ini</code>，内存中以只读 <code>tmpfs</code> 覆盖最小差量补丁并拉起原厂 <code>hostapd</code> + 内置单播 DHCP（<code>192.168.60.1/24</code>）和 NAT 转发，不改持久分区、重启即还原</td>
     </tr>
     <tr>
       <td><strong>6 GHz 连接端监管区解锁</strong></td>
@@ -184,9 +184,9 @@ Kotlin + Jetpack Compose (Material 3 Expressive) Android App + Rust 核心
 | **前端 UI** | Kotlin `2.4.21` · Jetpack Compose `1.13.0` · Material 3 Expressive `1.5.0` | `ComposeMainActivity` 三页界面、Classic / Arc 双风格导航栏、大屏自适应 Rail |
 | **Android 控制 & 兼容层** | OpenJDK `25.0.5`（D8/R8 脱糖至 `minSdk 33`） · Shizuku `13.1.5` | `HotspotBackendController`、Shizuku / Root 会话管理、`NewApi` Lint 检查；保留旧版 `MainActivity.java` 兼容 |
 | **原生核心** | Rust Edition `2024` · `aarch64-unknown-linux-musl` 静态 ELF（`rust-lld`） | 免 NDK、零 bionic 依赖，不引入 `tokio` |
-| **系统 API 桥接** | Java（JDK 25 `--release 17`）→ `binderbridge.dex`（`81,148 B`） | 通过 `app_process` 反射调用 `IWifiManager` / `ITetheringConnector` 及配置事务接口 |
+| **系统 API 桥接** | Java（JDK 25 `--release 17`）→ `binderbridge.dex`（`94,612 B`） | 通过 `app_process` 反射调用 `IWifiManager` / `ITetheringConnector` 及配置事务接口 |
 | **底层射频与网络** | `nl80211` / QCA vendor · `tmpfs` bind-mount · 原厂 `hostapd` · 自写单播 DHCP & `iptables` NAT | 内存生效；单播 DHCP 绕过 6 GHz 广播丢包；Root 文件隔离在 `/dev/hu6g_rt` |
-| **构建与测试** | Gradle `9.9.3` · AGP `9.5.3` · `compileSdk 37.1` · R8 | Rust 单测/集成测试 + Gradle 单测 + 19 个宿主机回归脚本 + Python 工具测试 |
+| **构建与测试** | Gradle `9.9.3` · AGP `9.5.3` · `compileSdk 37.1` · R8 | Rust 单测/集成测试 + Gradle 单测 + 21 个宿主机回归脚本 + `scripts/ci-verify.sh`（含 64 KB 页对齐校验） |
 
 ---
 
@@ -231,15 +231,16 @@ Rust 原生核心（wifi7core · ARM64 musl 静态程序 · 约 880 KB）
   - OPPO Find X7 Ultra Satellite Edition
   - OnePlus Ace 6T
   - Realme GT6 Pro
+  - Xiaomi 15（ADB）
 - **其他高通芯片与后续计划**：`qcacld-3.0` 模块和 INI 的动态查找逻辑兼容 FastConnect 7900（`peach_v2`）等同系列芯片，但各家固件策略不同，其他 SoC 仍需实机验证；后续计划推进 FastConnect 8800 及联发科（MTK）平台，谷歌猎户座适配。
 - **硬件前提**：主板必须本身带有 **6 GHz 射频前端（FEM / PA / 滤波器）与天线通路**；如果硬件上没有 6 GHz 通路，软件也没法开启发射。
 
 | 功能范围 | Shizuku `UID 2000` | Direct Root `UID 0` |
 | --- | :---: | :---: |
-| 2.4 GHz / 5 GHz 热点启停、160 MHz 请求、三安全模式、SSID 隐藏 | ✅ | ✅ |
-| 5 GHz 显式主信道 `hostapd` CSA 纠偏 | ⚠️ | ✅ |
+| 2.4 GHz / 5 GHz 热点启停、160 MHz 请求、三安全模式、SSID 隐藏、终端日志导出 | ✅ | ✅ |
+| 2.4 GHz 40 MHz OBSS 绕过 / 5 GHz 显式主信道 `hostapd` CSA 纠偏 | ⚠️ | ✅ |
 | 独立 6 GHz 热点（最高 320 MHz + 单播 DHCP + NAT） | ❌ | ✅ |
-| 2.4 GHz / 5 GHz / 6 GHz 连接端监管区解锁 / STA+AP 并发绕过 / 客户端实时 PHY | ❌ | ✅ |
+| 6 GHz 驱动探测与内存 INI 注入 / 连接端监管区解锁 / STA+AP 并发绕过 / 客户端实时 PHY | ❌ | ✅ |
 
 <sub>✅ 支持 · ⚠️ 受厂商 HAL 策略影响有条件开启 · ❌ 不支持</sub>
 
@@ -254,7 +255,7 @@ Rust 原生核心（wifi7core · ARM64 musl 静态程序 · 约 880 KB）
 | --- | --- | --- |
 | **Rust** | `1.85+`（Edition `2024`） | 实测 `1.99.0`，需安装 `aarch64-unknown-linux-musl` target |
 | **Java（Gradle 主线构建）** | `JDK 25` | 实测 OpenJDK `25.0.5`（`app/build.gradle` 要求 `VERSION_25` / `jvmToolchain(25)`） |
-| **Java（`./build.sh` & 主机回归脚本）** | `JDK 17 ~ 25` | 统一通过 `javac --release 17` 编译旧版 Java UI、`binderbridge.dex` 与 19 个回归脚本 |
+| **Java（`./build.sh` & 主机回归脚本）** | `JDK 17 ~ 25` | 统一通过 `javac --release 17` 编译旧版 Java UI、`binderbridge.dex` 与 21 个回归脚本 |
 | **Android SDK** | `compileSdk 37.1` / `build-tools 36.0.0+` | 需配置 `ANDROID_HOME` 或 `local.properties` 中的 `sdk.dir`（产物支持 Android 13+ / `minSdk 33`） |
 
 ### 1. 编译 Rust 核心
@@ -286,8 +287,8 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
 > [!TIP]
-> 跑 19 个主机侧回归脚本：`for s in scripts/test-*.sh; do bash "$s"; done`。
-> 如需构建旧版 Java `MainActivity` 兼容包或一键重编 `wifi7core` + `binderbridge.dex`，直接跑 `./build.sh` 即可（会自动复用本地 `ANDROID_HOME` 和 Gradle 缓存）。
+> 一键跑完 Rust、BinderBridge、21 个宿主机回归脚本、Gradle Lint/单测和 64 KB 对齐检查：`bash scripts/ci-verify.sh`。
+> 如需构建旧版 Java `MainActivity` 兼容包或重编 `wifi7core` + `binderbridge.dex`，直接跑 `./build.sh` 即可（会自动复用本地 `ANDROID_HOME` 和 Gradle 缓存）。
 
 <details>
 <summary><b>展开查看：<code>wifi7core</code> CLI 直接调用示例</b></summary>
@@ -324,7 +325,7 @@ wifi7hotspot/
 │   └── src/test/java/            # Kotlin / Java 单元测试
 ├── rust/wifi7core/               # Rust 原生核心
 ├── binderbridge/                 # binderbridge.dex 源码与测试
-├── scripts/                      # 19 个主机回归脚本 + Android SDK 查找脚本
+├── scripts/                      # 21 个主机回归脚本、ci-verify.sh 与 Android SDK 查找脚本
 ├── tools/                        # 图标生成脚本、原版 1.0.0 共存工具与 phy120-mlo 研究工具
 ├── docs/                         # 文档与实验记录
 ├── LICENSE                       # MIT 开源协议

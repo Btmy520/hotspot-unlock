@@ -1,6 +1,6 @@
 # `wifi7core` CLI 参考
 
-> 核心是单个静态 ARM64 ELF（当前 **879,912 / 880,000 字节**，零 Android ART 依赖）。
+> 核心是单个静态 ARM64 ELF（当前 **871,776 / 880,000 字节**，零 Android ART 依赖）。
 > 本文按“能做什么”组织，完整参数以 `wifi7core <cmd> --help` 为准。
 
 ---
@@ -56,6 +56,9 @@ wifi7core --adb apply --band 5g --width 160 --sec wpa3
 | `dhcp-server` | 独立 6 GHz 原生单播 DHCP 响应服务端（由 `standalone_6g` 内部拉起） | **仅本机 Root** | 否（网络服务） |
 | `clients` | 读取客户端实时 PHY（netlink/QCA） | **仅本机 Root** | 否 |
 | `capabilities` | 能力查询 | UID 2000 / Root | 否 |
+| `probe-api` | 检查当前系统 ROM 的隐藏 Binder / Builder API 可用性 | UID 2000 / Root | 否 |
+| `probe-6g` | 高通 6 GHz 只读探测（模块、`WCNSS_qcom_cfg.ini`、`iw phy`、`hostapd` 与注入计划） | **仅本机 Root** | 否 |
+| `driver-inject` / `driver-revert` | 高通内存只读 `tmpfs` 最小差量 INI 注入与安全重载 / 恢复原厂驱动 | **仅本机 Root** | 内存生效（不改持久分区） |
 | `links` | AP 接口快照 | **本机 Root** | 否 |
 | `mlo-diagnostics` | MLO 前提/接口诊断 | **本机 Root** | 否 |
 | `mlo-experiment plan` | 双链路几何规划 | 本机 Root | 否 |
@@ -96,8 +99,8 @@ wifi7core apply \
 
 执行流水线：
 
-- **2.4 / 5 GHz 路径**：参数规范化与校验 → 厂商预处理（ColorOS 160 MHz 调试开关）→ 规划信道并与设备 SAP 能力求交 → 经 `binderbridge.dex` 写入完整配置并启停热点 → Root 下按需经 `hostapd` CSA 修正显式主信道 → 连续两次采样核对真实频段/频宽/信道。
-- **6 GHz 独立路径（Root）**：校验 `UID 0` → 动态发现 QCA 模块与 `WCNSS_qcom_cfg.ini` 并按需内存 `tmpfs` 覆盖重载 → 在 `0700 /dev/hu6g_rt` 生成 `op_class 131–137` 配置并拉起原厂 `hostapd`（`swlan0`）→ 启动内置单播 `dhcp-server`（`192.168.60.1/24`）与 NAT 转发守护 → 核对真实内核 6 GHz 频率。
+- **2.4 / 5 GHz 路径**：参数规范化与校验 → 厂商预处理（ColorOS 160 MHz 调试开关）→ 规划信道并与设备 SAP 能力求交 → 经 `binderbridge.dex` 写入完整配置并启停热点 → Root 下按需处理 2.4 GHz 40 MHz OBSS 绕过（无绑定数据报发送 `SET` + `STOP_AP` + `UPDATE_BEACON`）或 5 GHz 显式主信道 `hostapd` CSA 修正 → 连续两次采样核对真实频段/频宽/信道。
+- **6 GHz 独立路径（Root）**：校验 `UID 0` → `probe-6g` 动态发现当前加载的高通 `.ko` 与 `WCNSS_qcom_cfg.ini`，按需通过 `driver-inject` 内存只读 `tmpfs` 覆盖最小差量补丁并重载 → 在 `0700 /dev/hu6g_rt` 生成 `op_class 131–137` 配置并拉起原厂 `hostapd`（`swlan0`）→ 启动内置单播 `dhcp-server`（`192.168.60.1/24`）与 NAT 转发守护 → 核对真实内核 6 GHz 频率。
 
 ### 4.2 `stop` / `status`
 

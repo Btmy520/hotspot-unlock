@@ -36,7 +36,7 @@ android {
         applicationId "com.btmy.wifi7hotspot"
         minSdk 33
         targetSdk 34
-        versionCode 15
+        versionCode 16
         versionName "1.10.0"
     }
 
